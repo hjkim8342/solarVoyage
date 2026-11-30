@@ -1,0 +1,30 @@
+# ---------- Unity (SolarVoyage/) ----------
+/SolarVoyage/[Ll]ibrary/
+/SolarVoyage/[Tt]emp/
+/SolarVoyage/[Oo]bj/
+/SolarVoyage/[Bb]uild/
+/SolarVoyage/[Bb]uilds/
+/SolarVoyage/[Ll]ogs/
+/SolarVoyage/[Uu]ser[Ss]ettings/
+/SolarVoyage/[Mm]emoryCaptures/
+/SolarVoyage/[Rr]ecordings/
+/SolarVoyage/Assets/_Recovery/
+/SolarVoyage/Assets/_Recovery.meta
+
+# IDE / generated
+.vs/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.user
+*.pidb
+*.pdb
+*.mdb
+
+# 원본 데이터 다운로드 (tools/README.md로 다시 받는다)
+/_raw/
+
+# OS
+.DS_Store
+**/.vscode/

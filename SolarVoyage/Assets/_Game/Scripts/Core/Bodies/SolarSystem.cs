@@ -1,0 +1,234 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SolarVoyage.Core.Data.Bodies;
+using SolarVoyage.Core.Data.Tuning;
+using SolarVoyage.Core.Math;
+using UnityEngine;
+
+namespace SolarVoyage.Core.Bodies
+{
+    /// <summary>소행성 지대 (트리 2단, 하나씩 목록에 올리지 않는다 — 04 문서).</summary>
+    public sealed class BeltRegion
+    {
+        public string Id { get; }
+        public string Name { get; }
+        public double InnerRadius { get; }
+        public double OuterRadius { get; }
+        /// <summary>트리 순서용 (가운데 거리).</summary>
+        public double SortKey => (InnerRadius + OuterRadius) / 2;
+        /// <summary>정보 창: 이 지대에 있는 이름 있는 천체.</summary>
+        public List<Body> Notable { get; } = new();
+
+        public BeltRegion(string id, string name, double inner, double outer)
+        {
+            Id = id;
+            Name = name;
+            InnerRadius = inner;
+            OuterRadius = outer;
+        }
+
+        /// <summary>지대 안에서 from에 가장 가까운 지점 (황도면 위 고리로 본다).</summary>
+        public Vec3d NearestPoint(Vec3d from)
+        {
+            var flat = new Vec3d(from.x, 0, from.z);
+            var r = flat.Magnitude;
+            var dir = r > 1 ? flat / r : new Vec3d(1, 0, 0);
+            var target = System.Math.Clamp(r, InnerRadius, OuterRadius);
+            return dir * target;
+        }
+    }
+
+    /// <summary>태양계 전체: 천체 목록과 시각별 위치.</summary>
+    public sealed class SolarSystem
+    {
+        public Body Sun { get; private set; }
+        public List<Body> Bodies { get; } = new();
+        public List<Body> Planets { get; } = new();
+        public BeltRegion MainBelt { get; private set; }
+        public BeltRegion KuiperBelt { get; private set; }
+        public string SatelliteSource { get; private set; }
+        public double Time { get; private set; } = double.NaN;
+
+        private readonly Dictionary<string, Body> _byId = new();
+
+        public Body Find(string id) => _byId.TryGetValue(id, out var b) ? b : null;
+
+        public static SolarSystem Build(string satellitesJson, string minorJson)
+        {
+            var s = new SolarSystem();
+            s.BuildPlanets();
+            if (!string.IsNullOrEmpty(satellitesJson))
+                s.AddSatellites(JsonUtility.FromJson<SatelliteFile>(satellitesJson));
+            s.MainBelt = new BeltRegion("main_belt", "주 소행성대", WorldTuning.MainBeltInnerAu * Units.AU, WorldTuning.MainBeltOuterAu * Units.AU);
+            s.KuiperBelt = new BeltRegion("kuiper_belt", "카이퍼 벨트", WorldTuning.KuiperInnerAu * Units.AU, WorldTuning.KuiperOuterAu * Units.AU);
+            if (!string.IsNullOrEmpty(minorJson))
+                s.AddMinor(JsonUtility.FromJson<MinorFile>(minorJson));
+            s.Update(0);
+            return s;
+        }
+
+        private Body Add(Body b)
+        {
+            Bodies.Add(b);
+            _byId[b.Id] = b;
+            return b;
+        }
+
+        private void BuildPlanets()
+        {
+            var sunR = PlanetData.SunRadiusKm * 1000;
+            Sun = Add(new Body("sun", "태양", "Sun", BodyKind.Star, null, sunR, sunR, sunR, PlanetData.SunGmKm3s2 * 1e9, false,
+                ObservationGrades.For("Sun", "star"), new FixedOrbit(), new IauRotation(PlanetData.SunRotation), 0));
+            foreach (var p in PlanetData.Planets)
+            {
+                var basic = new PlanetOrbit(p.Elements);
+                IOrbit orbit = p.Id == "earth" ? new EarthOrbit(basic) : basic;
+                var body = Add(new Body(p.Id, p.Name, p.English, BodyKind.Planet, Sun, p.MeanRadiusKm * 1000,
+                    p.EquatorialRadiusKm * 1000, p.PolarRadiusKm * 1000, p.GmKm3s2 * 1e9, false,
+                    ObservationGrades.For(p.English, "planet"), orbit, new IauRotation(p.Rotation), basic.SemiMajorAxis));
+                Planets.Add(body);
+            }
+        }
+
+        private void AddSatellites(SatelliteFile file)
+        {
+            SatelliteSource = file.source;
+            foreach (var r in file.satellites)
+            {
+                if (r.parent == "Pluto")
+                    continue; // 명왕성 위성은 명왕성(소천체)을 만든 뒤 붙인다
+                var parent = Bodies.FirstOrDefault(b => b.English == r.parent);
+                if (parent == null)
+                    continue;
+                AddSatellite(r, parent);
+            }
+            _pendingPluto = file.satellites.Where(r => r.parent == "Pluto").ToArray();
+        }
+
+        private SatelliteRecord[] _pendingPluto = Array.Empty<SatelliteRecord>();
+
+        private void AddSatellite(SatelliteRecord r, Body parent)
+        {
+            var frame = r.frame switch
+            {
+                "Laplace" => SatelliteFrame.Laplace,
+                "equatorial" => SatelliteFrame.Equatorial,
+                _ => SatelliteFrame.Ecliptic,
+            };
+            double poleRa = r.poleRaDeg, poleDec = r.poleDecDeg;
+            if (frame == SatelliteFrame.Equatorial || (frame == SatelliteFrame.Laplace && poleRa == 0 && poleDec == 0))
+                ParentPole(parent, out poleRa, out poleDec);
+            var orbit = new SatelliteOrbit(r.aKm, r.e, r.periDeg, r.meanAnomalyDeg, r.iDeg, r.nodeDeg, r.periodDays,
+                r.apsisPeriodYears, r.nodePeriodYears, r.epochJd, frame, poleRa, poleDec);
+            var radius = r.radiusKm * 1000;
+            var gm = r.gmKm3s2 > 0 ? r.gmKm3s2 * 1e9 : EstimateGm(radius);
+            IRotation rot;
+            if (r.en == "Moon")
+                rot = new IauRotation(PlanetData.MoonRotation);
+            else if (radius >= 150_000 || IsKnownSynchronous(r.en, r.aKm, parent))
+                rot = new SynchronousRotation(orbit.Period);
+            else
+                rot = new SimpleSpin(r.code, 10 * 3600);
+            var id = "sat_" + r.code;
+            Add(new Body(id, r.name, r.en, BodyKind.Moon, parent, radius, radius, radius, gm, r.radiusEstimated,
+                ObservationGrades.For(r.en, "moon"), orbit, rot, orbit.SemiMajorAxis));
+            if (r.en == "Moon" && parent.Orbit is EarthOrbit eo)
+                eo.Moon = orbit;
+        }
+
+        /// <summary>안쪽 규칙 위성(부모 반지름의 약 100배 안, 큰 것)은 조석 고정으로 본다.</summary>
+        private static bool IsKnownSynchronous(string en, double aKm, Body parent)
+            => aKm * 1000 < parent.Radius * 100 && en is not ("Hyperion");
+
+        private static void ParentPole(Body parent, out double ra, out double dec)
+        {
+            switch (parent.English)
+            {
+                case "Pluto":
+                    ra = PlanetData.PlutoPoleRa; dec = PlanetData.PlutoPoleDec; return;
+                default:
+                    var p = PlanetData.Planets.FirstOrDefault(x => x.English == parent.English);
+                    ra = p.Rotation.Ra0; dec = p.Rotation.Dec0; return;
+            }
+        }
+
+        private static double EstimateGm(double radius)
+            => Units.GravConst * NavigationTuning.DefaultDensity * 4.0 / 3.0 * System.Math.PI * radius * radius * radius;
+
+        private void AddMinor(MinorFile file)
+        {
+            foreach (var r in file.bodies)
+            {
+                var orbit = new HeliocentricOrbit(r.aAu, r.e, r.iDeg, r.nodeDeg, r.periDeg, r.meanAnomalyDeg, r.meanMotionDegPerDay, r.epochJd);
+                var kind = r.kind switch
+                {
+                    "dwarf" => BodyKind.DwarfPlanet,
+                    "tno" => BodyKind.TransNeptunian,
+                    _ => BodyKind.Asteroid,
+                };
+                var radius = r.radiusKm * 1000;
+                var gm = r.en == "Pluto" ? PlanetData.PlutoGmKm3s2 * 1e9 : EstimateGm(radius);
+                var iau = PlanetData.MinorRotation(r.number);
+                IRotation rot = iau.HasValue ? new IauRotation(iau.Value) : new SimpleSpin(r.number, r.rotationHours * 3600);
+                var b = Add(new Body("mp_" + r.number, r.name, r.en, kind, Sun, radius, radius, radius, gm, false,
+                    ObservationGrades.For(r.en, r.kind), orbit, rot, orbit.SemiMajorAxis));
+                var belt = r.aAu < 6 ? MainBelt : KuiperBelt;
+                if (r.aAu >= WorldTuning.MainBeltInnerAu && r.aAu <= WorldTuning.MainBeltOuterAu || r.aAu >= WorldTuning.KuiperInnerAu)
+                    belt.Notable.Add(b);
+                if (r.en == "Pluto")
+                    foreach (var sat in _pendingPluto)
+                        AddSatellite(sat, b);
+            }
+        }
+
+        /// <summary>시각(J2000 초)의 위치 · 자세를 모두 계산한다. 부모가 먼저 계산되도록 목록 순서가 부모 → 자식이다.</summary>
+        public void Update(double t)
+        {
+            var dt = double.IsNaN(Time) ? 0 : t - Time;
+            foreach (var b in Bodies)
+            {
+                var pos = b.Parent == null ? b.Orbit.RelativePosition(t) : b.Parent.Position + b.Orbit.RelativePosition(t);
+                if (dt != 0 && System.Math.Abs(dt) < 3600)
+                    b.Velocity = (pos - b.Position) / dt;
+                else if (dt != 0 || double.IsNaN(Time))
+                    b.Velocity = VelocityAt(b, t);
+                b.Position = pos;
+                b.Orientation = b.Rotation.Orientation(b, t);
+            }
+            Time = t;
+        }
+
+        /// <summary>태양 중심 속도 (수치 미분, 1초).</summary>
+        public static Vec3d VelocityAt(Body b, double t)
+        {
+            var p1 = AbsolutePosition(b, t + 0.5);
+            var p0 = AbsolutePosition(b, t - 0.5);
+            return p1 - p0;
+        }
+
+        /// <summary>다른 시각의 태양 중심 위치 (캐시 없이 계산).</summary>
+        public static Vec3d AbsolutePosition(Body b, double t)
+        {
+            var p = Vec3d.Zero;
+            for (var x = b; x != null; x = x.Parent)
+                p += x.Orbit.RelativePosition(t);
+            return p;
+        }
+
+        /// <summary>트리 2단: 행성과 소행성 지대를 태양에서 가까운 순으로.</summary>
+        public IEnumerable<object> SecondLevel()
+        {
+            var items = new List<(double key, object item)>();
+            foreach (var p in Planets)
+                items.Add((p.SortKey, p));
+            items.Add((MainBelt.SortKey, MainBelt));
+            items.Add((KuiperBelt.SortKey, KuiperBelt));
+            return items.OrderBy(i => i.key).Select(i => i.item);
+        }
+
+        /// <summary>트리 3단: 위성을 큰 순서로 (고정).</summary>
+        public static IEnumerable<Body> MoonsOf(Body planet)
+            => planet.Children.Where(c => c.Kind == BodyKind.Moon).OrderByDescending(c => c.Radius).ThenBy(c => c.SortKey);
+    }
+}

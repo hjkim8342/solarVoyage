@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>07. 구현 — 첫 번째 플레이 가능한 버전</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#2f5fd0;--code:#f5f5f7;--quote:#f3f6fd}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#e8e8ed;--muted:#9a9aa2;--line:#2c2c31;--accent:#7aa2ff;--code:#1e1e22;--quote:#1a1f2b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all}
+.wrap{display:flex;max-width:1200px;margin:0 auto}
+nav{width:230px;flex-shrink:0;padding:32px 20px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);font-size:14px}
+nav h2{font-size:13px;color:var(--muted);margin:0 0 12px;text-transform:uppercase;letter-spacing:.05em}
+nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav a:hover{background:var(--code)}
+nav a.cur{background:var(--quote);color:var(--accent);font-weight:600}
+main{flex:1;min-width:0;padding:32px 48px 80px;max-width:1000px}
+main img{width:100%;border-radius:6px;display:block;margin-bottom:4px}
+h1{font-size:28px;margin:0 0 20px;line-height:1.3}
+h2{font-size:21px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--accent)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+blockquote{margin:16px 0;padding:12px 18px;background:var(--quote);border-left:3px solid var(--accent);border-radius:0 6px 6px 0}
+blockquote p{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--code);font-weight:600;white-space:nowrap}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.45}
+pre code{background:none;padding:0;font-family:ui-monospace,"SF Mono",Menlo,"D2Coding",monospace}
+ul,ol{padding-left:24px}
+li{margin:3px 0}
+@media (max-width:800px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><h2>solarVoyage 기획</h2>
+<a href="00-기획.html">solarVoyage — 기획 초안</a>
+<a href="01-리소스-엔진.html">01. 리소스 예상 · 엔진 검토</a>
+<a href="02-근접관찰-데이터.html">02. 위성 · 소행성까지 근접 관찰 — 가능한가, 데이터는 얼마나</a>
+<a href="03-데이터갱신-하늘배경.html">03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</a>
+<a href="04-UI-천체목록.html">04. UI — 천체 목록 (트리)</a>
+<a href="05-속도-시간배속.html">05. 속도 · 시간 배속</a>
+<a href="06-조작법.html">06. 조작법</a>
+<a href="07-구현.html" class=cur>07. 구현 — 첫 번째 플레이 가능한 버전</a>
+</nav>
+<main>
+<h1>07. 구현 — 첫 번째 플레이 가능한 버전</h1>
+<blockquote>
+<p>시작: 2026-11-30. Unity 6.3 (6000.3.29f1) + URP, 프로젝트 폴더 <code>SolarVoyage/</code>.
+정한 기획(00~06 문서)을 그대로 따른다. 이 문서는 "지금 무엇이 되고 무엇이 아직인지"를 적는다.</p>
+</blockquote>
+<hr />
+<h2>1. 실행하는 법</h2>
+<ol>
+<li>Unity Hub에서 <code>solarVoyage/SolarVoyage</code> 폴더를 연다 (Unity 6000.3.29f1).</li>
+<li><code>Assets/_Game/Scenes/Main.unity</code>를 열고 ▶ 재생.<ul>
+<li>장면은 코드로 만든다: 메뉴 <strong>SolarVoyage → Build Main Scene</strong> (다시 만들어도 같다).</li>
+</ul>
+</li>
+<li>시작하면 <strong>지금 날짜</strong>의 실제 태양계에서, 우주선이 <strong>지구 둘레를 선회</strong>하는 중이다 (G를 누르면 풀린다).</li>
+<li><strong>M</strong>으로 목록을 열어 천체를 고르고 <strong>가기 (F)</strong> · <strong>선회 (G)</strong>. 키는 <strong>F1</strong>.</li>
+</ol>
+<h2>2. 된 것</h2>
+<table>
+<thead>
+<tr>
+<th>분야</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>실제 크기 · 위치</td>
+<td>모든 위치를 double(m)로 계산하고, 그릴 때만 카메라 기준 float로 바꾼다 (floating origin). 태양에서 100 AU까지</td>
+</tr>
+<tr>
+<td>행성 궤도</td>
+<td>JPL 근사 궤도 요소 (기원전 3000 ~ 서기 3000년). 지구는 지구-달 질량 중심에서 달 위치로 나눠 구한다</td>
+</tr>
+<tr>
+<td>위성</td>
+<td><strong>461개</strong> 전부 (JPL SSD 평균 궤도 요소, 2026년 데이터). 라플라스 면 · 적도 · 황도 기준면, 근점 · 교점 회전</td>
+</tr>
+<tr>
+<td>소행성 · 왜행성</td>
+<td>MPC의 <strong>약 159만 개</strong> 실제 궤도. GPU가 매 프레임 위치를 계산해 점으로 그린다 (밀도는 실제 그대로). 이름 있는 22개(세레스, 베스타, 명왕성과 위성 5개, 에리스 등)는 실제 크기의 천체로</td>
+</tr>
+<tr>
+<td>자전</td>
+<td>IAU 자전 모델 (태양, 행성, 달, 세레스, 베스타, 명왕성). 큰 위성은 조석 고정. 배속과 상관없이 시각만 넣으면 정확하다</td>
+</tr>
+<tr>
+<td>하늘</td>
+<td>NASA 은하수 전천 지도 + Hipparcos 별 약 11.8만 개 (실제 밝기 · 색). 실제 방향 (적도 → 황도 좌표)</td>
+</tr>
+<tr>
+<td>그래픽</td>
+<td>행성 8K 텍스처 (Solar System Scope, CC BY 4.0), 지구 낮 · 밤(도시 불빛) · 바다 반사 · 구름 · 구름 그림자 · 법선, 대기 산란(Rayleigh + Mie, 지구 · 금성 · 화성 · 타이탄), 토성 고리(행성 그림자, 뒤에서 보면 빛이 샘) + 행성에 드리운 고리 그림자, 가스 행성 주변 감광, 달 같은 대기 없는 천체의 밝기 모델, 태양 빛 번짐 + 블룸 · ACES 톤 매핑</td>
+</tr>
+<tr>
+<td>작은 천체</td>
+<td>모양을 모르는 위성 · 소행성은 같은 씨앗이면 같은 모양인 울퉁불퉁한 바위 (크레이터 포함)</td>
+</tr>
+<tr>
+<td>조작 (06 문서)</td>
+<td>목록에서 골라 이동(F) · 선회(G) · 따라가기(T), W/S/A/D/Z/C 회전, Q/E 스로틀(3g, 최고 192 km/s), Shift 부스트(10초 안에 광속의 99%, 떼면 유지), X 10초 안에 정지, R 수평, Space/Ctrl 평행 이동, V 고정 시점, 휠 줌(태양계 전체까지), Cmd/Ctrl+V 오버레이, 배속 <code>,</code> <code>.</code> <code>/</code></td>
+</tr>
+<tr>
+<td>자동 이동</td>
+<td>반지름 3배에서 멈춤, 짧은 거리는 최소 3초, 도착까지 3초 이상 걸리게 배속 자동 낮춤, 가는 길의 천체 충돌 확인</td>
+</tr>
+<tr>
+<td>선회</td>
+<td>반지름 3배, 실제 중력대로의 속도 (지구 7.3시간에 한 바퀴), 선회 중 배속 최대 1초 = 1시간, 근처 위성 궤도와 겹치면 비킴</td>
+</tr>
+<tr>
+<td>경계</td>
+<td>태양에서 100 AU에서 멈추고 안내</td>
+</tr>
+<tr>
+<td>화면 (HUD)</td>
+<td>아래 버튼 줄, 비행 정보, 시간 · 배속 · 실제/추정 위치, 선택한 천체 정보(관측 등급 포함), 자세, 목록 트리(3단), 조작법, 메뉴, 이름표 · 선택 괄호, 너무 작은 천체는 점으로, 궤도선, 진행 방향 선</td>
+</tr>
+<tr>
+<td>데이터 팩</td>
+<td><code>Assets/StreamingAssets/data/</code> — 코드와 분리 (03 문서). <code>tools/build_data.py</code>로 공개 원본에서 다시 만든다</td>
+</tr>
+<tr>
+<td>테스트</td>
+<td>궤도 · 날짜 · 비행 규칙 20개 (EditMode), 화면 캡처 16장 (PlayMode)</td>
+</tr>
+</tbody>
+</table>
+<h2>3. 아직 안 된 것 (다음 순서 제안)</h2>
+<ol>
+<li><strong>DE441 정밀 위치.</strong> 지금은 JPL 근사 궤도 요소라 "실제 위치" 표시가 기원전 3000 ~ 서기 3000년이다. DE441을 게임용으로 줄여 넣으면 05 문서대로 기원전 13,200 ~ 서기 17,191년이 된다.</li>
+<li><strong>위성 · 왜행성 실제 지도.</strong> 지금 텍스처가 있는 것은 태양, 행성 8개, 달뿐이다. 갈릴레이 위성, 타이탄, 토성 주요 위성, 명왕성 · 카론, 세레스 · 베스타는 알려진 색 + 잡음 무늬다 (NASA/USGS 지도로 바꿀 차례).</li>
+<li><strong>가까이서 보는 지형 (02 문서).</strong> 지금 행성은 매끈한 구(경위도 256칸)라 표면 가까이 가면 각진다. 지형 LOD + 스트리밍이 필요하다.</li>
+<li><strong>천왕성 · 해왕성 고리</strong>, 목성 고리.</li>
+<li><strong>우주선 모양.</strong> 지금은 기본 도형으로 만든 임시 모양이다.</li>
+<li><strong>화면 확인.</strong> 3D 장면은 캡처로 확인했지만, HUD(버튼 · 목록 창)는 사람이 직접 재생해서 확인해야 한다 (배치 모드에서는 IMGUI가 그려지지 않는다).</li>
+<li>과거로 가기, 스윙바이 (추후 개발).</li>
+</ol>
+<h2>4. 기술 메모</h2>
+<ul>
+<li><strong>하늘은 다른 모든 것보다 먼저, 깊이 비교 없이 그린다.</strong> Unity 기본 skybox를 쓰면 1억 km보다 먼 천체(목성, 토성, 태양 등)의 깊이가 "가장 먼 곳"과 같아져 하늘이 그 위를 덮는다. 처음 캡처에서 목성이 사라진 원인이었다.</li>
+<li>카메라 그리기 범위는 0.05 m ~ 10¹⁴ m. Metal의 거꾸로 된 실수 깊이(reversed-Z) 덕분에 그대로 된다.</li>
+<li>위치 계산과 화면은 같은 프레임 안에서 순서대로: 입력 → 시간 → 천체 위치 → 우주선 → 카메라 → 그리기 (<code>GameRoot</code>).</li>
+<li>수치는 모두 <code>Scripts/Core/Data/Tuning/</code> 안 분야별 파일에 둔다 (FlightTuning, NavigationTuning, WorldTuning).</li>
+</ul>
+<h2>5. 화면 (2026-11-30 캡처, 1600×900에서 줄임)</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="지구 선회" src="img/01_start_earth_orbit.jpg" /> 시작: 지구 선회</td>
+<td><img alt="지구 밤" src="img/03_earth_night.jpg" /> 지구 밤 쪽 — 도시 불빛, 뒤로 태양과 은하 중심</td>
+</tr>
+<tr>
+<td><img alt="달" src="img/04_moon.jpg" /> 달</td>
+<td><img alt="화성" src="img/05_mars.jpg" /> 화성</td>
+</tr>
+<tr>
+<td><img alt="목성" src="img/06_jupiter.jpg" /> 목성</td>
+<td><img alt="토성" src="img/07_saturn.jpg" /> 토성과 고리, 위성 궤도선</td>
+</tr>
+<tr>
+<td><img alt="해왕성" src="img/10_neptune.jpg" /> 해왕성</td>
+<td><img alt="태양" src="img/12_sun_from_mercury.jpg" /> 수성 근처에서 본 태양</td>
+</tr>
+<tr>
+<td><img alt="태양계" src="img/15_outer_system_overview.jpg" /> 멀리서 본 태양계 (궤도선)</td>
+<td><img alt="하늘" src="img/16_sky_galactic_center.jpg" /> 실제 방향의 은하수</td>
+</tr>
+</tbody>
+</table>
+</main>
+</div>
+</body>
+</html>

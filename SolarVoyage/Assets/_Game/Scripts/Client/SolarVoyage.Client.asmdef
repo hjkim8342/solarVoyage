@@ -1,0 +1,10 @@
+{
+    "name": "SolarVoyage.Client",
+    "rootNamespace": "SolarVoyage.Client",
+    "references": ["SolarVoyage.Core", "Unity.InputSystem", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "noEngineReferences": false
+}

@@ -1,0 +1,23 @@
+# 데이터 팩 만들기
+
+`SolarVoyage/Assets/StreamingAssets/data/`의 파일은 공개 원본에서 `tools/build_data.py`로 만든다.
+원본은 `_raw/`에 받는다 (저장소에는 넣지 않음).
+
+| 파일 | 원본 | 받는 곳 |
+|---|---|---|
+| `MPCORB.DAT.gz` | MPC 소천체 궤도 (매일 갱신) | https://minorplanetcenter.net/iau/MPCORB/MPCORB.DAT.gz |
+| `sats_elem.json` | JPL SSD 위성 평균 궤도 요소 | https://ssd.jpl.nasa.gov/sats/elem/ (HTML 표를 JSON으로) |
+| `sats_phys.json` | JPL SSD 위성 물리량 | https://ssd.jpl.nasa.gov/sats/phys_par/ |
+| `hip2b.tsv` | Hipparcos 새 축소판 (VizieR I/311/hip2) | `https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/311/hip2&-out=HIP,RArad,DErad,Hpmag,B-V&-out.max=unlimited` |
+
+```
+python3 tools/build_data.py
+```
+
+만드는 것:
+- `minor_planets.bin` — 소천체 약 159만 개 (a, e, i, Ω, ω, M0, H; 공통 기원으로 맞춤)
+- `minor_named.json` — 이름 있는 소천체 22개 (세레스, 명왕성 등; 크기 · 자전은 스크립트 안 표)
+- `satellites.json` — 위성 461개
+- `stars.bin` — 별 약 11.8만 개
+
+텍스처는 `SolarVoyage/Assets/_Game/Resources/Textures/` (출처: `Credits.md`).

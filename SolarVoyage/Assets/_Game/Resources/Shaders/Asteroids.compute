@@ -1,0 +1,36 @@
+// 소행성 위치: 궤도 요소 (a, e, i, Ω, ω, M0, H) → 태양 중심 위치 (게임 좌표, m).
+#pragma kernel Positions
+
+StructuredBuffer<float> _Elements; // 7 floats per asteroid
+RWStructuredBuffer<float4> _Positions;
+uint _Count;
+float _DaysHi;  // (시각 − 공통 기원) 일 단위, 정수 부분
+float _DaysLo;  // 소수 부분
+
+#define AU 1.495978707e11
+#define K 0.01720209895 // 가우스 상수 (rad/day, a in AU)
+
+[numthreads(256, 1, 1)]
+void Positions(uint3 id : SV_DispatchThreadID)
+{
+    uint i = id.x;
+    if (i >= _Count) return;
+    uint o = i * 7;
+    float a = _Elements[o], e = _Elements[o + 1], inc = _Elements[o + 2], node = _Elements[o + 3];
+    float peri = _Elements[o + 4], m0 = _Elements[o + 5], H = _Elements[o + 6];
+    float n = K / (a * sqrt(a));
+    // 공통 기원에서 수백 년 안쪽은 float로 충분하다 (그 밖은 어차피 추정 위치).
+    float M = m0 + n * _DaysHi + n * _DaysLo;
+    M = M - 6.2831853 * floor(M / 6.2831853);
+    float E = M;
+    [unroll] for (int k = 0; k < 6; k++)
+        E = E - (E - e * sin(E) - M) / (1 - e * cos(E));
+    float x = a * (cos(E) - e);
+    float y = a * sqrt(max(1 - e * e, 0)) * sin(E);
+    float cw = cos(peri), sw = sin(peri), cn = cos(node), sn = sin(node), ci = cos(inc), si = sin(inc);
+    float rx = (cw * cn - sw * sn * ci) * x + (-sw * cn - cw * sn * ci) * y;
+    float ry = (cw * sn + sw * cn * ci) * x + (-sw * sn + cw * cn * ci) * y;
+    float rz = (sw * si) * x + (cw * si) * y;
+    // 황도 (X, Y, Z) → 게임 (X, Z, Y)
+    _Positions[i] = float4(rx * AU, rz * AU, ry * AU, H);
+}

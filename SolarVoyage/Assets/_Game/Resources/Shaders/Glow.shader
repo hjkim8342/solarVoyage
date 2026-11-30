@@ -1,0 +1,58 @@
+// 태양 코로나 · 빛 번짐 (화면을 향한 사각형, 더하기). 멀리서도 최소 크기를 유지해 밝은 별처럼 보인다.
+Shader "SolarVoyage/Glow"
+{
+    Properties
+    {
+        _Color ("Color (HDR)", Color) = (1, 0.9, 0.75, 1)
+        _WorldRadius ("World radius (m)", Float) = 7000000000
+        _MinPixels ("Min radius (px)", Float) = 40
+        _Falloff ("Falloff", Float) = 3
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Transparent" "Queue"="Transparent+10" "RenderPipeline"="UniversalPipeline" }
+        Pass
+        {
+            Tags { "LightMode"="UniversalForward" }
+            Blend One One
+            ZWrite Off
+            ZTest LEqual
+            Cull Off
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "SVCommon.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float4 _Color;
+                float _WorldRadius, _MinPixels, _Falloff;
+            CBUFFER_END
+            struct A { float4 p : POSITION; float2 uv : TEXCOORD0; };
+            struct V { float4 cs : SV_POSITION; float2 uv : TEXCOORD0; float scale : TEXCOORD1; };
+            V vert(A a)
+            {
+                V o;
+                float3 center = TransformObjectToWorld(float3(0, 0, 0));
+                float4 c = TransformWorldToHClip(center);
+                float2 corner = a.uv * 2 - 1;
+                // 실제 크기 (클립 공간)
+                float worldPx = _WorldRadius / max(c.w, 1e-3) * UNITY_MATRIX_P[1][1] * _ScreenParams.y * 0.5;
+                float px = max(worldPx, _MinPixels);
+                o.cs = c;
+                o.cs.xy += SV_PixelToClip(corner * px, c);
+                // 깊이: 중심 깊이로 (가려지면 사라진다). 뒤쪽 반은 태양 몸체가 가린다.
+                o.uv = corner;
+                o.scale = worldPx / px;
+                return o;
+            }
+            float4 frag(V i) : SV_Target
+            {
+                float r = length(i.uv);
+                if (r > 1) discard;
+                float g = exp(-r * _Falloff * 2.5) * 1.2 + pow(saturate(1 - r), 6) * 0.6;
+                return float4(_Color.rgb * g * _SV_Exposure, 0);
+            }
+            ENDHLSL
+        }
+    }
+}

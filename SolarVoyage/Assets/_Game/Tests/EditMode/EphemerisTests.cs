@@ -1,0 +1,113 @@
+using NUnit.Framework;
+using SolarVoyage.Core.Bodies;
+using SolarVoyage.Core.Math;
+using SolarVoyage.Core.Time;
+
+namespace SolarVoyage.Tests
+{
+    /// <summary>궤도 계산이 알려진 값과 맞는지.</summary>
+    public class EphemerisTests
+    {
+        private static double EclipticLongitudeDeg(Vec3d p)
+        {
+            var l = System.Math.Atan2(p.z, p.x) * Units.RadToDeg;
+            return l < 0 ? l + 360 : l;
+        }
+
+        [Test]
+        public void Kepler_SolvesHighEccentricity()
+        {
+            foreach (var e in new[] { 0.0, 0.2, 0.9, 0.99 })
+            foreach (var m in new[] { -3.0, -1.0, 0.1, 2.5 })
+            {
+                var E = Kepler.SolveEccentricAnomaly(m, e);
+                Assert.AreEqual(Kepler.WrapPi(m), E - e * System.Math.Sin(E), 1e-10, $"e={e} M={m}");
+            }
+        }
+
+        [Test]
+        public void Earth_AtJ2000_LongitudeAndDistance()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var earth = s.Find("earth");
+            // 2000-01-01 12:00 TT: 지구 일심 황경 약 100.4°, 거리 약 0.9833 AU
+            Assert.AreEqual(100.4, EclipticLongitudeDeg(earth.Position), 0.5);
+            Assert.AreEqual(0.9833, earth.Position.Magnitude / Units.AU, 0.002);
+            Assert.Less(System.Math.Abs(earth.Position.y), 0.001 * Units.AU, "지구는 황도면 위");
+        }
+
+        [Test]
+        public void Planets_SemiMajorAxesAndPeriods()
+        {
+            var s = TestData.System;
+            Assert.AreEqual(5.2, s.Find("jupiter").Orbit.SemiMajorAxis / Units.AU, 0.01);
+            Assert.AreEqual(11.86, s.Find("jupiter").Orbit.Period / Units.Year, 0.02);
+            Assert.AreEqual(164.8, s.Find("neptune").Orbit.Period / Units.Year, 0.5);
+        }
+
+        [Test]
+        public void Moon_DistanceFromEarth_InRange()
+        {
+            var s = TestData.System;
+            var moon = s.Bodies.Find(b => b.English == "Moon");
+            Assert.IsNotNull(moon);
+            for (var day = 0; day < 60; day += 3)
+            {
+                s.Update(day * Units.Day);
+                var d = (moon.Position - s.Find("earth").Position).Magnitude / 1000;
+                Assert.That(d, Is.InRange(355_000, 408_000), $"day {day}");
+            }
+        }
+
+        [Test]
+        public void GalileanMoons_OrbitJupiter_NearEquator()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var jup = s.Find("jupiter");
+            var pole = Vec3d.From(jup.Orientation * UnityEngine.Vector3.up);
+            foreach (var name in new[] { "Io", "Europa", "Ganymede", "Callisto" })
+            {
+                var m = s.Bodies.Find(b => b.English == name);
+                var rel = m.Position - jup.Position;
+                var lat = System.Math.Asin(Vec3d.Dot(rel.Normalized, pole)) * Units.RadToDeg;
+                Assert.Less(System.Math.Abs(lat), 1.0, name + " 적도면에서 벗어남");
+                Assert.AreEqual(m.Orbit.SemiMajorAxis, rel.Magnitude, m.Orbit.SemiMajorAxis * 0.02, name);
+            }
+        }
+
+        [Test]
+        public void SaturnRingPlane_TiltedAbout27Degrees()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var pole = Vec3d.From(s.Find("saturn").Orientation * UnityEngine.Vector3.up);
+            // 토성 자전축은 공전면에 대해 26.7°, 황도에 대해서는 약 28°
+            var tilt = System.Math.Acos(pole.y) * Units.RadToDeg;
+            Assert.AreEqual(28, tilt, 1.5);
+        }
+
+        [Test]
+        public void Tree_Counts()
+        {
+            var s = TestData.System;
+            Assert.AreEqual(8, s.Planets.Count);
+            Assert.Greater(s.Bodies.FindAll(b => b.Kind == BodyKind.Moon).Count, 400);
+            Assert.AreEqual("Pluto", s.Bodies.Find(b => b.English == "Charon")?.Parent?.English, "카론은 명왕성 위성");
+            Assert.IsTrue(s.KuiperBelt.Notable.Exists(b => b.English == "Pluto"));
+            Assert.IsTrue(s.MainBelt.Notable.Exists(b => b.English == "Ceres"));
+        }
+
+        [Test]
+        public void Calendar_RoundTrip()
+        {
+            GameClock.ToCalendar(Units.J2000Jd, out var y, out var m, out var d, out var h, out _, out _);
+            Assert.AreEqual((2000L, 1, 1, 12), (y, m, d, h));
+            GameClock.ToCalendar(2461374.5, out y, out m, out d, out _, out _, out _); // 2026-11-30
+            Assert.AreEqual((2026L, 11, 30), (y, m, d));
+            var c = new GameClock(0);
+            Assert.AreEqual("2000년 1월 1일 12:00", c.Format());
+        }
+    }
+}

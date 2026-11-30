@@ -1,0 +1,420 @@
+using System.Collections.Generic;
+using System.IO;
+using SolarVoyage.Client.Render;
+using SolarVoyage.Client.Ui;
+using SolarVoyage.Core.Bodies;
+using SolarVoyage.Core.Flight;
+using SolarVoyage.Core.Math;
+using SolarVoyage.Core.Time;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace SolarVoyage.Client
+{
+    /// <summary>
+    /// 게임 한 판: 데이터 읽기 → 매 프레임 (입력 → 시간 → 천체 위치 → 우주선 → 카메라 → 그리기).
+    /// 위치는 모두 double(m)로 계산하고, 그릴 때만 카메라 기준 float로 바꾼다 (floating origin, 카메라 = 원점).
+    /// </summary>
+    public sealed class GameRoot : MonoBehaviour
+    {
+        public static GameRoot Instance { get; private set; }
+
+        public SolarSystem System { get; private set; }
+        public GameClock Clock { get; private set; }
+        public ShipFlight Ship { get; private set; }
+        public CameraRig Rig { get; } = new();
+        public Camera Cam { get; private set; }
+        public List<BodyView> Views { get; } = new();
+        public AsteroidView Asteroids { get; private set; }
+        public bool Overlay { get; set; } = true;
+        public bool MenuOpen { get; set; }
+        public bool TreeOpen { get; set; }
+        public bool HelpOpen { get; set; }
+        /// <summary>F로 도착한 뒤 따라가기 · 선회 버튼을 밝게 보여 주는 끝 시각 (현실 시간).</summary>
+        public float ArrivalHighlightUntil { get; private set; }
+        public float Fps { get; private set; }
+        public bool Ready { get; private set; }
+
+        /// <summary>테스트 · 화면 캡처용: 입력을 읽지 않는다.</summary>
+        public bool InputDisabled { get; set; }
+
+        private readonly Dictionary<Body, BodyView> _viewOf = new();
+        private SkyView _sky;
+        private DotsView _dots;
+        private OrbitLines _orbits;
+        private ShipView _shipView;
+        private Light _sunLight;
+        private Transform _world;
+        private Vector2 _pressPos;
+        private bool _leftPressed, _dragging, _rightOverUi;
+        private float _fpsAccum;
+        private int _fpsFrames;
+
+        /// <summary>그리는 화면 높이 (화면 캡처 중이면 그 텍스처 높이).</summary>
+        public float ViewHeight => Cam != null && Cam.targetTexture != null ? Cam.targetTexture.height : Screen.height;
+
+        public BodyView ViewOf(Body b) => b != null && _viewOf.TryGetValue(b, out var v) ? v : null;
+
+        private void Awake()
+        {
+            Instance = this;
+            Application.targetFrameRate = 120;
+            Cam = Camera.main;
+            if (Cam == null)
+            {
+                Cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
+            }
+            SetupCamera();
+            SetupPostProcessing();
+
+            var dataDir = Path.Combine(Application.streamingAssetsPath, "data");
+            System = SolarSystem.Build(File.ReadAllText(Path.Combine(dataDir, "satellites.json")),
+                File.ReadAllText(Path.Combine(dataDir, "minor_named.json")));
+            Clock = GameClock.Now();
+            System.Update(Clock.Seconds);
+
+            _world = new GameObject("World").transform;
+            foreach (var b in System.Bodies)
+            {
+                var v = new BodyView(b, _world);
+                Views.Add(v);
+                _viewOf[b] = v;
+            }
+            _sky = new SkyView(dataDir);
+            Asteroids = new AsteroidView(dataDir);
+            _dots = new DotsView();
+            _orbits = new OrbitLines();
+            _shipView = new ShipView(_world);
+            _sunLight = FindFirstObjectByType<Light>();
+            if (_sunLight == null)
+                _sunLight = new GameObject("Sun Light").AddComponent<Light>();
+            _sunLight.type = LightType.Directional;
+            _sunLight.shadows = LightShadows.None;
+
+            SpawnAtEarth();
+            Ready = true;
+        }
+
+        private void OnDestroy()
+        {
+            Asteroids?.Dispose();
+            if (Instance == this)
+                Instance = null;
+        }
+
+        private void SetupCamera()
+        {
+            Cam.transform.position = Vector3.zero;
+            Cam.fieldOfView = 55f;
+            Cam.eventMask = 0; // 마우스 이벤트 레이캐스트 끔 (아주 먼 그리기 범위에서 오류가 나고, 선택은 직접 한다)
+            Cam.clearFlags = CameraClearFlags.SolidColor;
+            Cam.backgroundColor = Color.black;
+            Cam.allowHDR = true;
+            Cam.allowMSAA = false;
+            var data = Cam.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = true;
+            data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            data.antialiasingQuality = AntialiasingQuality.High;
+            data.renderShadows = false;
+        }
+
+        private void SetupPostProcessing()
+        {
+            var go = new GameObject("Post Processing");
+            var volume = go.AddComponent<Volume>();
+            volume.isGlobal = true;
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var bloom = profile.Add<Bloom>(true);
+            bloom.threshold.Override(1.0f);
+            bloom.intensity.Override(0.55f);
+            bloom.scatter.Override(0.72f);
+            bloom.highQualityFiltering.Override(true);
+            var tone = profile.Add<Tonemapping>(true);
+            tone.mode.Override(TonemappingMode.ACES);
+            var color = profile.Add<ColorAdjustments>(true);
+            color.postExposure.Override(0.35f);
+            color.contrast.Override(8f);
+            color.saturation.Override(6f);
+            var vignette = profile.Add<Vignette>(true);
+            vignette.intensity.Override(0.22f);
+            vignette.smoothness.Override(0.5f);
+            volume.profile = profile;
+        }
+
+        /// <summary>시작: 지구 둘레를 선회 (반지름 3배, 낮과 밤의 경계가 보이는 쪽).</summary>
+        private void SpawnAtEarth()
+        {
+            var earth = System.Find("earth");
+            var toSun = (System.Sun.Position - earth.Position).Normalized;
+            var side = Vec3d.Cross(Vec3d.Up, toSun).Normalized;
+            var dir = (toSun * 0.5 + side * 0.85).Normalized;
+            var start = earth.Position + dir * ShipFlight.StopDistance(earth);
+            Ship = new ShipFlight(start, Quaternion.LookRotation(side.ToVector3(), Vector3.up));
+            Ship.Notice += Notices.Show;
+            Ship.Arrived += _ => ArrivalHighlightUntil = Time.unscaledTime + 12f;
+            Selection.Select(earth);
+            Ship.ToggleOrbit(earth);
+            Ship.Step(default, 0f, 0, 1, System);
+            LookAt(earth);
+        }
+
+        /// <summary>자유 시점 카메라가 이 천체 쪽을 보게.</summary>
+        public void LookAt(Body b)
+        {
+            if (Rig.ChaseView)
+                return;
+            var d = (b.Position - Ship.Position).Normalized;
+            Rig.Orbit = new Vector2(Mathf.Clamp(-(float)(global::System.Math.Asin(d.y) * Units.RadToDeg) + 8f, -85f, 85f),
+                (float)(global::System.Math.Atan2(d.x, d.z) * Units.RadToDeg));
+        }
+
+        // ── 명령 (키 · 버튼 · 목록이 같이 쓴다) ─────────────────────
+
+        public void CmdApproach()
+        {
+            if (Ship.Autopilot == AutopilotMode.Approach)
+                Ship.CancelAutopilot();
+            else
+                Ship.ToggleApproach(Selection.Body, Selection.Belt);
+        }
+
+        public void CmdOrbit()
+        {
+            if (Ship.Autopilot == AutopilotMode.Orbit)
+                Ship.CancelAutopilot();
+            else if (Selection.Body != null)
+                Ship.ToggleOrbit(Selection.Body);
+        }
+
+        public void CmdFollow()
+        {
+            if (Ship.FollowBody != null && (Selection.Body == null || Selection.Body == Ship.FollowBody))
+            {
+                Notices.Show($"{Ship.FollowBody.Name} 따라가기 끔");
+                Ship.ToggleFollow(null);
+            }
+            else if (Selection.Body != null)
+            {
+                Ship.ToggleFollow(Selection.Body);
+                if (Ship.FollowBody != null)
+                    Notices.Show($"{Ship.FollowBody.Name} 따라가기 켬");
+            }
+        }
+
+        public void CmdChaseView()
+        {
+            Rig.ToggleChase(Ship.Rotation);
+            Notices.Show(Rig.ChaseView ? "고정 시점" : "자유 시점");
+        }
+
+        // ── 프레임 ─────────────────────────────────────────
+
+        private void Update()
+        {
+            if (!Ready)
+                return;
+            var realDt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            _fpsAccum += Time.unscaledDeltaTime;
+            _fpsFrames++;
+            if (_fpsAccum > 0.5f)
+            {
+                Fps = _fpsFrames / _fpsAccum;
+                _fpsAccum = 0;
+                _fpsFrames = 0;
+            }
+
+            var input = InputDisabled ? default : ReadInput();
+            Clock.WarpCap = Ship.WarpCap;
+            var gameDt = Clock.Advance(realDt);
+            System.Update(Clock.Seconds);
+            Ship.Step(input, realDt, gameDt, Clock.EffectiveWarp, System);
+            Rig.Update(Ship.Position, Ship.Rotation, realDt);
+            Render(realDt);
+        }
+
+        /// <summary>테스트용: 프레임을 기다리지 않고 한 단계 진행 + 그리기 준비.</summary>
+        public void StepForCapture(ShipInput input, float realDt)
+        {
+            Clock.WarpCap = Ship.WarpCap;
+            var gameDt = Clock.Advance(realDt);
+            System.Update(Clock.Seconds);
+            Ship.Step(input, realDt, gameDt, Clock.EffectiveWarp, System);
+            Rig.Update(Ship.Position, Ship.Rotation, 10f);
+            Render(realDt);
+        }
+
+        private ShipInput ReadInput()
+        {
+            var kb = Keyboard.current;
+            var mouse = Mouse.current;
+            var input = new ShipInput();
+            if (kb == null)
+                return input;
+
+            if (kb.escapeKey.wasPressedThisFrame)
+                MenuOpen = !MenuOpen;
+            if (kb.f1Key.wasPressedThisFrame)
+                HelpOpen = !HelpOpen;
+            if (MenuOpen)
+                return input;
+
+            var cmd = Application.platform is RuntimePlatform.OSXEditor or RuntimePlatform.OSXPlayer
+                ? kb.leftCommandKey.isPressed || kb.rightCommandKey.isPressed
+                : kb.ctrlKey.isPressed;
+            if (kb.vKey.wasPressedThisFrame && cmd)
+                Overlay = !Overlay;
+            else if (kb.vKey.wasPressedThisFrame)
+                CmdChaseView();
+            if (kb.mKey.wasPressedThisFrame) TreeOpen = !TreeOpen;
+            if (kb.fKey.wasPressedThisFrame) CmdApproach();
+            if (kb.gKey.wasPressedThisFrame) CmdOrbit();
+            if (kb.tKey.wasPressedThisFrame) CmdFollow();
+            if (kb.periodKey.wasPressedThisFrame) Clock.WarpUp();
+            if (kb.commaKey.wasPressedThisFrame) Clock.WarpDown();
+            if (kb.slashKey.wasPressedThisFrame) Clock.WarpReset();
+
+            input.Pitch = (kb.sKey.isPressed ? 1 : 0) - (kb.wKey.isPressed ? 1 : 0);
+            input.Yaw = (kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0);
+            input.Roll = (kb.cKey.isPressed ? 1 : 0) - (kb.zKey.isPressed ? 1 : 0);
+            input.ThrottleUp = kb.qKey.isPressed;
+            input.ThrottleDown = kb.eKey.isPressed;
+            input.Stop = kb.xKey.wasPressedThisFrame;
+            input.Boost = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+            var ctrlDown = Application.platform is RuntimePlatform.OSXEditor or RuntimePlatform.OSXPlayer ? kb.ctrlKey.isPressed : kb.ctrlKey.isPressed && !kb.vKey.isPressed;
+            input.Strafe = (kb.spaceKey.isPressed ? 1 : 0) - (ctrlDown ? 1 : 0);
+            input.Level = kb.rKey.isPressed;
+
+            if (mouse != null)
+                ReadMouse(mouse);
+            return input;
+        }
+
+        private void ReadMouse(Mouse mouse)
+        {
+            var pos = mouse.position.ReadValue();
+            var overUi = UiKit.BlocksPointer(pos);
+            var scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f && !overUi)
+                Rig.Scroll(Mathf.Sign(scroll));
+
+            if (mouse.leftButton.wasPressedThisFrame && !overUi)
+            {
+                _leftPressed = true;
+                _pressPos = pos;
+            }
+            if (_leftPressed && !_dragging && Vector2.Distance(pos, _pressPos) > 12f)
+                _dragging = true;
+            if (mouse.leftButton.wasReleasedThisFrame)
+            {
+                if (_leftPressed && !_dragging)
+                    PickAt(pos);
+                _leftPressed = false;
+            }
+            if (mouse.rightButton.wasPressedThisFrame)
+                _rightOverUi = overUi;
+            if ((_dragging && mouse.leftButton.isPressed) || (mouse.rightButton.isPressed && !_rightOverUi))
+                Rig.Rotate(mouse.delta.ReadValue());
+            if (!mouse.leftButton.isPressed)
+                _dragging = false;
+        }
+
+        /// <summary>클릭으로 고르기: 천체 원 + 여유 28픽셀, 겹치면 화면에서 작은 것. 이름표를 눌러도 된다.</summary>
+        private void PickAt(Vector2 screen)
+        {
+            var gui = new Vector2(screen.x, Screen.height - screen.y);
+            foreach (var (rect, body) in Labels.LastRects)
+                if (rect.Contains(gui))
+                {
+                    Selection.Select(body);
+                    return;
+                }
+            BodyView best = null;
+            foreach (var v in Views)
+            {
+                if (!v.Shown)
+                    continue;
+                var sp = Cam.WorldToScreenPoint(v.CameraRelative);
+                if (sp.z <= 0)
+                    continue;
+                var r = Mathf.Max(v.PixelRadius, 0) + 28f;
+                if (Vector2.Distance(new Vector2(sp.x, sp.y), screen) <= r && (best == null || v.PixelRadius < best.PixelRadius))
+                    best = v;
+            }
+            if (best != null)
+                Selection.Select(best.Body);
+            else
+                Selection.Clear();
+        }
+
+        // ── 그리기 ─────────────────────────────────────────
+
+        private void Render(float realDt)
+        {
+            var camPos = Rig.Position;
+            Cam.transform.SetPositionAndRotation(Vector3.zero, Rig.Rotation);
+            var pixelsPerRadian = ViewHeight / (Cam.fieldOfView * Mathf.Deg2Rad);
+            var t = Clock.Seconds;
+
+            var nearest = double.MaxValue;
+            foreach (var v in Views)
+            {
+                v.Sync(camPos, pixelsPerRadian, t);
+                nearest = global::System.Math.Min(nearest, v.Distance - v.Body.EquatorialRadius);
+            }
+            CameraRig.SetClipPlanes(Cam, Rig.DistanceToShip, nearest);
+
+            var sunRel = (System.Sun.Position - camPos).ToVector3();
+            Shader.SetGlobalVector("_SV_SunPos", sunRel);
+            Shader.SetGlobalFloat("_SV_SunRadius", (float)System.Sun.Radius);
+            Shader.SetGlobalVector("_SV_SunColor", new Vector4(1f, 0.97f, 0.93f, 1f));
+            Shader.SetGlobalFloat("_SV_Exposure", 1f);
+
+            _shipView.Root.SetPositionAndRotation((Ship.Position - camPos).ToVector3(), Ship.Rotation);
+            _shipView.Root.gameObject.SetActive(Rig.DistanceToShip < 2e6);
+            _shipView.SetThrust(Ship.Autopilot != AutopilotMode.None ? 0.6f : Ship.Throttle, Ship.Boosting || (Ship.Autopilot == AutopilotMode.Approach && Ship.Speed > 1e6));
+            var sunToShip = (Ship.Position - System.Sun.Position).Normalized.ToVector3();
+            _sunLight.transform.rotation = Quaternion.LookRotation(sunToShip);
+            var au = (float)((Ship.Position - System.Sun.Position).Magnitude / Units.AU);
+            _sunLight.intensity = 1.6f * Mathf.Clamp(Mathf.Pow(Mathf.Max(au, 0.05f), -0.5f), 0.3f, 2f);
+            _sunLight.color = new Color(1f, 0.97f, 0.93f);
+
+            _sky.Draw();
+            Asteroids.Draw(t, camPos);
+
+            _dots.Begin();
+            foreach (var v in Views)
+            {
+                v.UpdateVisibility(Selection.Body, Ship, pixelsPerRadian);
+                if (v.DotRadius > 0)
+                    _dots.Add(v.CameraRelative, v.DotRadius, v.DotColor);
+            }
+            _dots.Draw();
+
+            _orbits.Begin();
+            if (Overlay)
+            {
+                foreach (var v in Views)
+                {
+                    var b = v.Body;
+                    if (b == Selection.Body)
+                        _orbits.AddOrbit(b, t, camPos, OrbitLines.SelectedColor);
+                    else if (b.Kind == BodyKind.Planet)
+                        _orbits.AddOrbit(b, t, camPos, OrbitLines.PlanetColor);
+                    else if (b.Kind == BodyKind.Moon && v.ShowMoonOrbit)
+                        _orbits.AddOrbit(b, t, camPos, OrbitLines.MoonColor);
+                }
+                // 진행 방향 선
+                var vel = Ship.RelativeVelocity;
+                if (vel.SqrMagnitude > 1)
+                {
+                    var from = (Ship.Position - camPos).ToVector3();
+                    var len = (float)global::System.Math.Max(Rig.DistanceToShip * 6, 200);
+                    _orbits.AddSegment(from, from + vel.Normalized.ToVector3() * len, new Color(0.5f, 1f, 0.6f, 0.5f));
+                }
+            }
+            _orbits.Draw();
+        }
+    }
+}

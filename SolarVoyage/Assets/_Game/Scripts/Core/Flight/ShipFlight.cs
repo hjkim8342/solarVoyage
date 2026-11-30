@@ -1,0 +1,574 @@
+using System;
+using SolarVoyage.Core.Bodies;
+using SolarVoyage.Core.Data.Tuning;
+using SolarVoyage.Core.Math;
+using UnityEngine;
+
+namespace SolarVoyage.Core.Flight
+{
+    public enum AutopilotMode
+    {
+        None,
+        /// <summary>F: 천체(또는 지대의 가장 가까운 지점)로 날아가 멈춘다.</summary>
+        Approach,
+        /// <summary>G: 선회 거리까지 날아간 뒤 위성처럼 돈다.</summary>
+        Orbit,
+    }
+
+    /// <summary>
+    /// 우주선 비행 (06 문서).
+    /// - 속도: 스로틀은 지금 기술 수준(3g, 최고 192 km/s), Shift 부스트는 10초 안에 광속의 99%까지, 떼면 그 속도 유지.
+    ///   X는 10초 안에 멈춘다. 진행 방향은 기수 방향을 바로 따른다 (중력 없음, 직선 비행).
+    /// - 기준 좌표: 따라가기(T)나 선회 중이면 그 천체 기준, 아니면 태양계 기준. 속도는 기준 좌표에 대한 값.
+    /// - 회전 · 스로틀 조작은 현실 시간, 속도 · 위치는 게임 시간으로 움직인다 (배속을 걸어도 조종감은 같다).
+    /// </summary>
+    public sealed class ShipFlight
+    {
+        public Vec3d Position { get; private set; }
+        public Quaternion Rotation { get; private set; } = Quaternion.identity;
+        /// <summary>기수 방향 속도 (m/s, 기준 좌표 기준). 음수 = 후진.</summary>
+        public double Speed { get; private set; }
+        /// <summary>위아래 평행 이동 속도 (m/s).</summary>
+        public double StrafeSpeed { get; private set; }
+        /// <summary>스로틀 -0.25 ~ 1.</summary>
+        public float Throttle { get; private set; }
+        /// <summary>부스트로 올린 뒤 유지하는 속도 (0 = 없음).</summary>
+        public double HoldSpeed { get; private set; }
+        public bool Boosting { get; private set; }
+        public bool FastStopping { get; private set; }
+
+        public Body FollowBody { get; private set; }
+        public AutopilotMode Autopilot { get; private set; }
+        public Body Target { get; private set; }
+        public BeltRegion TargetBelt { get; private set; }
+        public bool Orbiting { get; private set; }
+        public double OrbitRadius { get; private set; }
+        public double OrbitPeriod { get; private set; }
+        /// <summary>자동 이동 중 남은 거리 (m) · 도착까지 게임 시간 (초).</summary>
+        public double RemainingDistance { get; private set; }
+        public double EtaSeconds { get; private set; }
+        /// <summary>배속 상한 (자동 이동 · 선회). 없으면 무한.</summary>
+        public double WarpCap { get; private set; } = double.PositiveInfinity;
+
+        /// <summary>안내 (경계 · 충돌 · 도착). 화면에 잠깐 띄운다.</summary>
+        public event Action<string> Notice;
+        /// <summary>F로 도착해서 멈춤 (따라가기 · 선회 버튼을 밝게 표시).</summary>
+        public event Action<Body> Arrived;
+
+        private Vector3 _angularVelocity; // 로컬, 도/초
+        private Vec3d _offset; // 기준 천체에서의 위치 (따라가기 · 선회 중)
+        private Body _frame; // 지금 기준 천체 (null = 태양계)
+        private double _orbitAngle;
+        private double _approachAccel;
+        private bool _followBeforeOrbit;
+
+        public ShipFlight(Vec3d position, Quaternion rotation)
+        {
+            Position = position;
+            Rotation = rotation;
+        }
+
+        public Vec3d Forward => Vec3d.Rotate(Rotation, new Vec3d(0, 0, 1));
+        public Vec3d Up => Vec3d.Rotate(Rotation, new Vec3d(0, 1, 0));
+        /// <summary>기준 좌표에 대한 속도 벡터.</summary>
+        public Vec3d RelativeVelocity => Forward * Speed + Up * StrafeSpeed;
+        /// <summary>태양계 기준 속도.</summary>
+        public Vec3d Velocity => RelativeVelocity + (_frame != null ? _frame.Velocity : Vec3d.Zero);
+        public Body Frame => _frame;
+
+        // ── 명령 ───────────────────────────────────────────
+
+        /// <summary>T: 따라가기 켜기/끄기 (고른 천체).</summary>
+        public void ToggleFollow(Body body)
+        {
+            if (Orbiting || Autopilot == AutopilotMode.Orbit)
+            {
+                _followBeforeOrbit = !_followBeforeOrbit;
+                return;
+            }
+            if (FollowBody != null && (body == null || body == FollowBody))
+                SetFrame(null);
+            else if (body != null)
+                SetFrame(body);
+            FollowBody = _frame;
+        }
+
+        /// <summary>F: 접근 켜기/끄기.</summary>
+        public void ToggleApproach(Body body, BeltRegion belt)
+        {
+            if (Autopilot == AutopilotMode.Approach)
+            {
+                CancelAutopilot();
+                return;
+            }
+            if (body == null && belt == null)
+                return;
+            CancelAutopilot();
+            Autopilot = AutopilotMode.Approach;
+            Target = body;
+            TargetBelt = body == null ? belt : null;
+            BeginLeg();
+        }
+
+        /// <summary>G: 선회 켜기/끄기.</summary>
+        public void ToggleOrbit(Body body)
+        {
+            if (Autopilot == AutopilotMode.Orbit)
+            {
+                CancelAutopilot();
+                return;
+            }
+            if (body == null)
+                return;
+            CancelAutopilot();
+            _followBeforeOrbit = FollowBody != null;
+            Autopilot = AutopilotMode.Orbit;
+            Target = body;
+            OrbitRadius = ChooseOrbitRadius(body);
+            OrbitPeriod = Kepler.CircularPeriod(body.Gm, OrbitRadius);
+            BeginLeg();
+        }
+
+        public void CancelAutopilot()
+        {
+            if (Autopilot == AutopilotMode.None)
+                return;
+            var wasOrbit = Autopilot == AutopilotMode.Orbit;
+            Autopilot = AutopilotMode.None;
+            WarpCap = double.PositiveInfinity;
+            RemainingDistance = 0;
+            EtaSeconds = 0;
+            if (wasOrbit)
+            {
+                Orbiting = false;
+                // 선회를 풀면 그 자리에서 멈춘다. 따라가기가 켜져 있었으면 그 천체 기준, 아니면 태양계 기준.
+                Speed = 0;
+                StrafeSpeed = 0;
+                if (_followBeforeOrbit && Target != null)
+                {
+                    SetFrame(Target);
+                    FollowBody = Target;
+                }
+                else
+                {
+                    SetFrame(null);
+                    FollowBody = null;
+                }
+            }
+            Target = null;
+            TargetBelt = null;
+        }
+
+        /// <summary>멈추는 거리 = 반지름의 3배 (작은 천체는 표면에서 최소 1 km).</summary>
+        public static double StopDistance(Body b)
+            => System.Math.Max(b.Radius * NavigationTuning.StopRadiusFactor, b.Radius + NavigationTuning.MinSurfaceGap);
+
+        /// <summary>선회 반지름: 멈추는 거리. 그 근처를 도는 위성과 부딪히면 바깥으로 비킨다.</summary>
+        public static double ChooseOrbitRadius(Body b)
+        {
+            var r = StopDistance(b);
+            for (var pass = 0; pass < 4; pass++)
+            {
+                var moved = false;
+                foreach (var c in b.Children)
+                {
+                    var a = c.Orbit.SemiMajorAxis;
+                    var margin = c.Radius + NavigationTuning.MinSurfaceGap * 10;
+                    if (System.Math.Abs(a - r) < margin)
+                    {
+                        r = a + margin * 2;
+                        moved = true;
+                    }
+                }
+                if (!moved)
+                    break;
+            }
+            return r;
+        }
+
+        private void SetFrame(Body body)
+        {
+            if (body == _frame)
+                return;
+            _frame = body;
+            _offset = body != null ? Position - body.Position : Vec3d.Zero;
+        }
+
+        private void BeginLeg()
+        {
+            Speed = System.Math.Max(0, Speed);
+            HoldSpeed = 0;
+            Boosting = false;
+            FastStopping = false;
+            Throttle = 0;
+            var goal = Goal(out _);
+            var d = (goal - Position).Magnitude;
+            // 아주 짧은 거리는 최소 3초가 걸리게 가속을 낮춘다 (1배 기준).
+            var t = NavigationTuning.MinTripSeconds * 1.08; // 단계 계산으로 조금 일찍 닿는 만큼 여유
+            _approachAccel = System.Math.Min(FlightTuning.BoostAccel, 4 * d / (t * t));
+            _approachAccel = System.Math.Max(_approachAccel, 1e-3);
+        }
+
+        private Vec3d Goal(out Vec3d targetCenter)
+        {
+            if (TargetBelt != null)
+            {
+                targetCenter = TargetBelt.NearestPoint(Position);
+                return targetCenter;
+            }
+            targetCenter = Target.Position;
+            var dist = Autopilot == AutopilotMode.Orbit ? OrbitRadius : StopDistance(Target);
+            var away = Position - targetCenter;
+            var dir = away.SqrMagnitude > 1 ? away.Normalized : new Vec3d(1, 0, 0);
+            if (Autopilot == AutopilotMode.Orbit)
+            {
+                // 적도면 위의 선회 시작 지점으로 간다.
+                var pole = Vec3d.From(Target.Orientation * Vector3.up);
+                var flat = dir - pole * Vec3d.Dot(dir, pole);
+                dir = flat.SqrMagnitude > 1e-6 ? flat.Normalized : Vec3d.From(Target.Orientation * Vector3.right);
+            }
+            return targetCenter + dir * dist;
+        }
+
+        // ── 한 단계 ────────────────────────────────────────
+
+        /// <param name="realDt">현실 시간 (초)</param>
+        /// <param name="gameDt">게임 시간 (초, 배속 적용)</param>
+        /// <param name="warp">지금 배속 (자동 이동의 배속 상한 계산용)</param>
+        public void Step(ShipInput input, float realDt, double gameDt, double warp, SolarSystem system)
+        {
+            if (input.AnyManual && Autopilot != AutopilotMode.None)
+                CancelAutopilot();
+
+            // 기준 좌표가 움직인 만큼 따라 옮긴다.
+            if (_frame != null && !Orbiting)
+                Position = _frame.Position + _offset;
+
+            Rotate(input, realDt);
+            if (Orbiting)
+            {
+                StepOrbit(gameDt);
+            }
+            else if (Autopilot != AutopilotMode.None)
+            {
+                StepAutopilot(gameDt, system);
+            }
+            else
+            {
+                UpdateThrottle(input, realDt);
+                UpdateSpeed(input, gameDt);
+                Move(RelativeVelocity * gameDt, system);
+            }
+
+            if (_frame != null && !Orbiting)
+                _offset = Position - _frame.Position;
+            EnforceBoundary();
+        }
+
+        private void Rotate(ShipInput input, float dt)
+        {
+            if (Autopilot != AutopilotMode.None)
+                return;
+            var target = new Vector3(input.Pitch * FlightTuning.PitchRate, input.Yaw * FlightTuning.YawRate, -input.Roll * FlightTuning.RollRate);
+            var step = FlightTuning.AngularAccel * dt;
+            _angularVelocity = Vector3.MoveTowards(_angularVelocity, target, step);
+            var q = Rotation * Quaternion.Euler(_angularVelocity * dt);
+            if (input.Level && input.Pitch == 0 && input.Roll == 0)
+            {
+                var fwd = q * Vector3.forward;
+                var flat = new Vector3(fwd.x, 0, fwd.z);
+                if (flat.sqrMagnitude > 1e-6)
+                    q = Quaternion.RotateTowards(q, Quaternion.LookRotation(flat.normalized, Vector3.up), FlightTuning.LevelRate * dt);
+            }
+            Rotation = Normalize(q);
+        }
+
+        private static Quaternion Normalize(Quaternion q)
+        {
+            var m = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+            return m > 0 ? new Quaternion(q.x / m, q.y / m, q.z / m, q.w / m) : Quaternion.identity;
+        }
+
+        private void UpdateThrottle(ShipInput input, float dt)
+        {
+            var rate = dt / FlightTuning.ThrottleChangeSeconds;
+            if (input.ThrottleUp || input.ThrottleDown)
+            {
+                // 스로틀을 만지면 부스트로 올린 속도 유지는 끝난다 (그다음은 지금 기술 수준으로 가감속).
+                HoldSpeed = 0;
+                FastStopping = false;
+                if (input.ThrottleUp) Throttle += rate;
+                if (input.ThrottleDown) Throttle -= rate;
+                Throttle = Mathf.Clamp(Throttle, -(float)FlightTuning.ReverseFraction, 1f);
+            }
+            if (input.Stop)
+            {
+                Throttle = 0;
+                HoldSpeed = 0;
+                FastStopping = true;
+            }
+        }
+
+        private void UpdateSpeed(ShipInput input, double dt)
+        {
+            double target, accel;
+            if (input.Boost)
+            {
+                Boosting = true;
+                FastStopping = false;
+                target = FlightTuning.MaxSpeed;
+                accel = FlightTuning.BoostAccel;
+                HoldSpeed = 0;
+            }
+            else
+            {
+                if (Boosting)
+                {
+                    // 떼면 그때 속도를 그대로 유지한다.
+                    Boosting = false;
+                    HoldSpeed = System.Math.Max(Speed, 0);
+                }
+                if (FastStopping)
+                {
+                    target = 0;
+                    accel = FlightTuning.BoostAccel;
+                    if (Speed == 0)
+                        FastStopping = false;
+                }
+                else if (HoldSpeed > 0)
+                {
+                    target = HoldSpeed;
+                    accel = FlightTuning.ThrottleAccel;
+                }
+                else
+                {
+                    target = Throttle * FlightTuning.ThrottleMaxSpeed;
+                    accel = FlightTuning.ThrottleAccel;
+                }
+            }
+            Speed = MoveTowards(Speed, target, accel * dt);
+
+            var strafeTarget = input.Strafe * FlightTuning.StrafeSpeed;
+            StrafeSpeed = MoveTowards(StrafeSpeed, FastStopping ? 0 : strafeTarget, FlightTuning.StrafeAccel * dt);
+        }
+
+        private static double MoveTowards(double v, double target, double maxDelta)
+            => System.Math.Abs(target - v) <= maxDelta ? target : v + System.Math.Sign(target - v) * maxDelta;
+
+        /// <summary>최고 가속 a로 출발해 멈출 때까지 거리 d를 가는 시간 (게임 초).</summary>
+        public static double TripTime(double d, double a)
+        {
+            var vmax = FlightTuning.MaxSpeed;
+            var dCrit = vmax * vmax / a; // 가속 + 감속 거리
+            return d < dCrit ? 2 * System.Math.Sqrt(d / a) : d / vmax + vmax / a;
+        }
+
+        private void StepAutopilot(double dt, SolarSystem system)
+        {
+            if (Target == null && TargetBelt == null)
+            {
+                CancelAutopilot();
+                return;
+            }
+            var goal = Goal(out _);
+            var toGoal = goal - Position;
+            var d = toGoal.Magnitude;
+            RemainingDistance = d;
+            var dir = d > 0 ? toGoal / d : Forward;
+
+            // 기수를 목표 쪽으로 (보기 좋게 빠르게).
+            if (d > 1)
+            {
+                var want = Quaternion.LookRotation(dir.ToVector3(), Up.ToVector3());
+                Rotation = Normalize(Quaternion.Slerp(Rotation, want, 0.25f));
+            }
+
+            var a = _approachAccel;
+            var vWanted = System.Math.Min(FlightTuning.MaxSpeed, System.Math.Sqrt(2 * a * d));
+            var v = MoveTowards(System.Math.Max(Speed, 0), vWanted, a * dt);
+            // 남은 시간 (게임 초, 멈춘 상태에서 출발한다고 보고 대략).
+            EtaSeconds = TripTime(d, a);
+            // 도착이 현실 시간으로 최소 3초는 걸리게 배속만 낮춘다 (우주선 속도는 그대로).
+            WarpCap = System.Math.Max(1, EtaSeconds / NavigationTuning.MinTripSeconds);
+
+            var travel = v * dt;
+            if (travel >= d - NavigationTuning.ArriveEpsilon)
+            {
+                Position = goal;
+                Speed = 0;
+                StrafeSpeed = 0;
+                if (Autopilot == AutopilotMode.Orbit)
+                {
+                    StartOrbit();
+                }
+                else
+                {
+                    var arrived = Target;
+                    var belt = TargetBelt;
+                    CancelAutopilot();
+                    Notice?.Invoke(arrived != null ? $"{arrived.Name}에 도착" : $"{belt?.Name}에 도착");
+                    if (arrived != null)
+                        Arrived?.Invoke(arrived);
+                }
+                return;
+            }
+            Speed = v;
+            StrafeSpeed = 0;
+            Move(dir * travel, system);
+            if (Speed == 0)
+                CancelAutopilot(); // 가는 길에 다른 천체에 막힘
+        }
+
+        private void StartOrbit()
+        {
+            Orbiting = true;
+            SetFrame(Target);
+            FollowBody = null;
+            OrbitBasis(Target, out var e1, out var e2);
+            var rel = Position - Target.Position;
+            _orbitAngle = System.Math.Atan2(Vec3d.Dot(rel, e2), Vec3d.Dot(rel, e1));
+            WarpCap = NavigationTuning.OrbitWarpCap;
+            Notice?.Invoke($"{Target.Name} 선회 시작 — 반지름 {FormatDistance(OrbitRadius)}, 한 바퀴 {FormatDuration(OrbitPeriod)}");
+        }
+
+        /// <summary>선회 면: 천체 적도면. e1 = 경도 0°, e2 = 자전 방향으로 90°.</summary>
+        private static void OrbitBasis(Body b, out Vec3d e1, out Vec3d e2)
+        {
+            // 자전과 함께 돌지 않는 기준 (관성 좌표): e1 = 적도면과 황도면의 교선 방향.
+            var pole = Vec3d.From(b.Orientation * Vector3.up).Normalized;
+            e1 = Vec3d.Cross(Vec3d.Up, pole);
+            if (e1.SqrMagnitude < 1e-8)
+                e1 = new Vec3d(1, 0, 0);
+            e1 = e1.Normalized;
+            // 게임 좌표에서 Cross(x, pole) = 동쪽 90° (자전 방향).
+            e2 = Vec3d.Cross(e1, pole).Normalized;
+            if (b.Rotation.Period < 0)
+                e2 = -e2;
+        }
+
+        private void StepOrbit(double dt)
+        {
+            if (Target == null)
+            {
+                CancelAutopilot();
+                return;
+            }
+            var omega = 2 * System.Math.PI / OrbitPeriod;
+            _orbitAngle = (_orbitAngle + omega * dt) % (2 * System.Math.PI);
+            OrbitBasis(Target, out var e1, out var e2);
+            var radial = e1 * System.Math.Cos(_orbitAngle) + e2 * System.Math.Sin(_orbitAngle);
+            var tangent = e2 * System.Math.Cos(_orbitAngle) - e1 * System.Math.Sin(_orbitAngle);
+            Position = Target.Position + radial * OrbitRadius;
+            Speed = Kepler.CircularSpeed(Target.Gm, OrbitRadius);
+            Rotation = Quaternion.LookRotation(tangent.ToVector3(), radial.ToVector3());
+            _offset = Position - Target.Position;
+            WarpCap = NavigationTuning.OrbitWarpCap;
+        }
+
+        private void Move(Vec3d delta, SolarSystem system)
+        {
+            var from = Position;
+            var to = from + delta;
+            if (system != null && delta.SqrMagnitude > 0)
+            {
+                // 이번 단계의 이동 선분이 천체에 닿는지 (거리가 아무리 커도 된다 — 05 문서 2번).
+                Body hit = null;
+                double hitT = double.MaxValue;
+                foreach (var b in system.Bodies)
+                {
+                    var r = b.Radius + NavigationTuning.SurfaceClearance;
+                    if (SegmentSphere(from, to, b.Position, r, out var t) && t < hitT)
+                    {
+                        hit = b;
+                        hitT = t;
+                    }
+                }
+                if (hit != null)
+                {
+                    var dirOut = (from - hit.Position).Normalized;
+                    to = hit.Position + dirOut * (hit.Radius + NavigationTuning.SurfaceClearance);
+                    if ((from - hit.Position).Magnitude < hit.Radius + NavigationTuning.SurfaceClearance)
+                        to = from;
+                    Speed = 0;
+                    StrafeSpeed = 0;
+                    HoldSpeed = 0;
+                    Throttle = 0;
+                    Notice?.Invoke($"{hit.Name} 표면 가까이에서 멈춤");
+                }
+            }
+            Position = to;
+        }
+
+        /// <summary>선분 a→b가 구(center, r)에 들어가는 첫 비율 t (0~1). 이미 안에 있으면 들어가는 방향일 때만.</summary>
+        public static bool SegmentSphere(Vec3d a, Vec3d b, Vec3d center, double r, out double t)
+        {
+            t = 0;
+            var d = b - a;
+            var f = a - center;
+            var dd = Vec3d.Dot(d, d);
+            if (dd <= 0)
+                return false;
+            var fd = Vec3d.Dot(f, d);
+            var c = Vec3d.Dot(f, f) - r * r;
+            if (c < 0)
+                return fd < 0; // 안에 있고 더 안쪽으로 가려 함
+            if (fd >= 0)
+                return false;
+            var disc = fd * fd - dd * c;
+            if (disc < 0)
+                return false;
+            t = (-fd - System.Math.Sqrt(disc)) / dd;
+            return t >= 0 && t <= 1;
+        }
+
+        private void EnforceBoundary()
+        {
+            var r = Position.Magnitude;
+            if (r <= WorldTuning.BoundaryRadius)
+                return;
+            Position = Position * (WorldTuning.BoundaryRadius / r);
+            if (_frame != null)
+            {
+                SetFrame(null);
+                FollowBody = null;
+            }
+            if (Autopilot != AutopilotMode.None)
+                CancelAutopilot();
+            Speed = 0;
+            StrafeSpeed = 0;
+            HoldSpeed = 0;
+            Throttle = 0;
+            Boosting = false;
+            Notice?.Invoke("태양계 끝 (태양에서 100 AU) — 더 바깥으로는 갈 수 없습니다");
+        }
+
+        /// <summary>테스트 · 시작용: 위치를 직접 정한다.</summary>
+        public void Teleport(Vec3d position, Quaternion rotation)
+        {
+            Position = position;
+            Rotation = rotation;
+            Speed = 0;
+            StrafeSpeed = 0;
+            if (_frame != null)
+                _offset = position - _frame.Position;
+        }
+
+        public static string FormatDistance(double m)
+        {
+            if (m >= 0.1 * Units.AU) return $"{m / Units.AU:0.###} AU";
+            if (m >= 1e6) return $"{m / 1000:#,0} km";
+            if (m >= 1000) return $"{m / 1000:0.#} km";
+            return $"{m:0} m";
+        }
+
+        public static string FormatDuration(double s)
+        {
+            if (double.IsInfinity(s) || double.IsNaN(s)) return "—";
+            if (s < 60) return $"{s:0.#}초";
+            if (s < 3600) return $"{(int)(s / 60)}분 {(int)(s % 60)}초";
+            if (s < 86400 * 2) return $"{(int)(s / 3600)}시간 {(int)(s % 3600 / 60)}분";
+            if (s < Units.Year) return $"{s / 86400:0.#}일";
+            return $"{s / Units.Year:#,0.#}년";
+        }
+    }
+}
