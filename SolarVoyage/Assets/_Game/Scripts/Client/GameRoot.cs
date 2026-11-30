@@ -3,6 +3,7 @@ using System.IO;
 using SolarVoyage.Client.Render;
 using SolarVoyage.Client.Ui;
 using SolarVoyage.Core.Bodies;
+using SolarVoyage.Core.Data.Tuning;
 using SolarVoyage.Core.Flight;
 using SolarVoyage.Core.Math;
 using SolarVoyage.Core.Time;
@@ -408,13 +409,19 @@ namespace SolarVoyage.Client
                     else if (b.Kind == BodyKind.Moon && v.ShowMoonOrbit)
                         _orbits.AddOrbit(b, t, camPos, OrbitLines.MoonColor);
                 }
-                // 진행 방향 선
+                // 선회 경로 (G로 가는 중에도 미리 보여 준다)
+                if (Ship.OrbitPath(out var oc, out var e1, out var e2, out var orad, out var oang))
+                    _orbits.AddCircle(oc, e1, e2, orad, oang, camPos, new Color(0.5f, 1f, 0.65f, 0.6f));
+                // 진행 방향: 우주선 앞쪽으로 짧게, 끝으로 갈수록 흐려진다 (선회 중에는 경로가 대신한다).
                 var vel = Ship.RelativeVelocity;
-                if (vel.SqrMagnitude > 1)
+                if (vel.SqrMagnitude > 1 && !Ship.Orbiting)
                 {
-                    var from = (Ship.Position - camPos).ToVector3();
-                    var len = (float)global::System.Math.Max(Rig.DistanceToShip * 6, 200);
-                    _orbits.AddSegment(from, from + vel.Normalized.ToVector3() * len, new Color(0.5f, 1f, 0.6f, 0.5f));
+                    var dir = vel.Normalized.ToVector3();
+                    var shipAt = (Ship.Position - camPos).ToVector3();
+                    var cam = (float)Rig.DistanceToShip;
+                    var from = shipAt + dir * Mathf.Max(FlightTuning.ShipLength * 0.6f, cam * 0.05f);
+                    var to = shipAt + dir * Mathf.Max(FlightTuning.ShipLength * 3f, cam * 0.45f);
+                    _orbits.AddSegment(from, to, new Color(0.5f, 1f, 0.65f, 0.55f), new Color(0.5f, 1f, 0.65f, 0f));
                 }
             }
             _orbits.Draw();

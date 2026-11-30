@@ -609,6 +609,25 @@ namespace SolarVoyage.Core.Flight
             Notice?.Invoke($"{Target.Name} 선회 시작 — 반지름 {FormatDistance(OrbitRadius)}, 한 바퀴 {FormatDuration(OrbitPeriod)}");
         }
 
+        /// <summary>
+        /// 선회 경로 (G로 가는 중 · 선회 중): 중심, 면의 두 축, 반지름. angle = 지금 각도 (가는 중이면 NaN).
+        /// 점 = center + (e1 cos θ + e2 sin θ) r, θ가 늘어나는 쪽으로 돈다.
+        /// </summary>
+        public bool OrbitPath(out Vec3d center, out Vec3d e1, out Vec3d e2, out double radius, out double angle)
+        {
+            center = e1 = e2 = Vec3d.Zero;
+            radius = 0;
+            angle = double.NaN;
+            if (Target == null || (Autopilot != AutopilotMode.Orbit && !Orbiting))
+                return false;
+            center = Target.Position;
+            OrbitBasis(Target, out e1, out e2);
+            radius = OrbitRadius;
+            if (Orbiting)
+                angle = _orbitAngle;
+            return true;
+        }
+
         /// <summary>선회 면: 천체 적도면. e1 = 경도 0°, e2 = 자전 방향으로 90°.</summary>
         private static void OrbitBasis(Body b, out Vec3d e1, out Vec3d e2)
         {

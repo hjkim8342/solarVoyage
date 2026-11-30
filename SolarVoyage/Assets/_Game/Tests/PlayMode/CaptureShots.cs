@@ -36,6 +36,11 @@ namespace SolarVoyage.Tests
 
             // 1. 시작 화면: 지구 선회
             yield return Shot("01_start_earth_orbit");
+            // 1b. 선회 경로 (멀리서)
+            _g.Rig.Zoom = 4e5f;
+            _g.Rig.Orbit = new Vector2(35, _g.Rig.Orbit.y);
+            yield return Settle("01b_orbit_path");
+            _g.Rig.Zoom = 1f;
 
             var s = _g.System;
             var earth = s.Find("earth");
@@ -88,6 +93,19 @@ namespace SolarVoyage.Tests
             _g.HelpOpen = true;
             yield return Settle("19_ui_help");
             _g.HelpOpen = false;
+            // 20. 진행 방향 선 (스로틀로 날아가는 중)
+            _g.Ship.CancelAutopilot();
+            if (_g.Ship.FollowBody != null)
+                _g.Ship.ToggleFollow(null);
+            _g.Ship.Teleport(earth.Position + new Vec3d(0, 0, 5e8), Quaternion.LookRotation(Vector3.right, Vector3.up));
+            _g.Rig.Zoom = 3f;
+            _g.Rig.Orbit = new Vector2(25, 30);
+            for (var i = 0; i < 30; i++)
+            {
+                _g.StepForCapture(new ShipInput { ThrottleUp = true }, 0.05f);
+                yield return null;
+            }
+            yield return Shot("20_heading_line");
         }
 
         /// <summary>천체 근처 (반지름 × k), 태양 쪽에서 sunSide 비율, 카메라 기울기 · 방위 오프셋.</summary>

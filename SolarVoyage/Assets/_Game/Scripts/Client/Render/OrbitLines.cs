@@ -49,12 +49,38 @@ namespace SolarVoyage.Client.Render
             }
         }
 
-        public void AddSegment(Vector3 a, Vector3 b, Color color)
+        public void AddSegment(Vector3 a, Vector3 b, Color color) => AddSegment(a, b, color, color);
+
+        public void AddSegment(Vector3 a, Vector3 b, Color ca, Color cb)
         {
             var s = _v.Count;
             _v.Add(a); _v.Add(b);
-            _c.Add(color); _c.Add(color);
+            _c.Add(ca); _c.Add(cb);
             _i.Add(s); _i.Add(s + 1);
+        }
+
+        /// <summary>
+        /// 원 (선회 경로). angle이 있으면 그 지점부터 진행 방향으로 밝게 시작해 한 바퀴 돌며 흐려진다.
+        /// </summary>
+        public void AddCircle(Vec3d center, Vec3d e1, Vec3d e2, double radius, double angle, Vec3d cameraPos, Color color)
+        {
+            const int n = 256;
+            var known = !double.IsNaN(angle);
+            var a0 = known ? angle : 0;
+            var start = _v.Count;
+            for (var k = 0; k <= n; k++)
+            {
+                var th = a0 + 2 * System.Math.PI * k / n;
+                var p = center + (e1 * System.Math.Cos(th) + e2 * System.Math.Sin(th)) * radius;
+                _v.Add((p - cameraPos).ToVector3());
+                var f = known ? 1f - 0.75f * k / n : 0.7f;
+                _c.Add(new Color(color.r, color.g, color.b, color.a * f));
+                if (k > 0)
+                {
+                    _i.Add(start + k - 1);
+                    _i.Add(start + k);
+                }
+            }
         }
 
         public void Draw()
