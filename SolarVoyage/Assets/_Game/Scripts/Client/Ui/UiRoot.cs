@@ -666,7 +666,7 @@ namespace SolarVoyage.Client.Ui
             for (var i = used; i < _tagPool.Count; i++)
                 _tagPool[i].tag.style.display = DisplayStyle.None;
 
-            // 고른 천체: 둥근 조준 표시 + 이름 · 거리
+            // 고른 천체: 이름 · 거리
             var sel = g.ViewOf(Selection.Body);
             Vector3? target = sel != null ? sel.CameraRelative : Selection.Belt != null ? (Selection.Belt.NearestPoint(g.Ship.Position) - g.Rig.Position).ToVector3() : null;
             if (target.HasValue)
@@ -677,11 +677,8 @@ namespace SolarVoyage.Client.Ui
                     var r = Mathf.Max((sel?.PixelRadius ?? 0) * k + 10, 14);
                     var x = sp.x * k;
                     var y = (h - sp.y) * k;
-                    _reticle.style.display = DisplayStyle.Flex;
-                    _reticle.style.left = x - r;
-                    _reticle.style.top = y - r;
-                    _reticle.style.width = r * 2;
-                    _reticle.style.height = r * 2;
+                    // 둥근 테두리는 그리지 않는다 (2026-12-01, 천체 위치와 어긋나 보여서). 이름 · 거리만.
+                    _reticle.style.display = DisplayStyle.None;
                     _reticleLabel.style.display = DisplayStyle.Flex;
                     _reticleLabel.style.left = x + r * 0.75f + 6;
                     _reticleLabel.style.top = y - r * 0.75f - 18;
