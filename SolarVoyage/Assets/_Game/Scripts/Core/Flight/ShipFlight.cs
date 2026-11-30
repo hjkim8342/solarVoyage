@@ -289,6 +289,7 @@ namespace SolarVoyage.Core.Flight
                 Move(RelativeVelocity * gameDt, system);
             }
 
+            PushOutOfBodies(system);
             if (_frame != null && !Orbiting)
                 _offset = Position - _frame.Position;
             EnforceBoundary();
@@ -423,10 +424,15 @@ namespace SolarVoyage.Core.Flight
                 return;
             }
             var goal = Goal(out _);
-            var toGoal = goal - Position;
-            var d = toGoal.Magnitude;
+            var straight = (goal - Position).Magnitude;
+            // 가는 길에 천체가 있으면 선회 거리(반지름 3배) 바깥으로 돌아간다.
+            var detour = Detour(goal, system);
+            var aim = detour ?? goal;
+            var toAim = aim - Position;
+            var aimDist = toAim.Magnitude;
+            var d = detour.HasValue ? aimDist + (goal - aim).Magnitude : straight;
             RemainingDistance = d;
-            var dir = d > 0 ? toGoal / d : Forward;
+            var dir = aimDist > 0 ? toAim / aimDist : Forward;
 
             // 기수를 목표 쪽으로 (보기 좋게 빠르게).
             if (d > 1)
@@ -461,7 +467,9 @@ namespace SolarVoyage.Core.Flight
             WarpCap = System.Math.Max(1, EtaSeconds / NavigationTuning.MinTripSeconds);
 
             var travel = v * dt;
-            if (travel >= d - NavigationTuning.ArriveEpsilon)
+            if (detour.HasValue)
+                travel = System.Math.Min(travel, aimDist); // 돌아가는 지점을 넘어서 천체 쪽으로 파고들지 않게
+            else if (travel >= d - NavigationTuning.ArriveEpsilon)
             {
                 Position = goal;
                 Speed = 0;
@@ -489,6 +497,105 @@ namespace SolarVoyage.Core.Flight
             Move(dir * travel, system);
             if (v > 0 && Speed == 0)
                 CancelAutopilot(); // 가는 길에 다른 천체에 막힘
+        }
+
+        /// <summary>피해 가는 거리: 선회 · 멈추는 거리와 같은 반지름 3배.</summary>
+        public static double AvoidRadius(Body b) => StopDistance(b);
+
+        /// <summary>
+        /// 지금 위치 → goal 직선이 어떤 천체의 피하는 구(반지름 3배)를 지나면, 그 구를 돌아가는 중간 지점.
+        /// 이미 구 안에 있으면 (출발이 가까움) 구를 지금 높이로 줄인다 — 단 표면 1.3배 아래로는 안 줄인다.
+        /// 목표 지점이 구 안이면 (목표 천체 자신 등) 목표 지점 높이로 줄인다.
+        /// </summary>
+        private Vec3d? Detour(Vec3d goal, SolarSystem system)
+        {
+            if (system == null)
+                return null;
+            var p = Position;
+            var seg = goal - p;
+            var len = seg.Magnitude;
+            if (len < 1)
+                return null;
+            var u = seg / len;
+            Body best = null;
+            double bestS = double.MaxValue, bestA = 0;
+            foreach (var b in system.Bodies)
+            {
+                var c = b.Position;
+                var a = AvoidRadius(b);
+                var floor = b.Radius * 1.3 + NavigationTuning.SurfaceClearance;
+                var dp = (p - c).Magnitude;
+                var dg = (goal - c).Magnitude;
+                if (dg < a * 1.001)
+                    a = System.Math.Max(System.Math.Min(a, dg * 0.95), System.Math.Min(floor, dg * 0.95));
+                if (dp < a * 1.001)
+                    a = System.Math.Max(dp * 0.999, System.Math.Min(floor, a));
+                var sAlong = Vec3d.Dot(c - p, u);
+                if (sAlong < 0 && dp >= a)
+                    continue; // 뒤에 있음
+                var sc = System.Math.Clamp(sAlong, 0, len);
+                var m = (p + u * sc - c).Magnitude;
+                if (m >= a)
+                    continue;
+                if (sc < bestS)
+                {
+                    best = b;
+                    bestS = sc;
+                    bestA = a;
+                }
+            }
+            if (best == null)
+                return null;
+
+            var center = best.Position;
+            var rp = p - center;
+            var dist = rp.Magnitude;
+            var radius = bestA * 1.1;
+            var toGoal = (goal - center).Normalized;
+            if (dist > 1.5 * bestA)
+            {
+                // 멀리서: 구 옆을 스쳐 가는 지점을 향한다.
+                var q = p + u * bestS - center;
+                var perp = q - u * Vec3d.Dot(q, u);
+                if (perp.SqrMagnitude < 1e-6 * bestA * bestA)
+                    perp = AnyPerpendicular(u);
+                return center + perp.Normalized * radius;
+            }
+            // 가까이에서: 구 둘레를 따라 목표 쪽으로 20°씩 돈다.
+            var rn = dist > 0 ? rp / dist : -u;
+            var n = Vec3d.Cross(rn, toGoal);
+            if (n.SqrMagnitude < 1e-10)
+                n = AnyPerpendicular(rn);
+            n = n.Normalized;
+            var angle = System.Math.Acos(System.Math.Clamp(Vec3d.Dot(rn, toGoal), -1, 1));
+            var step = System.Math.Min(angle, 20 * Units.DegToRad);
+            var t = Vec3d.Cross(n, rn); // rn을 n 둘레로 돌리는 방향 (목표 쪽)
+            var next = rn * System.Math.Cos(step) + t * System.Math.Sin(step);
+            return center + next * radius;
+        }
+
+        private static Vec3d AnyPerpendicular(Vec3d v)
+        {
+            var p = Vec3d.Cross(v, Vec3d.Up);
+            if (p.SqrMagnitude < 1e-8)
+                p = Vec3d.Cross(v, new Vec3d(1, 0, 0));
+            return p.Normalized;
+        }
+
+        /// <summary>움직이는 천체(위성 등)가 우주선을 덮치면 표면 밖으로 밀어낸다.</summary>
+        private void PushOutOfBodies(SolarSystem system)
+        {
+            if (system == null)
+                return;
+            foreach (var b in system.Bodies)
+            {
+                var r = b.Radius + NavigationTuning.SurfaceClearance;
+                var off = Position - b.Position;
+                var m = off.Magnitude;
+                if (m >= r)
+                    continue;
+                Position = b.Position + (m > 0 ? off / m : new Vec3d(0, 1, 0)) * r;
+            }
         }
 
         private void StartOrbit()

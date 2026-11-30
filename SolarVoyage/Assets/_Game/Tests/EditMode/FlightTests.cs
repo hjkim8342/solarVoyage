@@ -203,6 +203,28 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void Approach_GoesAroundBodyInTheWay()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var jupiter = s.Find("jupiter");
+            var io = s.Bodies.Find(b => b.English == "Io");
+            // 목성 반대편 (이오 → 목성 → 우주선 일직선), 목성 반지름 4배.
+            var away = (jupiter.Position - io.Position).Normalized;
+            var ship = NewShip(jupiter.Position + away * (4 * jupiter.Radius));
+            ship.ToggleApproach(io, null);
+            var minDist = double.MaxValue;
+            for (var i = 0; i < 200000 && ship.Autopilot != AutopilotMode.None; i++)
+            {
+                ship.Step(default, 0.02f, 1.0, 50, s);
+                minDist = System.Math.Min(minDist, (ship.Position - jupiter.Position).Magnitude);
+            }
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot, "도착");
+            Assert.AreEqual(ShipFlight.StopDistance(io), (ship.Position - io.Position).Magnitude, 10);
+            Assert.Greater(minDist, 2.9 * jupiter.Radius, "목성 선회 거리 바깥으로 돌아감");
+        }
+
+        [Test]
         public void ManualKey_CancelsAutopilot()
         {
             var s = TestData.System;
