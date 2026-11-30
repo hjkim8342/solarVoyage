@@ -1,0 +1,236 @@
+/* solarVoyage 화면 — 어두운 반투명 유리 + 얇은 선 + 큰 숫자. 색 · 크기는 여기서만 바꾼다. */
+
+:root {
+    --ink: rgb(233, 241, 255);
+    --dim: rgb(138, 153, 173);
+    --faint: rgba(233, 241, 255, 0.35);
+    --accent: rgb(127, 212, 255);
+    --warm: rgb(255, 180, 107);
+    --good: rgb(120, 230, 170);
+    --glass: rgba(7, 11, 19, 0.58);
+    --glass-strong: rgba(7, 11, 19, 0.86);
+    --line: rgba(255, 255, 255, 0.09);
+}
+
+.sv-root {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Pretendard-Regular.otf");
+    color: var(--ink);
+    font-size: 14px;
+}
+
+.light { -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Pretendard-Light.otf"); }
+.semibold { -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Pretendard-SemiBold.otf"); }
+
+.dim { color: var(--dim); }
+.faint { color: var(--faint); }
+.accent { color: var(--accent); }
+.warm { color: var(--warm); }
+.good { color: var(--good); }
+
+.caps {
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--dim);
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Pretendard-SemiBold.otf");
+}
+
+.glass {
+    background-color: var(--glass);
+    border-width: 1px;
+    border-color: var(--line);
+    border-radius: 14px;
+}
+
+.row { flex-direction: row; align-items: center; }
+.grow { flex-grow: 1; }
+
+/* ── 왼쪽 위: 시간 ───────────────────────────── */
+.time {
+    position: absolute;
+    left: 36px; top: 30px;
+}
+.time-date { font-size: 30px; letter-spacing: 1px; }
+.time-clock { font-size: 15px; color: var(--dim); margin-top: 2px; letter-spacing: 2px; }
+.warp { margin-top: 14px; }
+.warp-ticks { flex-direction: row; margin-right: 10px; }
+.warp-tick {
+    width: 4px; height: 12px; margin-right: 3px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.14);
+}
+.warp-tick.on { background-color: var(--accent); }
+.warp-tick.capped { background-color: var(--warm); }
+.warp-label { font-size: 13px; letter-spacing: 1px; }
+.epoch { margin-top: 8px; font-size: 11px; letter-spacing: 2px; }
+.epoch-dot { width: 6px; height: 6px; border-radius: 3px; margin-right: 7px; background-color: var(--good); }
+.epoch-dot.estimated { background-color: var(--warm); }
+
+/* ── 아래 가운데: 속도 ───────────────────────── */
+.speed {
+    position: absolute;
+    left: 0; right: 0; bottom: 34px;
+    align-items: center;
+}
+.speed-value-row { flex-direction: row; align-items: flex-end; }
+.speed-value { font-size: 54px; letter-spacing: 1px; -unity-text-align: lower-center; }
+.speed-unit { font-size: 16px; color: var(--dim); margin-left: 8px; margin-bottom: 11px; }
+.speed-c { font-size: 13px; letter-spacing: 2px; color: var(--dim); margin-top: -4px; }
+.gauge { width: 460px; height: 26px; margin-top: 12px; }
+.gauge-track {
+    position: absolute; left: 0; right: 0; top: 6px; height: 2px;
+    background-color: rgba(255, 255, 255, 0.12);
+    border-radius: 1px;
+}
+.gauge-fill {
+    position: absolute; left: 0; top: 6px; height: 2px; width: 0;
+    background-color: var(--accent);
+    border-radius: 1px;
+}
+.gauge-fill.boost { background-color: var(--warm); }
+.gauge-knob {
+    position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px;
+    border-radius: 5px;
+    background-color: var(--ink);
+}
+.gauge-mark { position: absolute; top: 12px; font-size: 10px; color: var(--faint); translate: -50% 0; }
+.gauge-mark-tick { position: absolute; top: 4px; width: 1px; height: 6px; background-color: rgba(255, 255, 255, 0.25); }
+.throttle { margin-top: 10px; }
+.throttle-bar {
+    width: 120px; height: 4px; margin: 0 10px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+.throttle-fill { height: 4px; border-radius: 2px; background-color: var(--good); width: 0; }
+.throttle-fill.reverse { background-color: var(--warm); }
+.mode { margin-top: 12px; padding: 6px 16px; border-radius: 16px; font-size: 13px; }
+
+/* ── 오른쪽 위: 고른 천체 ──────────────────────── */
+.card {
+    position: absolute;
+    right: 32px; top: 30px;
+    width: 340px;
+    padding: 20px 22px 18px 22px;
+}
+.card-kind { margin-bottom: 2px; }
+.card-name { font-size: 34px; }
+.card-en { font-size: 13px; color: var(--dim); margin-top: -2px; }
+.card-sep { height: 1px; background-color: var(--line); margin: 14px 0 12px 0; }
+.card-dist { font-size: 26px; }
+.card-light { font-size: 12px; color: var(--dim); margin-top: 2px; }
+.card-rows { margin-top: 12px; }
+.card-row { flex-direction: row; margin-bottom: 5px; }
+.card-row-key { width: 64px; font-size: 12px; color: var(--dim); }
+.card-row-val { flex-grow: 1; flex-shrink: 1; font-size: 12px; white-space: normal; }
+.actions { flex-direction: row; margin-top: 16px; }
+.action {
+    flex-direction: row; align-items: center;
+    padding: 6px 10px 6px 6px; margin-right: 8px;
+    border-radius: 9px;
+    border-width: 1px; border-color: var(--line);
+    background-color: rgba(255, 255, 255, 0.04);
+    transition-duration: 0.15s;
+}
+.action:hover { background-color: rgba(127, 212, 255, 0.14); border-color: rgba(127, 212, 255, 0.5); }
+.action.on { background-color: rgba(127, 212, 255, 0.22); border-color: var(--accent); }
+.action.pulse { border-color: var(--good); background-color: rgba(120, 230, 170, 0.16); }
+.action-label { font-size: 12px; }
+
+.key {
+    min-width: 20px; height: 20px; padding: 0 5px; margin-right: 7px;
+    border-radius: 5px;
+    border-width: 1px; border-color: rgba(255, 255, 255, 0.25);
+    background-color: rgba(255, 255, 255, 0.07);
+    font-size: 11px;
+    -unity-text-align: middle-center;
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Pretendard-SemiBold.otf");
+}
+
+/* ── 왼쪽 아래: 위치 · 자세 / 오른쪽 아래: 도움말 ── */
+.where { position: absolute; left: 36px; bottom: 34px; }
+.where-line { font-size: 12px; color: var(--dim); margin-top: 3px; letter-spacing: 1px; }
+.hints { position: absolute; right: 32px; bottom: 34px; flex-direction: row; }
+.hint { flex-direction: row; align-items: center; margin-left: 16px; }
+.hint-label { font-size: 12px; color: var(--dim); }
+
+/* ── 목록 (M) ─────────────────────────────── */
+.list {
+    position: absolute;
+    left: 24px; top: 150px; bottom: 170px;
+    width: 360px;
+    padding: 18px 10px 12px 14px;
+    transition-property: opacity, translate;
+    transition-duration: 0.2s;
+}
+.list.hidden { opacity: 0; translate: -30px 0; }
+.list-title { font-size: 22px; margin-left: 6px; }
+.list-sub { margin: 2px 0 12px 6px; }
+.list-scroll { flex-grow: 1; }
+.tree-row {
+    flex-direction: row; align-items: center;
+    height: 30px; padding-right: 10px;
+    border-radius: 8px;
+}
+.tree-row:hover { background-color: rgba(255, 255, 255, 0.05); }
+.tree-row.selected { background-color: rgba(127, 212, 255, 0.13); }
+.tree-indent { width: 22px; height: 30px; }
+.tree-guide { position: absolute; left: 10px; top: 0; bottom: 0; width: 1px; background-color: rgba(255, 255, 255, 0.1); }
+.tree-chevron { width: 18px; font-size: 11px; color: var(--dim); -unity-text-align: middle-center; }
+.tree-dot { width: 8px; height: 8px; border-radius: 4px; margin: 0 9px 0 3px; }
+.tree-name { flex-grow: 1; font-size: 14px; }
+.tree-name.moon { font-size: 13px; color: rgb(200, 212, 228); }
+.tree-count { font-size: 11px; color: var(--faint); margin-right: 10px; }
+.tree-dist { font-size: 11px; color: var(--dim); }
+
+/* ── 3D 이름표 ───────────────────────────── */
+.labels { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.tag { position: absolute; flex-direction: row; align-items: center; }
+.tag-dot { width: 5px; height: 5px; border-radius: 3px; background-color: rgba(233, 241, 255, 0.7); margin-right: 6px; }
+.tag-text { font-size: 12px; letter-spacing: 1px; color: rgba(233, 241, 255, 0.82); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.tag.minor .tag-text { font-size: 11px; color: rgba(200, 212, 228, 0.7); }
+.tag.minor .tag-dot { width: 3px; height: 3px; }
+.reticle {
+    position: absolute;
+    border-width: 1px; border-color: rgba(127, 212, 255, 0.85);
+    border-radius: 999px;
+}
+.reticle-label { position: absolute; font-size: 12px; color: var(--accent); letter-spacing: 1px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+
+/* ── 안내 · 조작법 · 메뉴 ─────────────────────── */
+.toasts { position: absolute; left: 0; right: 0; bottom: 250px; align-items: center; }
+.toast {
+    padding: 8px 18px; margin-top: 6px;
+    border-radius: 18px;
+    background-color: var(--glass-strong);
+    border-width: 1px; border-color: var(--line);
+    font-size: 13px;
+    transition-property: opacity;
+    transition-duration: 0.5s;
+}
+.toast.fade { opacity: 0; }
+
+.sheet-backdrop {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    background-color: rgba(2, 4, 8, 0.55);
+    align-items: center; justify-content: center;
+}
+.sheet { padding: 30px 34px; background-color: var(--glass-strong); }
+.sheet-title { font-size: 26px; margin-bottom: 4px; }
+.help-cols { flex-direction: row; margin-top: 18px; }
+.help-col { width: 390px; margin-right: 30px; }
+.help-group { margin: 14px 0 6px 0; }
+.help-row { flex-direction: row; align-items: center; margin-bottom: 7px; }
+.help-keys { flex-direction: row; width: 112px; flex-shrink: 0; }
+.help-desc { font-size: 13px; flex-shrink: 1; white-space: normal; }
+
+.menu-item {
+    width: 260px; height: 46px; margin-top: 10px;
+    border-radius: 12px;
+    border-width: 1px; border-color: var(--line);
+    background-color: rgba(255, 255, 255, 0.04);
+    -unity-text-align: middle-center;
+    font-size: 15px;
+    transition-duration: 0.15s;
+}
+.menu-item:hover { background-color: rgba(127, 212, 255, 0.16); border-color: rgba(127, 212, 255, 0.5); }

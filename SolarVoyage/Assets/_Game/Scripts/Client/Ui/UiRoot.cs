@@ -1,0 +1,708 @@
+using System.Collections.Generic;
+using System.Linq;
+using SolarVoyage.Client.Render;
+using SolarVoyage.Core.Bodies;
+using SolarVoyage.Core.Data.Tuning;
+using SolarVoyage.Core.Flight;
+using SolarVoyage.Core.Math;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace SolarVoyage.Client.Ui
+{
+    /// <summary>
+    /// 화면 (UI Toolkit). 어두운 반투명 유리 + 얇은 선 + 큰 숫자.
+    /// 왼쪽 위 시간 · 가운데 아래 속도 · 오른쪽 위 고른 천체 · 왼쪽 목록(M) · 천체 이름표 · 안내 · 조작법(F1) · 메뉴(Esc).
+    /// 스타일은 Resources/UI/SolarVoyage.uss.
+    /// </summary>
+    public sealed class UiRoot : MonoBehaviour
+    {
+        public static UiRoot Instance { get; private set; }
+
+        public PanelSettings Panel { get; private set; }
+        private UIDocument _doc;
+        private VisualElement _root;
+
+        // 시간
+        private Label _date, _clock, _warpLabel, _epochLabel;
+        private VisualElement _epochDot;
+        private readonly List<VisualElement> _warpTicks = new();
+        // 속도
+        private Label _speedValue, _speedUnit, _speedC, _mode, _throttleText;
+        private VisualElement _gaugeFill, _gaugeKnob, _throttleFill;
+        // 카드
+        private VisualElement _card, _cardRows;
+        private Label _cardKind, _cardName, _cardEn, _cardDist, _cardLight;
+        private VisualElement _actApproach, _actOrbit, _actFollow;
+        // 아래 왼쪽
+        private Label _where1, _where2;
+        // 목록
+        private VisualElement _list;
+        private ListView _tree;
+        private readonly List<TreeItem> _items = new();
+        private readonly HashSet<Body> _expanded = new();
+        private float _treeRefreshAt;
+        // 이름표
+        private VisualElement _labels, _reticle;
+        private Label _reticleLabel;
+        private readonly List<(VisualElement tag, Label text)> _tagPool = new();
+        private readonly Dictionary<VisualElement, Body> _tagBody = new();
+        // 안내 · 창
+        private VisualElement _toasts, _help, _menu;
+
+        private sealed class TreeItem
+        {
+            public int Depth;
+            public Body Body;
+            public BeltRegion Belt;
+        }
+
+        private void Awake()
+        {
+            Instance = this;
+            Panel = ScriptableObject.CreateInstance<PanelSettings>();
+            Panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            Panel.referenceResolution = new Vector2Int(1600, 900);
+            Panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            Panel.match = 0.5f;
+            Panel.clearColor = false;
+            gameObject.SetActive(false);
+            _doc = gameObject.AddComponent<UIDocument>();
+            _doc.panelSettings = Panel;
+            gameObject.SetActive(true);
+            Notices.Posted += Toast;
+        }
+
+        private void OnDestroy()
+        {
+            Notices.Posted -= Toast;
+            if (Instance == this)
+                Instance = null;
+        }
+
+        private void Start()
+        {
+            _root = _doc.rootVisualElement;
+            _root.Clear();
+            _root.styleSheets.Add(Resources.Load<StyleSheet>("UI/SolarVoyage"));
+            _root.pickingMode = PickingMode.Ignore;
+            // UIDocument 최상위의 높이가 0이 되는 경우가 있어 화면 전체로 고정한다.
+            _root.style.position = Position.Absolute;
+            _root.style.left = 0;
+            _root.style.top = 0;
+            _root.style.right = 0;
+            _root.style.bottom = 0;
+            var top = Box(_root, "sv-root");
+            top.pickingMode = PickingMode.Ignore;
+            _labels = Box(top, "labels");
+            _labels.pickingMode = PickingMode.Ignore;
+            _reticle = Box(_labels, "reticle");
+            _reticle.pickingMode = PickingMode.Ignore;
+            _reticleLabel = Text(_labels, "reticle-label", "");
+            _reticleLabel.pickingMode = PickingMode.Ignore;
+            BuildTime(top);
+            BuildSpeed(top);
+            BuildCard(top);
+            BuildWhere(top);
+            BuildHints(top);
+            BuildList(top);
+            _toasts = Box(top, "toasts");
+            _toasts.pickingMode = PickingMode.Ignore;
+            BuildHelp(top);
+            BuildMenu(top);
+        }
+
+        // ── 만들기 ─────────────────────────────────────────
+
+        private static VisualElement Box(VisualElement parent, params string[] classes)
+        {
+            var e = new VisualElement();
+            foreach (var c in classes) e.AddToClassList(c);
+            parent.Add(e);
+            return e;
+        }
+
+        private static Label Text(VisualElement parent, string classes, string text)
+        {
+            var l = new Label(text);
+            foreach (var c in classes.Split(' '))
+                if (c.Length > 0) l.AddToClassList(c);
+            parent.Add(l);
+            return l;
+        }
+
+        private static VisualElement Key(VisualElement parent, string key) => Text(parent, "key", key);
+
+        private void BuildTime(VisualElement top)
+        {
+            var t = Box(top, "time");
+            t.pickingMode = PickingMode.Ignore;
+            _date = Text(t, "time-date light", "");
+            _clock = Text(t, "time-clock", "");
+            var warp = Box(t, "warp", "row");
+            var ticks = Box(warp, "warp-ticks");
+            for (var i = 0; i < WorldTuning.WarpSteps.Length; i++)
+                _warpTicks.Add(Box(ticks, "warp-tick"));
+            _warpLabel = Text(warp, "warp-label", "");
+            var ep = Box(t, "epoch", "row");
+            _epochDot = Box(ep, "epoch-dot");
+            _epochLabel = Text(ep, "caps", "");
+        }
+
+        private void BuildSpeed(VisualElement top)
+        {
+            var s = Box(top, "speed");
+            s.pickingMode = PickingMode.Ignore;
+            var row = Box(s, "speed-value-row");
+            _speedValue = Text(row, "speed-value light", "0");
+            _speedUnit = Text(row, "speed-unit", "m/s");
+            _speedC = Text(s, "speed-c", "");
+            var gauge = Box(s, "gauge");
+            Box(gauge, "gauge-track");
+            _gaugeFill = Box(gauge, "gauge-fill");
+            foreach (var (frac, text) in new[] { (0f, "1 m/s"), (Log(1e3), "1 km/s"), (Log(1e6), "1,000 km/s"), (1f, "광속") })
+            {
+                var tick = Box(gauge, "gauge-mark-tick");
+                tick.style.left = Length.Percent(frac * 100);
+                var m = Text(gauge, "gauge-mark", text);
+                m.style.left = Length.Percent(frac * 100);
+            }
+            _gaugeKnob = Box(gauge, "gauge-knob");
+            var th = Box(s, "throttle", "row");
+            Text(th, "caps", "스로틀");
+            var bar = Box(th, "throttle-bar");
+            _throttleFill = Box(bar, "throttle-fill");
+            _throttleText = Text(th, "dim", "0%");
+            _mode = Text(s, "mode glass", "");
+        }
+
+        private static float Log(double v) => (float)(System.Math.Log10(v) / System.Math.Log10(FlightTuning.MaxSpeed));
+
+        private void BuildCard(VisualElement top)
+        {
+            _card = Box(top, "card", "glass");
+            _cardKind = Text(_card, "card-kind caps", "");
+            _cardName = Text(_card, "card-name light", "");
+            _cardEn = Text(_card, "card-en", "");
+            Box(_card, "card-sep");
+            _cardDist = Text(_card, "card-dist light", "");
+            _cardLight = Text(_card, "card-light", "");
+            _cardRows = Box(_card, "card-rows");
+            var actions = Box(_card, "actions");
+            _actApproach = Action(actions, "F", "가기", () => GameRoot.Instance.CmdApproach());
+            _actOrbit = Action(actions, "G", "선회", () => GameRoot.Instance.CmdOrbit());
+            _actFollow = Action(actions, "T", "따라가기", () => GameRoot.Instance.CmdFollow());
+        }
+
+        private static VisualElement Action(VisualElement parent, string key, string label, System.Action act)
+        {
+            var a = Box(parent, "action");
+            Key(a, key);
+            Text(a, "action-label", label);
+            a.RegisterCallback<ClickEvent>(_ => act());
+            return a;
+        }
+
+        private void BuildWhere(VisualElement top)
+        {
+            var w = Box(top, "where");
+            w.pickingMode = PickingMode.Ignore;
+            _where1 = Text(w, "where-line", "");
+            _where2 = Text(w, "where-line", "");
+        }
+
+        private void BuildHints(VisualElement top)
+        {
+            var h = Box(top, "hints");
+            Hint(h, "M", "목록", () => GameRoot.Instance.ListOpen = !GameRoot.Instance.ListOpen);
+            Hint(h, "F1", "조작법", () => GameRoot.Instance.HelpOpen = !GameRoot.Instance.HelpOpen);
+            Hint(h, "Esc", "메뉴", () => GameRoot.Instance.MenuOpen = !GameRoot.Instance.MenuOpen);
+        }
+
+        private static void Hint(VisualElement parent, string key, string label, System.Action act)
+        {
+            var e = Box(parent, "hint");
+            Key(e, key);
+            Text(e, "hint-label", label);
+            e.RegisterCallback<ClickEvent>(_ => act());
+        }
+
+        private void BuildList(VisualElement top)
+        {
+            _list = Box(top, "list", "glass", "hidden");
+            Text(_list, "list-title light", "태양계");
+            Text(_list, "list-sub caps", "항성 · 행성과 소행성 지대 · 위성");
+            _tree = new ListView
+            {
+                fixedItemHeight = 30,
+                selectionType = SelectionType.None,
+                makeItem = MakeRow,
+                bindItem = BindRow,
+                itemsSource = _items,
+            };
+            _tree.AddToClassList("list-scroll");
+            _list.Add(_tree);
+        }
+
+        private VisualElement MakeRow()
+        {
+            var r = new VisualElement();
+            r.AddToClassList("tree-row");
+            var indent = Box(r, "tree-indent");
+            Box(indent, "tree-guide");
+            Text(r, "tree-chevron", "");
+            Box(r, "tree-dot");
+            Text(r, "tree-name", "");
+            Text(r, "tree-count", "");
+            Text(r, "tree-dist", "");
+            r.RegisterCallback<ClickEvent>(e =>
+            {
+                if (r.userData is not TreeItem it) return;
+                var chevron = r[1];
+                if (it.Body != null && it.Depth == 1 && chevron.worldBound.Contains(e.position) && HasMoons(it.Body))
+                {
+                    if (!_expanded.Remove(it.Body)) _expanded.Add(it.Body);
+                    RebuildTree();
+                    return;
+                }
+                if (it.Body != null) Selection.Select(it.Body);
+                else Selection.Select(it.Belt);
+                if (e.clickCount >= 2)
+                {
+                    GameRoot.Instance.Ship.CancelAutopilot();
+                    GameRoot.Instance.CmdApproach();
+                }
+                _tree.RefreshItems();
+            });
+            return r;
+        }
+
+        private static bool HasMoons(Body b) => b.Children.Any(c => c.Kind == BodyKind.Moon);
+
+        private void BindRow(VisualElement r, int i)
+        {
+            var it = _items[i];
+            r.userData = it;
+            var indent = r[0];
+            indent.style.width = it.Depth == 2 ? 44 : it.Depth == 1 ? 22 : 4;
+            indent[0].style.display = it.Depth == 2 ? DisplayStyle.Flex : DisplayStyle.None;
+            var chevron = (Label)r[1];
+            chevron.text = it.Body != null && it.Depth == 1 && HasMoons(it.Body) ? (_expanded.Contains(it.Body) ? "▾" : "▸") : "";
+            var dot = r[2];
+            var name = (Label)r[3];
+            var count = (Label)r[4];
+            var dist = (Label)r[5];
+            var ship = GameRoot.Instance.Ship;
+            if (it.Body != null)
+            {
+                var v = GameRoot.Instance.ViewOf(it.Body);
+                var c = v != null ? v.Visual.DotColor : Color.white;
+                dot.style.backgroundColor = c;
+                dot.style.width = dot.style.height = it.Depth == 0 ? 10 : it.Depth == 1 ? 8 : 5;
+                dot.style.borderTopLeftRadius = dot.style.borderTopRightRadius = dot.style.borderBottomLeftRadius = dot.style.borderBottomRightRadius = 5;
+                name.text = it.Body.Name;
+                name.EnableInClassList("moon", it.Depth == 2);
+                var moons = it.Depth == 1 ? it.Body.Children.Count(x => x.Kind == BodyKind.Moon) : 0;
+                count.text = moons > 0 ? $"위성 {moons}" : "";
+                dist.text = Fmt.Distance((it.Body.Position - ship.Position).Magnitude - it.Body.Radius);
+            }
+            else
+            {
+                dot.style.backgroundColor = new Color(0.8f, 0.75f, 0.65f, 0.6f);
+                dot.style.width = dot.style.height = 8;
+                name.text = it.Belt.Name;
+                name.RemoveFromClassList("moon");
+                count.text = "소행성 지대";
+                dist.text = Fmt.Distance((it.Belt.NearestPoint(ship.Position) - ship.Position).Magnitude);
+            }
+            r.EnableInClassList("selected", (it.Body != null && it.Body == Selection.Body) || (it.Belt != null && it.Belt == Selection.Belt));
+        }
+
+        private void RebuildTree()
+        {
+            var s = GameRoot.Instance.System;
+            _items.Clear();
+            _items.Add(new TreeItem { Depth = 0, Body = s.Sun });
+            foreach (var x in s.SecondLevel())
+            {
+                if (x is Body p)
+                {
+                    _items.Add(new TreeItem { Depth = 1, Body = p });
+                    if (_expanded.Contains(p))
+                        foreach (var m in SolarSystem.MoonsOf(p))
+                            _items.Add(new TreeItem { Depth = 2, Body = m });
+                }
+                else if (x is BeltRegion belt)
+                {
+                    _items.Add(new TreeItem { Depth = 1, Belt = belt });
+                }
+            }
+            _tree.RefreshItems();
+        }
+
+        private static readonly (string group, (string[] keys, string desc)[] rows)[] HelpLeft =
+        {
+            ("이동", new[]
+            {
+                (new[] { "M" }, "천체 목록 — 누르면 선택, 두 번 누르면 가기"),
+                (new[] { "F" }, "고른 천체로 가기 (반지름 3배에서 멈춤)"),
+                (new[] { "G" }, "고른 천체를 위성처럼 선회"),
+                (new[] { "T" }, "천체 따라가기 켜기 / 끄기"),
+                (new[] { "클릭" }, "천체 고르기 · 빈 곳은 해제"),
+            }),
+            ("시간", new[]
+            {
+                (new[] { ",", "." }, "배속 내림 / 올림 (최대 1분 = 1년)"),
+                (new[] { "/" }, "실시간으로"),
+            }),
+        };
+
+        private static readonly (string group, (string[] keys, string desc)[] rows)[] HelpRight =
+        {
+            ("조종", new[]
+            {
+                (new[] { "W", "S" }, "기수 위 / 아래"),
+                (new[] { "A", "D" }, "왼쪽 / 오른쪽"),
+                (new[] { "Z", "C" }, "좌 / 우 롤"),
+                (new[] { "Q", "E" }, "스로틀 (3g, 최고 192 km/s)"),
+                (new[] { "Shift" }, "부스트 — 10초 안에 광속의 99%, 떼면 유지"),
+                (new[] { "X" }, "정지 (10초 안에)"),
+                (new[] { "R" }, "수평 맞추기"),
+                (new[] { "Space", "Ctrl" }, "위 / 아래 평행 이동"),
+            }),
+            ("보기", new[]
+            {
+                (new[] { "드래그" }, "시점 회전"),
+                (new[] { "휠" }, "거리 — 끝까지 빼면 태양계 전체"),
+                (new[] { "V" }, "고정 시점 / 자유 시점"),
+                (new[] { "⌘V" }, "궤도선 · 이름표 켜기 / 끄기"),
+            }),
+        };
+
+        private void BuildHelp(VisualElement top)
+        {
+            _help = Box(top, "sheet-backdrop");
+            _help.RegisterCallback<ClickEvent>(e => { if (e.target == _help) GameRoot.Instance.HelpOpen = false; });
+            var sheet = Box(_help, "sheet", "glass");
+            Text(sheet, "sheet-title light", "조작법");
+            Text(sheet, "caps", "F1 닫기");
+            var cols = Box(sheet, "help-cols");
+            foreach (var groups in new[] { HelpLeft, HelpRight })
+            {
+                var col = Box(cols, "help-col");
+                foreach (var (group, rows) in groups)
+                {
+                    Text(col, "help-group caps", group);
+                    foreach (var (keys, desc) in rows)
+                    {
+                        var row = Box(col, "help-row");
+                        var ks = Box(row, "help-keys");
+                        foreach (var k in keys) Key(ks, k);
+                        Text(row, "help-desc", desc);
+                    }
+                }
+            }
+        }
+
+        private void BuildMenu(VisualElement top)
+        {
+            _menu = Box(top, "sheet-backdrop");
+            var sheet = Box(_menu, "sheet", "glass");
+            sheet.style.alignItems = Align.Center;
+            Text(sheet, "sheet-title light", "solarVoyage");
+            Text(sheet, "caps", "실제 크기의 태양계");
+            MenuItem(sheet, "계속", () => GameRoot.Instance.MenuOpen = false);
+            MenuItem(sheet, "시점 처음으로", () =>
+            {
+                var g = GameRoot.Instance;
+                g.Rig.Zoom = 1f;
+                g.Rig.Reset(g.Ship.Rotation);
+                g.MenuOpen = false;
+            });
+            MenuItem(sheet, "끝내기", () =>
+            {
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.isPlaying = false;
+#else
+                Application.Quit();
+#endif
+            });
+        }
+
+        private static void MenuItem(VisualElement parent, string text, System.Action act)
+        {
+            var b = Text(parent, "menu-item", text);
+            b.RegisterCallback<ClickEvent>(_ => act());
+        }
+
+        // ── 안내 ───────────────────────────────────────────
+
+        private void Toast(string text)
+        {
+            if (_toasts == null)
+                return;
+            var t = Text(_toasts, "toast", text);
+            t.schedule.Execute(() => t.AddToClassList("fade")).StartingIn(3800);
+            t.schedule.Execute(() => t.RemoveFromHierarchy()).StartingIn(4400);
+            while (_toasts.childCount > 3)
+                _toasts.RemoveAt(0);
+        }
+
+        // ── 매 프레임 ───────────────────────────────────────
+
+        /// <summary>화면 좌표(왼쪽 아래 원점)가 화면 요소(창 · 버튼 · 이름표) 위인지.</summary>
+        public bool BlocksPointer(Vector2 screen)
+        {
+            if (_root?.panel == null)
+                return false;
+            var p = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(screen.x, Screen.height - screen.y));
+            var picked = _root.panel.Pick(p);
+            return picked != null;
+        }
+
+        public Rect RootLayout => _root?.layout ?? default;
+
+        private void LateUpdate()
+        {
+            var g = GameRoot.Instance;
+            if (g == null || !g.Ready || _root == null)
+                return;
+            if (_items.Count == 0)
+                RebuildTree();
+            UpdateTime(g);
+            UpdateSpeed(g);
+            UpdateCard(g);
+            UpdateWhere(g);
+            _list.style.display = g.ListOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            _list.EnableInClassList("hidden", false);
+            if (g.ListOpen && Time.unscaledTime > _treeRefreshAt)
+            {
+                _treeRefreshAt = Time.unscaledTime + 0.5f;
+                _tree.RefreshItems();
+            }
+            _help.style.display = g.HelpOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            _menu.style.display = g.MenuOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            UpdateLabels(g);
+        }
+
+        private void UpdateTime(GameRoot g)
+        {
+            var c = g.Clock;
+            _date.text = Fmt.Date(c.JulianDate);
+            _clock.text = Fmt.Clock(c.JulianDate);
+            var capped = c.EffectiveWarp < c.Warp;
+            for (var i = 0; i < _warpTicks.Count; i++)
+            {
+                _warpTicks[i].EnableInClassList("on", i <= c.WarpIndex && !capped);
+                _warpTicks[i].EnableInClassList("capped", i <= c.WarpIndex && capped);
+            }
+            _warpLabel.text = capped ? $"{Fmt.Warp(c.Warp)}  →  자동 {Fmt.Warp(System.Math.Round(c.EffectiveWarp))}" : Fmt.Warp(c.Warp);
+            _warpLabel.EnableInClassList("warm", capped);
+            _epochDot.EnableInClassList("estimated", !c.IsRealPosition);
+            _epochLabel.text = c.IsRealPosition ? "실제 위치" : "추정 위치";
+        }
+
+        private void UpdateSpeed(GameRoot g)
+        {
+            var s = g.Ship;
+            var (value, unit) = Fmt.Speed(s.Speed);
+            _speedValue.text = value;
+            _speedUnit.text = unit;
+            var a = System.Math.Abs(s.Speed);
+            _speedC.text = a >= 0.0005 * Units.C ? $"광속의 {a / Units.C * 100:0.0}%" : s.Frame != null ? $"{s.Frame.Name} 기준" : "태양계 기준";
+            var f = Mathf.Clamp01((float)(System.Math.Log10(System.Math.Max(a, 1)) / System.Math.Log10(FlightTuning.MaxSpeed)));
+            _gaugeFill.style.width = Length.Percent(f * 100);
+            _gaugeKnob.style.left = Length.Percent(f * 100);
+            _gaugeFill.EnableInClassList("boost", s.Boosting);
+            var th = Mathf.Abs(s.Throttle);
+            _throttleFill.style.width = Length.Percent(th * 100);
+            _throttleFill.EnableInClassList("reverse", s.Throttle < 0);
+            _throttleText.text = $"{s.Throttle * 100:0}%";
+
+            string mode;
+            var cls = "accent";
+            if (s.Orbiting) mode = $"◎  {s.Target.Name} 선회 중  ·  반지름 {Fmt.Distance(s.OrbitRadius)}  ·  한 바퀴 {Fmt.Duration(s.OrbitPeriod)}";
+            else if (s.Autopilot == AutopilotMode.Orbit) mode = $"→  {s.Target.Name} 선회하러 가는 중  ·  {Fmt.Distance(s.RemainingDistance)}";
+            else if (s.Autopilot == AutopilotMode.Approach) mode = $"→  {(s.Target != null ? s.Target.Name : s.TargetBelt?.Name)}  ·  {Fmt.Distance(s.RemainingDistance)}  ·  약 {Fmt.Duration(s.EtaSeconds)}";
+            else if (s.Boosting) { mode = "부스트  ·  광속의 99%까지"; cls = "warm"; }
+            else if (s.FastStopping) { mode = "정지 중"; cls = "dim"; }
+            else if (s.HoldSpeed > 0) mode = "속도 유지";
+            else if (s.FollowBody != null) mode = $"⊙  {s.FollowBody.Name} 따라가는 중";
+            else { mode = "자유 비행"; cls = "dim"; }
+            _mode.text = mode;
+            _mode.EnableInClassList("accent", cls == "accent");
+            _mode.EnableInClassList("warm", cls == "warm");
+            _mode.EnableInClassList("dim", cls == "dim");
+        }
+
+        private void UpdateCard(GameRoot g)
+        {
+            if (!Selection.Has)
+            {
+                _card.style.display = DisplayStyle.None;
+                return;
+            }
+            _card.style.display = DisplayStyle.Flex;
+            var ship = g.Ship;
+            var rows = new List<(string, string)>();
+            if (Selection.Body != null)
+            {
+                var b = Selection.Body;
+                _cardKind.text = Fmt.Kind(b);
+                _cardName.text = b.Name;
+                _cardEn.text = b.English != b.Name ? b.English : "";
+                var d = (b.Position - ship.Position).Magnitude - b.Radius;
+                _cardDist.text = Fmt.Distance(d);
+                _cardLight.text = $"{Fmt.LightTime(d)}  ·  최고 속도로 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel))}";
+                rows.Add(("반지름", $"{b.Radius / 1000:#,0.#} km" + (b.SizeEstimated ? "  (추정)" : "")));
+                if (b.Kind == BodyKind.Moon)
+                    rows.Add(("공전", $"{b.Parent.Name} 둘레 {Fmt.Distance(b.Orbit.SemiMajorAxis)}, {Fmt.Duration(b.Orbit.Period)}"));
+                else if (b.Parent != null)
+                    rows.Add(("공전", $"태양에서 {b.Orbit.SemiMajorAxis / Units.AU:0.###} AU, {Fmt.Duration(b.Orbit.Period)}"));
+                if (b.Rotation.Period != 0)
+                    rows.Add(("자전", Fmt.Duration(System.Math.Abs(b.Rotation.Period)) + (b.Rotation.Period < 0 ? "  (역방향)" : "")));
+                var moons = b.Children.Count(c => c.Kind == BodyKind.Moon);
+                if (moons > 0)
+                    rows.Add(("위성", $"{moons}개"));
+                rows.Add(("관측", b.Grade));
+            }
+            else
+            {
+                var belt = Selection.Belt;
+                _cardKind.text = "소행성 지대";
+                _cardName.text = belt.Name;
+                _cardEn.text = $"태양에서 {belt.InnerRadius / Units.AU:0.#} ~ {belt.OuterRadius / Units.AU:0.#} AU";
+                var d = (belt.NearestPoint(ship.Position) - ship.Position).Magnitude;
+                _cardDist.text = Fmt.Distance(d);
+                _cardLight.text = "가장 가까운 곳까지";
+                foreach (var n in belt.Notable.OrderBy(n => (n.Position - ship.Position).Magnitude).Take(6))
+                    rows.Add((n.Name, Fmt.Distance((n.Position - ship.Position).Magnitude)));
+            }
+            if (_cardRows.childCount != rows.Count)
+            {
+                _cardRows.Clear();
+                foreach (var _ in rows)
+                {
+                    var r = Box(_cardRows, "card-row");
+                    Text(r, "card-row-key", "");
+                    Text(r, "card-row-val", "");
+                }
+            }
+            for (var i = 0; i < rows.Count; i++)
+            {
+                ((Label)_cardRows[i][0]).text = rows[i].Item1;
+                ((Label)_cardRows[i][1]).text = rows[i].Item2;
+            }
+            var hasBody = Selection.Body != null;
+            var pulse = Time.unscaledTime < g.ArrivalHighlightUntil;
+            _actApproach.EnableInClassList("on", ship.Autopilot == AutopilotMode.Approach);
+            _actOrbit.EnableInClassList("on", ship.Autopilot == AutopilotMode.Orbit);
+            _actFollow.EnableInClassList("on", ship.FollowBody != null && ship.FollowBody == Selection.Body);
+            _actOrbit.EnableInClassList("pulse", pulse && ship.Autopilot == AutopilotMode.None);
+            _actFollow.EnableInClassList("pulse", pulse && ship.FollowBody == null);
+            _actOrbit.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
+            _actFollow.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        private void UpdateWhere(GameRoot g)
+        {
+            var s = g.Ship;
+            var r = s.Position.Magnitude;
+            _where1.text = $"태양에서 {r / Units.AU:0.000} AU  ·  {Fmt.LightTime(r)}";
+            var f = s.Rotation * Vector3.forward;
+            var heading = Mathf.Repeat(Mathf.Atan2(f.z, f.x) * Mathf.Rad2Deg, 360f);
+            var pitch = Mathf.Asin(Mathf.Clamp(f.y, -1, 1)) * Mathf.Rad2Deg;
+            _where2.text = $"방위 {heading:0}°  ·  기수 {pitch:+0;-0;0}°  ·  {(g.Rig.ChaseView ? "고정 시점" : "자유 시점")}";
+        }
+
+        // ── 천체 이름표 ─────────────────────────────────────
+
+        private void UpdateLabels(GameRoot g)
+        {
+            var cam = g.Cam;
+            var w = _root.layout.width;
+            if (float.IsNaN(w) || w <= 0 || cam.pixelWidth <= 0)
+                return;
+            var k = w / cam.pixelWidth; // 화면 픽셀 → 패널 좌표
+            var h = cam.pixelHeight;
+            var used = 0;
+            var taken = new List<Rect>();
+            _tagBody.Clear();
+            var views = g.Views.Where(v => g.Overlay && v.LabelVisible && v.Body != Selection.Body)
+                .OrderByDescending(v => Priority(v)).ThenBy(v => v.Distance);
+            foreach (var v in views)
+            {
+                var sp = cam.WorldToScreenPoint(v.CameraRelative);
+                if (sp.z <= 0 || sp.x < -50 || sp.x > cam.pixelWidth + 50 || sp.y < -50 || sp.y > h + 50)
+                    continue;
+                var x = sp.x * k;
+                var y = (h - sp.y) * k;
+                var off = Mathf.Max(v.PixelRadius * k * 0.7f, 0) + 6;
+                var rect = new Rect(x + off - 4, y - 9, v.Body.Name.Length * 13 + 14, 18);
+                if (taken.Any(t => t.Overlaps(rect)))
+                    continue;
+                taken.Add(rect);
+                if (used >= _tagPool.Count)
+                    _tagPool.Add(NewTag());
+                var (tag, text) = _tagPool[used++];
+                tag.style.display = DisplayStyle.Flex;
+                tag.style.left = x - 3 + (v.PixelRadius > 4 ? off : 0);
+                tag.style.top = y - 9;
+                text.text = v.Body.Name;
+                tag.EnableInClassList("minor", v.Body.Kind != BodyKind.Planet && v.Body.Kind != BodyKind.Star);
+                tag[0].style.visibility = v.PixelRadius > 4 ? Visibility.Hidden : Visibility.Visible;
+                _tagBody[tag] = v.Body;
+            }
+            for (var i = used; i < _tagPool.Count; i++)
+                _tagPool[i].tag.style.display = DisplayStyle.None;
+
+            // 고른 천체: 둥근 조준 표시 + 이름 · 거리
+            var sel = g.ViewOf(Selection.Body);
+            Vector3? target = sel != null ? sel.CameraRelative : Selection.Belt != null ? (Selection.Belt.NearestPoint(g.Ship.Position) - g.Rig.Position).ToVector3() : null;
+            if (target.HasValue)
+            {
+                var sp = cam.WorldToScreenPoint(target.Value);
+                if (sp.z > 0)
+                {
+                    var r = Mathf.Max((sel?.PixelRadius ?? 0) * k + 10, 14);
+                    var x = sp.x * k;
+                    var y = (h - sp.y) * k;
+                    _reticle.style.display = DisplayStyle.Flex;
+                    _reticle.style.left = x - r;
+                    _reticle.style.top = y - r;
+                    _reticle.style.width = r * 2;
+                    _reticle.style.height = r * 2;
+                    _reticleLabel.style.display = DisplayStyle.Flex;
+                    _reticleLabel.style.left = x + r * 0.75f + 6;
+                    _reticleLabel.style.top = y - r * 0.75f - 18;
+                    var dist = sel != null ? (sel.Body.Position - g.Ship.Position).Magnitude - sel.Body.Radius : (Selection.Belt.NearestPoint(g.Ship.Position) - g.Ship.Position).Magnitude;
+                    _reticleLabel.text = $"{Selection.Name}  ·  {Fmt.Distance(dist)}";
+                    return;
+                }
+            }
+            _reticle.style.display = DisplayStyle.None;
+            _reticleLabel.style.display = DisplayStyle.None;
+        }
+
+        private (VisualElement, Label) NewTag()
+        {
+            var tag = Box(_labels, "tag");
+            Box(tag, "tag-dot");
+            var text = Text(tag, "tag-text", "");
+            tag.RegisterCallback<ClickEvent>(_ =>
+            {
+                if (_tagBody.TryGetValue(tag, out var b))
+                    Selection.Select(b);
+            });
+            return (tag, text);
+        }
+
+        private static int Priority(BodyView v) => v.Body.Kind switch
+        {
+            BodyKind.Star => 5,
+            BodyKind.Planet => 4,
+            BodyKind.DwarfPlanet => 3,
+            _ => v.Body.Radius > 500_000 ? 3 : v.Body.Radius > 100_000 ? 2 : 1,
+        };
+    }
+}

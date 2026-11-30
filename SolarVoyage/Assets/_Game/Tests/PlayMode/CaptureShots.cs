@@ -80,6 +80,14 @@ namespace SolarVoyage.Tests
             var gc = Frames.FromRaDec(266.4 * Units.DegToRad, -28.9 * Units.DegToRad);
             _g.Rig.Orbit = new Vector2(-(float)(System.Math.Asin(gc.y) * Units.RadToDeg), (float)(System.Math.Atan2(gc.x, gc.z) * Units.RadToDeg));
             yield return Settle("16_sky_galactic_center");
+            // 17 ~ 19. 화면: 목록 · 조작법 · 메뉴
+            yield return Near(s.Find("jupiter"), 6, 0.7, 10, 40, 1f, "17_ui_jupiter");
+            _g.ListOpen = true;
+            yield return Settle("18_ui_list");
+            _g.ListOpen = false;
+            _g.HelpOpen = true;
+            yield return Settle("19_ui_help");
+            _g.HelpOpen = false;
         }
 
         /// <summary>천체 근처 (반지름 × k), 태양 쪽에서 sunSide 비율, 카메라 기울기 · 방위 오프셋.</summary>
@@ -117,6 +125,22 @@ namespace SolarVoyage.Tests
         {
             yield return null;
             var cam = _g.Cam;
+            // 화면(UI)도 같은 크기 텍스처에 그려서 합친다.
+            var ui = Object.FindFirstObjectByType<SolarVoyage.Client.Ui.UiRoot>();
+            var uiRt = new RenderTexture(1600, 900, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            if (ui != null)
+            {
+                ui.Panel.targetTexture = uiRt;
+                ui.Panel.clearColor = true;
+                ui.Panel.colorClearValue = new Color(0, 0, 0, 0);
+                cam.targetTexture = new RenderTexture(1600, 900, 24);
+                _g.StepForCapture(default, 0.0001f);
+                yield return null;
+                yield return null;
+                var old = cam.targetTexture;
+                cam.targetTexture = null;
+                old.Release();
+            }
             var desc = new RenderTextureDescriptor(1600, 900, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB,
                 UnityEngine.Experimental.Rendering.GraphicsFormat.D32_SFloat_S8_UInt) { msaaSamples = 1 };
             var rt = new RenderTexture(desc);
@@ -128,11 +152,28 @@ namespace SolarVoyage.Tests
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
             tex.Apply();
+            if (ui != null)
+            {
+                RenderTexture.active = uiRt;
+                var u = new Texture2D(uiRt.width, uiRt.height, TextureFormat.RGBA32, false);
+                u.ReadPixels(new Rect(0, 0, uiRt.width, uiRt.height), 0, 0);
+                u.Apply();
+                var a = tex.GetPixels();
+                var b = u.GetPixels();
+                for (var i = 0; i < a.Length; i++)
+                    a[i] = new Color(b[i].r + a[i].r * (1 - b[i].a), b[i].g + a[i].g * (1 - b[i].a), b[i].b + a[i].b * (1 - b[i].a));
+                tex.SetPixels(a);
+                tex.Apply();
+                Object.Destroy(u);
+                ui.Panel.targetTexture = null;
+                ui.Panel.clearColor = false;
+            }
             RenderTexture.active = prev;
             cam.targetTexture = null;
             File.WriteAllBytes(Path.Combine(Dir, name + ".png"), tex.EncodeToPNG());
             Object.Destroy(tex);
             rt.Release();
+            uiRt.Release();
             Debug.Log("[Capture] " + name);
         }
     }

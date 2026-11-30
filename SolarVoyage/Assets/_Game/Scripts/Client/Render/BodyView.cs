@@ -211,9 +211,10 @@ namespace SolarVoyage.Client.Render
                 {
                     var dp = Distance - 0; // 카메라 → 이 위성
                     var a = b.Orbit.SemiMajorAxis;
-                    var big = b.Radius >= 100_000;
                     var parentDist = (b.Parent.Position - (b.Position - new Vec3d(CameraRelative.x, CameraRelative.y, CameraRelative.z))).Magnitude;
-                    label = isSel || parentDist < a * (big ? 6 : 0.8) || PixelRadius > 3 || dp < b.Radius * 30;
+                    // 큰 위성은 행성계 안에 있으면, 중간 크기는 가까이 가면, 크기를 모르는 작은 위성은 바로 옆에서만 이름을 띄운다.
+                    var range = b.Radius >= 100_000 ? a * 6 : b.Radius >= 20_000 && !b.SizeEstimated ? a * 1.2 : 0;
+                    label = isSel || parentDist < range || PixelRadius > 3 || dp < b.Radius * 400;
                     break;
                 }
                 default:
