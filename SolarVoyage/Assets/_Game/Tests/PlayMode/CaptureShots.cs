@@ -106,6 +106,33 @@ namespace SolarVoyage.Tests
                 yield return null;
             }
             yield return Shot("20_heading_line");
+            // 21~23. 우주선: 멈춤 (불꽃 꺼짐) · 순항 · 부스트 (레이저 줄기)
+            _g.Ship.StopHere(_g.System);
+            for (var i = 0; i < 40; i++)
+            {
+                _g.StepForCapture(default, 0.05f);
+                yield return null;
+            }
+            _g.Rig.Zoom = 1.1f;
+            _g.Rig.Orbit = new Vector2(22, 140);
+            yield return Shot("21_ship_idle");
+            _g.Rig.Orbit = new Vector2(22, -40);
+            yield return Shot("21b_ship_idle_lit");
+            for (var i = 0; i < 40; i++)
+            {
+                _g.StepForCapture(new ShipInput { ThrottleUp = true }, 0.05f);
+                yield return null;
+            }
+            _g.Rig.Orbit = new Vector2(12, 150);
+            yield return Shot("22_ship_cruise");
+            for (var i = 0; i < 40; i++)
+            {
+                _g.StepForCapture(new ShipInput { Boost = true }, 0.05f);
+                yield return null;
+            }
+            _g.Rig.Zoom = 3.5f;
+            _g.Rig.Orbit = new Vector2(14, 135);
+            yield return Shot("23_ship_boost");
         }
 
         /// <summary>천체 근처 (반지름 × k), 태양 쪽에서 sunSide 비율, 카메라 기울기 · 방위 오프셋.</summary>

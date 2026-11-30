@@ -245,6 +245,19 @@ namespace SolarVoyage.Client
             Render(realDt);
         }
 
+        /// <summary>엔진 불꽃 세기: 멈춰 있으면 0 (꺼짐), 움직이면 켜진다.</summary>
+        private float EngineLevel()
+        {
+            if (Ship.Orbiting)
+                return 0.25f;
+            if (Ship.FastStopping && Ship.Speed > 0)
+                return 0.7f;
+            if (Ship.Autopilot != AutopilotMode.None)
+                return Ship.Speed > 1 ? 0.7f : 0.3f;
+            var moving = Ship.Speed > 0.5 || global::System.Math.Abs(Ship.StrafeSpeed) > 0.5;
+            return Mathf.Max(Mathf.Abs(Ship.Throttle), moving ? 0.35f : 0f);
+        }
+
         private ShipInput ReadInput()
         {
             var kb = Keyboard.current;
@@ -368,7 +381,7 @@ namespace SolarVoyage.Client
 
             _shipView.Root.SetPositionAndRotation((Ship.Position - camPos).ToVector3(), Ship.Rotation);
             _shipView.Root.gameObject.SetActive(Rig.DistanceToShip < 2e6);
-            _shipView.SetThrust(Ship.Autopilot != AutopilotMode.None ? 0.6f : Ship.Throttle, Ship.Boosting || (Ship.Autopilot == AutopilotMode.Approach && Ship.Speed > 1e6));
+            _shipView.SetThrust(EngineLevel(), Ship.Boosting, realDt);
             var sunToShip = (Ship.Position - System.Sun.Position).Normalized.ToVector3();
             _sunLight.transform.rotation = Quaternion.LookRotation(sunToShip);
             var au = (float)((Ship.Position - System.Sun.Position).Magnitude / Units.AU);
