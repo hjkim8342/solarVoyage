@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>01. 리소스 예상 · 엔진 검토</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#2f5fd0;--code:#f5f5f7;--quote:#f3f6fd}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#e8e8ed;--muted:#9a9aa2;--line:#2c2c31;--accent:#7aa2ff;--code:#1e1e22;--quote:#1a1f2b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all}
+.wrap{display:flex;max-width:1200px;margin:0 auto}
+nav{width:230px;flex-shrink:0;padding:32px 20px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);font-size:14px}
+nav h2{font-size:13px;color:var(--muted);margin:0 0 12px;text-transform:uppercase;letter-spacing:.05em}
+nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav a:hover{background:var(--code)}
+nav a.cur{background:var(--quote);color:var(--accent);font-weight:600}
+main{flex:1;min-width:0;padding:32px 48px 80px;max-width:900px}
+h1{font-size:28px;margin:0 0 20px;line-height:1.3}
+h2{font-size:21px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--accent)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+blockquote{margin:16px 0;padding:12px 18px;background:var(--quote);border-left:3px solid var(--accent);border-radius:0 6px 6px 0}
+blockquote p{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--code);font-weight:600;white-space:nowrap}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.45}
+pre code{background:none;padding:0;font-family:ui-monospace,"SF Mono",Menlo,"D2Coding",monospace}
+ul,ol{padding-left:24px}
+li{margin:3px 0}
+@media (max-width:800px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><h2>solarVoyage 기획</h2>
+<a href="00-기획.html">solarVoyage — 기획 초안</a>
+<a href="01-리소스-엔진.html" class=cur>01. 리소스 예상 · 엔진 검토</a>
+<a href="02-근접관찰-데이터.html">02. 위성 · 소행성까지 근접 관찰 — 가능한가, 데이터는 얼마나</a>
+<a href="03-데이터갱신-하늘배경.html">03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</a>
+<a href="04-UI-천체목록.html">04. UI — 천체 목록 (트리)</a>
+<a href="05-속도-시간배속.html">05. 속도 · 시간 배속</a>
+</nav>
+<main>
+<h1>01. 리소스 예상 · 엔진 검토</h1>
+<blockquote>
+<p>기준: "최고 광속, 실제 크기, 이동만 하는 게임, 태양과 행성 8개, 소행성대와 카이퍼 벨트" (00-기획 ✅)
+숫자는 모두 <strong>추정</strong>이다. 기술 시험(프로토타입)을 해 보고 고친다.</p>
+</blockquote>
+<hr />
+<h2>1. 광속이면 얼마나 걸리나 (게임 시간 감각)</h2>
+<table>
+<thead>
+<tr>
+<th>구간</th>
+<th>거리</th>
+<th>광속으로</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>지구 → 달</td>
+<td>384,400 km</td>
+<td>1.3초</td>
+</tr>
+<tr>
+<td>지구 → 화성</td>
+<td>0.52 ~ 2.5 AU (궤도 위치에 따라)</td>
+<td>4분 ~ 21분</td>
+</tr>
+<tr>
+<td>지구 → 목성</td>
+<td>4.2 ~ 6.2 AU</td>
+<td>35분 ~ 52분</td>
+</tr>
+<tr>
+<td>태양 → 해왕성</td>
+<td>30 AU</td>
+<td>4시간 10분</td>
+</tr>
+<tr>
+<td>태양 → 카이퍼 벨트 바깥쪽</td>
+<td>약 50 AU</td>
+<td>약 7시간</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>행성 사이는 수 분에서 수십 분이라 <strong>시간 가속 없이도 게임이 된다.</strong> 해왕성과 카이퍼 벨트는 몇 시간 걸린다.</li>
+<li>❓ <strong>가속 방식.</strong> 실제 물리로 1g 가속을 하면 광속 근처까지 약 1년이 걸린다. 그래서 가속은 가상의 방식이어야 한다. 예를 들어 "몇 초 만에 광속까지".</li>
+<li>❓ <strong>광속 근처의 시각 효과.</strong> 실제로는 앞쪽으로 별이 몰리고(광행차), 앞은 파랗고 뒤는 빨갛게 보인다(도플러). 넣으면 볼거리가 되지만 넣을지는 정해야 한다.</li>
+<li>❓ <strong>시간 지연.</strong> 광속 가까이 가면 우주선 안의 시간이 느리게 간다. 그냥 무시할지 정해야 한다.</li>
+</ul>
+<hr />
+<h2>2. 무엇을 그려야 하나</h2>
+<table>
+<thead>
+<tr>
+<th>항목</th>
+<th>개수 · 양</th>
+<th>비고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>태양</td>
+<td>1</td>
+<td>빛, 코로나, 플레어 같은 셰이더</td>
+</tr>
+<tr>
+<td>행성</td>
+<td>8</td>
+<td>실제 반지름, 궤도, 자전, 축 기울기, 대기, 토성 고리</td>
+</tr>
+<tr>
+<td>❓ 위성</td>
+<td>달 1개만? 주요 위성 약 20개?</td>
+<td>안 정했다. 넣으면 볼거리가 크게 는다</td>
+</tr>
+<tr>
+<td>❓ 명왕성</td>
+<td>카이퍼 벨트 안에 있다</td>
+<td>넣을지 정해야 한다</td>
+</tr>
+<tr>
+<td>주 소행성대</td>
+<td>실제로 1km 넘는 것만 약 110만~190만 개 (추정)</td>
+<td>알려진 소행성 궤도 데이터(관측된 소천체 약 135만 개)를 쓸 수 있다</td>
+</tr>
+<tr>
+<td>카이퍼 벨트</td>
+<td>100km 넘는 것만 10만 개 이상 (추정)</td>
+<td>알려진 것은 수천 개뿐이다. 나머지는 통계로 만들어 넣어야 한다</td>
+</tr>
+<tr>
+<td>별 배경</td>
+<td>수천 ~ 10만 개</td>
+<td>실제 별 목록 (예: Hipparcos, 약 12만 개)</td>
+</tr>
+</tbody>
+</table>
+<h3>⚠️ 실제 소행성대는 "텅 비어 있다"</h3>
+<ul>
+<li>주 소행성대는 소행성이 100만 개가 넘지만 공간이 워낙 넓다.<ul>
+<li>이웃 소행성까지 평균 <strong>수십만 ~ 100만 km</strong>다. 지구와 달 사이(38만 km)보다 멀 수 있다.</li>
+<li>영화처럼 바위가 빽빽한 장면은 실제가 아니다.</li>
+</ul>
+</li>
+<li>❓ <strong>고를 것:</strong><ul>
+<li>(1) 실제 밀도 그대로: 멀리서 보면 빛나는 띠로 보이고, 안에 들어가면 가끔 하나씩 지나간다.</li>
+<li>(2) 우주선 근처에만 실제보다 많이 만들어 넣어 "지대에 들어온 느낌"을 준다.</li>
+<li>(3) 큰 소행성(세레스, 베스타 등)은 실제 위치에 두고, 작은 것은 근처에만 만들어 넣는다.</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h2>3. 리소스 예상</h2>
+<h3>데이터 · 용량</h3>
+<table>
+<thead>
+<tr>
+<th>항목</th>
+<th>예상 크기</th>
+<th>계산</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>소행성 궤도 데이터 (실제 약 135만 개)</td>
+<td>40 ~ 90 MB</td>
+<td>궤도 요소 6개와 크기, 밝기: 개당 30~64바이트</td>
+</tr>
+<tr>
+<td>카이퍼 벨트 (만들어 넣는 것)</td>
+<td>거의 0</td>
+<td>시드(난수 씨앗)로 실행할 때 만든다</td>
+</tr>
+<tr>
+<td>행성 · 태양 · 위성 텍스처</td>
+<td>0.5 ~ 2 GB</td>
+<td>행성마다 색 · 노멀 · 구름 · 야간 조명 지도, 해상도 8K 기준 (공개 데이터: NASA 등)</td>
+</tr>
+<tr>
+<td>별 목록</td>
+<td>5 ~ 10 MB</td>
+<td>약 12만 개</td>
+</tr>
+<tr>
+<td><strong>게임 전체 설치 크기</strong></td>
+<td><strong>약 1 ~ 3 GB</strong></td>
+<td>텍스처 해상도에 따라</td>
+</tr>
+</tbody>
+</table>
+<h3>실행할 때</h3>
+<table>
+<thead>
+<tr>
+<th>항목</th>
+<th>예상</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>소행성 위치 계산 (135만 개)</td>
+<td>GPU 컴퓨트 셰이더로 1ms 안쪽, 또는 CPU 여러 코어(Burst/Jobs)로 수 ms</td>
+<td>궤도 공식(케플러)으로 계산한다. 멀리 있는 것은 매 프레임 다시 안 해도 된다</td>
+</tr>
+<tr>
+<td>소행성 그리기</td>
+<td>멀리 있는 것은 점(파티클) 135만 개, 가까운 것은 3D 모델 수백 개</td>
+<td>점 백만 개는 중급 그래픽카드로 충분하다</td>
+</tr>
+<tr>
+<td>메모리 (RAM)</td>
+<td>2 ~ 4 GB</td>
+<td></td>
+</tr>
+<tr>
+<td>그래픽 메모리 (VRAM)</td>
+<td>2 ~ 6 GB</td>
+<td>행성 텍스처를 다 올리면 커진다. 가까운 행성만 고해상도로 올리면 줄어든다</td>
+</tr>
+<tr>
+<td>💡 최소 사양 (예상)</td>
+<td>GTX 1060 / RX 580급, 4코어 CPU, RAM 8GB</td>
+<td></td>
+</tr>
+<tr>
+<td>💡 권장 사양 (예상)</td>
+<td>RTX 3060급, RAM 16GB</td>
+<td></td>
+</tr>
+<tr>
+<td>개발 PC (Mac)</td>
+<td>Apple Silicon이면 개발과 실행 모두 가능</td>
+<td>Unity와 Metal 기준</td>
+</tr>
+</tbody>
+</table>
+<h3>만드는 데 드는 시간 (추정)</h3>
+<table>
+<thead>
+<tr>
+<th>단계</th>
+<th>내용</th>
+<th>예상</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. 기술 시험</td>
+<td>실제 크기 좌표, 태양과 행성 8개, 광속 비행, 지구에서 해왕성까지 날아 보기</td>
+<td>2 ~ 4주</td>
+</tr>
+<tr>
+<td>2. 행성 겉모습</td>
+<td>텍스처, 대기, 고리, 태양 셰이더, 궤도선, 이름표, 지도</td>
+<td>1 ~ 2개월</td>
+</tr>
+<tr>
+<td>3. 소행성대 · 카이퍼 벨트</td>
+<td>데이터 넣기, 점 렌더링, 가까운 것 3D 모델</td>
+<td>3 ~ 6주</td>
+</tr>
+<tr>
+<td>4. 다듬기</td>
+<td>UI, 소리, 광속 효과, 저장, 설정</td>
+<td>1 ~ 2개월</td>
+</tr>
+<tr>
+<td><strong>첫 플레이 가능한 버전</strong></td>
+<td>1~2단계</td>
+<td><strong>약 1.5 ~ 3개월</strong></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>4. 엔진: Unity로 가능한가</h2>
+<h3>결론: 💡 Unity로 가능하다. 추천도 Unity (아직 정한 것 아님)</h3>
+<p><strong>근거:</strong></p>
+<ul>
+<li><strong>실제 사례가 있다.</strong><ul>
+<li>Universe Sandbox(태양계 · 은하 시뮬레이터)가 Unity로 만들어졌다. 지금은 Unity의 DOTS로 구조를 옮기는 중이다.</li>
+<li>Kerbal Space Program도 Unity이고, 실제 크기 태양계 모드(Real Solar System)가 돌아간다.</li>
+</ul>
+</li>
+<li><strong>Unity의 약점은 float(32비트) 좌표다.</strong> 해왕성 거리에서는 오차가 수백 km가 된다. 하지만 이건 어느 엔진이든 직접 풀어야 하는 부분이다. 푸는 방법은 정해져 있다.<ol>
+<li><strong>위치는 double로 직접 관리한다.</strong> 오차는 명왕성 거리에서도 약 1mm다.</li>
+<li><strong>카메라 기준으로 그린다 (floating origin).</strong> 우주선은 항상 원점 근처에 있고, 세상이 움직인다.</li>
+<li><strong>두 층으로 그린다 (scaled space).</strong><ul>
+<li>가까운 층: 실제 크기로, 행성 근처를 그린다.</li>
+<li>먼 층: 크기를 줄인 축소판 태양계다. 위치를 줄인 만큼 크기도 줄이면 화면에서는 똑같이 보인다.</li>
+<li>KSP가 쓰는 방식이다.</li>
+</ul>
+</li>
+</ol>
+</li>
+<li><strong>이미 Unity를 쓰고 있다.</strong> spaceGame에서 이미 구역 기준점과 double 성계 좌표를 만들어 봤다. 검증 도구, 배치 테스트, 로그 설정도 그대로 쓸 수 있다.</li>
+</ul>
+<h3>다른 엔진과 비교</h3>
+<table>
+<thead>
+<tr>
+<th>엔진</th>
+<th>double 좌표</th>
+<th>이 게임 기준</th>
+<th>평가</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Unity 6</strong></td>
+<td>없음 (직접 구현)</td>
+<td>위 1~3번을 직접 만든다</td>
+<td>사례가 있고 경험도 있다. 💡 추천</td>
+</tr>
+<tr>
+<td>Unreal 5</td>
+<td>있음 (Large World Coordinates)</td>
+<td><strong>기본 한도가 8,800만 km</strong>다. 태양과 지구 사이(1억 5천만 km)보다도 작다</td>
+<td>결국 원점 옮기기와 축소판이 또 필요하다. 엔진을 바꾸는 비용에 비해 이득이 작다</td>
+</tr>
+<tr>
+<td>Godot 4</td>
+<td>엔진을 double로 다시 빌드하면 됨</td>
+<td>가능하다</td>
+<td>큰 프로젝트 사례와 도구가 적다</td>
+</tr>
+<tr>
+<td>직접 만든 엔진</td>
+<td>마음대로</td>
+<td>Space Engine, Elite Dangerous가 이쪽이다</td>
+<td>혼자 만들기에는 너무 크다</td>
+</tr>
+</tbody>
+</table>
+<p>→ <strong>어느 엔진이든 "double 위치 + 카메라 기준 그리기 + 먼 것은 축소판"은 만들어야 한다.</strong> 그래서 이미 익숙한 Unity가 유리하다.</p>
+<hr />
+<h2>5. 다음에 정할 것 (❓)</h2>
+<ol>
+<li><strong>위성:</strong> 달만 넣을지, 주요 위성까지 넣을지, 넣지 않을지.</li>
+<li><strong>명왕성:</strong> 넣을지.</li>
+<li><strong>소행성 밀도:</strong> 실제 그대로, 근처만 많게, 섞기 (위 2번의 (1)~(3)).</li>
+<li><strong>가속:</strong> 광속까지 몇 초 만에 갈지. 그리고 광속 근처 시각 효과와 시간 지연을 넣을지.</li>
+<li><strong>행성 위치:</strong> 실제 날짜의 위치를 쓸지 (오늘 밤 하늘과 같은 배치). 시간이 흐르면서 행성이 공전할지.</li>
+<li><strong>행성 가까이 가면:</strong> 궤도까지만 갈지, 대기와 표면 근처까지 갈지 (착륙 없음).</li>
+</ol>
+<p>정해지면 <strong>1단계 기술 시험</strong>부터 시작한다. 실제 크기 태양과 행성 8개를 띄우고, 광속으로 지구에서 해왕성까지 날아가 보며 좌표와 그리기를 확인한다.</p>
+<hr />
+<h3>참고한 자료</h3>
+<ul>
+<li>Unreal Engine 5 Large World Coordinates (기본 WORLD_MAX 8,800만 km): https://dev.epicgames.com/documentation/en-us/unreal-engine/large-world-coordinates-in-unreal-engine-5</li>
+<li>Universe Sandbox (Unity로 만들고 DOTS로 옮기는 중): https://universesandbox.com/blog , https://wikipedia.com/wiki/Universe_Sandbox</li>
+<li>관측된 소천체 수: https://wikiwand.com/en/List_of_asteroids</li>
+</ul>
+</main>
+</div>
+</body>
+</html>

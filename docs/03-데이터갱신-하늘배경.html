@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#2f5fd0;--code:#f5f5f7;--quote:#f3f6fd}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#e8e8ed;--muted:#9a9aa2;--line:#2c2c31;--accent:#7aa2ff;--code:#1e1e22;--quote:#1a1f2b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all}
+.wrap{display:flex;max-width:1200px;margin:0 auto}
+nav{width:230px;flex-shrink:0;padding:32px 20px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);font-size:14px}
+nav h2{font-size:13px;color:var(--muted);margin:0 0 12px;text-transform:uppercase;letter-spacing:.05em}
+nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav a:hover{background:var(--code)}
+nav a.cur{background:var(--quote);color:var(--accent);font-weight:600}
+main{flex:1;min-width:0;padding:32px 48px 80px;max-width:900px}
+h1{font-size:28px;margin:0 0 20px;line-height:1.3}
+h2{font-size:21px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--accent)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+blockquote{margin:16px 0;padding:12px 18px;background:var(--quote);border-left:3px solid var(--accent);border-radius:0 6px 6px 0}
+blockquote p{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--code);font-weight:600;white-space:nowrap}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.45}
+pre code{background:none;padding:0;font-family:ui-monospace,"SF Mono",Menlo,"D2Coding",monospace}
+ul,ol{padding-left:24px}
+li{margin:3px 0}
+@media (max-width:800px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><h2>solarVoyage 기획</h2>
+<a href="00-기획.html">solarVoyage — 기획 초안</a>
+<a href="01-리소스-엔진.html">01. 리소스 예상 · 엔진 검토</a>
+<a href="02-근접관찰-데이터.html">02. 위성 · 소행성까지 근접 관찰 — 가능한가, 데이터는 얼마나</a>
+<a href="03-데이터갱신-하늘배경.html" class=cur>03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</a>
+<a href="04-UI-천체목록.html">04. UI — 천체 목록 (트리)</a>
+<a href="05-속도-시간배속.html">05. 속도 · 시간 배속</a>
+</nav>
+<main>
+<h1>03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</h1>
+<blockquote>
+<p>✅ 정한 것 (2026-11-29):</p>
+<ul>
+<li><strong>새로운 것이 밝혀질 때마다 게임에 반영(업데이트)한다.</strong></li>
+<li><strong>배경(우리은하, 별, 먼 우주)은 실제 하늘 방향에 맞춰 보여 준다.</strong> 위치마다 다르게는 못 하더라도 최소한 지구 기준으로 맞춘다.</li>
+</ul>
+</blockquote>
+<hr />
+<h2>1. 새 발견 반영 — 어떻게 계속 업데이트하나</h2>
+<p>새 위성과 소행성은 거의 매일 발견된다.</p>
+<ul>
+<li>위성 수는 2025~2026년에도 계속 늘고 있다.</li>
+<li>2025년부터 관측을 시작한 루빈 천문대가 앞으로 10년 동안 소천체 수백만 개를 더 찾을 것으로 예상된다.</li>
+<li>탐사선이 새 사진과 지형을 보내온다.</li>
+</ul>
+<p>그래서 <strong>천체 정보를 코드에서 완전히 떼어 낸 "데이터"로 만든다.</strong></p>
+<h3>💡 구조 (제안)</h3>
+<table>
+<thead>
+<tr>
+<th>층</th>
+<th>내용</th>
+<th>바뀌는 빈도</th>
+<th>갱신 방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>게임 프로그램</td>
+<td>비행, 그리기, 지형 LOD, UI</td>
+<td>기능을 고칠 때</td>
+<td>게임 업데이트 (빌드)</td>
+</tr>
+<tr>
+<td><strong>천체 목록 · 궤도 데이터</strong></td>
+<td>위성 약 430개, 소행성 약 135만 개의 궤도 요소, 크기, 밝기, 자전, 관측 등급</td>
+<td>자주 (주 · 월 단위)</td>
+<td><strong>데이터 팩만 받기.</strong> 프로그램은 그대로</td>
+</tr>
+<tr>
+<td><strong>표면 · 모양 데이터</strong></td>
+<td>지형 타일, 사진, 3D 모양</td>
+<td>가끔 (새 탐사 결과)</td>
+<td>천체별 데이터 팩 (그 천체만 다시 받기)</td>
+</tr>
+<tr>
+<td>설명 문구</td>
+<td>천체 소개, 발견 연도, 탐사 역사</td>
+<td>가끔</td>
+<td>데이터 팩</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>천체마다 <strong>"데이터 버전 · 출처 · 갱신 날짜"</strong>를 붙인다. 화면 정보 창에서도 보여 준다.<ul>
+<li>예: "S/2023 S 12 — 2025년 3월 발표, 궤도: JPL SSD 2026-11, 모양: 추정"</li>
+</ul>
+</li>
+<li><strong>같은 천체를 늘 같은 이름(번호)으로 찾게 한다.</strong> 임시 이름(S/2025 U 1 등)이 나중에 정식 이름으로 바뀌어도 이어지게 공식 번호로 묶는다.</li>
+</ul>
+<h3>💡 자동으로 가져오기 (도구)</h3>
+<table>
+<thead>
+<tr>
+<th>데이터</th>
+<th>출처</th>
+<th>방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>소행성 궤도</td>
+<td>MPC (MPCORB, 매일 갱신)</td>
+<td>스크립트로 받기 → 게임용 바이너리로 변환</td>
+</tr>
+<tr>
+<td>위성 궤도 · 목록</td>
+<td>JPL SSD (위성 궤도 요소), IAU 발표</td>
+<td>스크립트로 받기 → 새로 생긴 것과 이름이 바뀐 것을 표로 보여 줌 → 확인 후 반영</td>
+</tr>
+<tr>
+<td>행성 · 위성 위치 정밀값</td>
+<td>JPL Horizons / SPICE (DE440 등)</td>
+<td>스크립트</td>
+</tr>
+<tr>
+<td>표면 지도 · 지형</td>
+<td>NASA PDS, USGS</td>
+<td>새 지도가 나오면 변환 도구로 타일을 다시 만든다 (사람이 확인)</td>
+</tr>
+<tr>
+<td>소행성 모양</td>
+<td>DAMIT, 탐사선 공개 자료</td>
+<td>스크립트 + 확인</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>💡 받아 오기와 변환은 스크립트로 자동화한다. 그다음 <strong>"이번에 바뀐 것" 목록을 보고 확인한 뒤 내보낸다.</strong> 잘못된 데이터가 그대로 나가지 않게 하기 위해서다.</li>
+<li>❓ <strong>배포 방법.</strong> 정해야 한다.<ul>
+<li>(1) 게임 업데이트에 같이 넣기</li>
+<li>(2) 우리 서버에서 데이터 팩만 따로 받기: Unity Addressables 또는 직접 만든 다운로드</li>
+<li>(3) Steam 같은 스토어의 DLC 또는 업데이트 기능</li>
+<li>소행성 목록은 작아서(약 100MB) 자주 받아도 괜찮다. 지형은 수 GB라 그 천체만 받게 한다.</li>
+</ul>
+</li>
+<li>❓ <strong>갱신 주기.</strong> 매주 자동으로 할지, 큰 발견이 있을 때만 할지.</li>
+</ul>
+<hr />
+<h2>2. 하늘 배경 — 우리은하와 별을 실제 방향으로</h2>
+<h3>지구 기준이면 태양계 어디서든 맞다</h3>
+<ul>
+<li>가장 가까운 별(프록시마 센타우리)도 <strong>4.24광년, 약 27만 AU</strong> 떨어져 있다. 태양계 끝(카이퍼 벨트, 약 50 AU)까지 가도 별 방향은 <strong>최대 약 0.01°</strong>밖에 안 바뀐다.<ul>
+<li>이 값은 보름달 지름(0.5°)의 1/50이다.</li>
+</ul>
+</li>
+<li>그래서 <strong>지구에서 본 하늘을 그대로 쓰면 태양계 안 어디서나 사실상 정확하다.</strong> "위치별로 다르게"는 별 바깥으로 나갈 때나 필요하다.</li>
+<li>⚠️ 예외: 광속 가까이 날 때는 별이 앞으로 몰리고 색이 바뀌어 보인다 (광행차, 도플러, 01 문서의 ❓). 배경을 실제 방향으로 만들어 두면 이 효과도 나중에 정확히 넣을 수 있다.</li>
+</ul>
+<h3>방향 맞추기</h3>
+<ul>
+<li>태양계 좌표는 <strong>황도면 기준</strong>이다 (행성 궤도면).</li>
+<li>별 목록은 보통 <strong>적도 좌표(ICRS/J2000)</strong>로 되어 있다.</li>
+<li>둘은 지구 자전축 기울기 23.44°만큼 돌아가 있다. 변환은 공식 하나로 끝난다.</li>
+<li>우리은하의 원반(은하수 띠)은 황도면에서 약 60° 기울어져 있다. 실제 데이터를 쓰면 자동으로 맞는다.</li>
+</ul>
+<h3>무엇으로 그리나</h3>
+<table>
+<thead>
+<tr>
+<th>층</th>
+<th>데이터</th>
+<th>크기</th>
+<th>비고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>은하수 · 먼 우주 배경 (빛나는 띠, 성운, 안드로메다, 마젤란 은하)</td>
+<td>NASA SVS Deep Star Maps (최대 64K 해상도 전천 지도) 또는 ESA Gaia 전천 지도</td>
+<td>0.2 ~ 2 GB (해상도에 따라)</td>
+<td>하늘 전체를 한 장으로 감싼다. 별이 너무 많아 점으로 못 그리는 부분을 맡는다</td>
+</tr>
+<tr>
+<td>밝은 별 (점으로, 실제 밝기 · 색)</td>
+<td>Hipparcos (약 12만 개) 또는 Tycho-2 (약 250만 개)</td>
+<td>5 ~ 100 MB</td>
+<td>별마다 하나씩 그린다. 확대하면 더 선명하고, 광속 효과를 줄 때도 별마다 움직일 수 있다</td>
+</tr>
+<tr>
+<td>더 어두운 별까지</td>
+<td>Gaia DR3 (약 18억 개 중 밝은 것 일부)</td>
+<td>고르기에 따라</td>
+<td>💡 첫 버전은 필요 없음</td>
+</tr>
+<tr>
+<td>별 이름, 별자리 선 (켜고 끌 수 있음)</td>
+<td>IAU 별 이름, 별자리 경계</td>
+<td>작음</td>
+<td>❓ 넣을지</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>💡 배경 지도와 별 점을 <strong>같이 쓰면</strong>, 멀리서는 사진 같은 은하수가 보이고 확대하면 별 하나하나가 선명하다.</li>
+<li>이 데이터도 1번처럼 <strong>데이터 팩</strong>으로 둔다.</li>
+</ul>
+<hr />
+<h2>3. 이 결정이 기술 시험(1단계)에 더하는 것</h2>
+<ol>
+<li>천체 데이터를 <strong>코드와 분리된 파일</strong>에서 읽는 구조로 처음부터 만든다 (나중에 바꾸기 어려우므로).</li>
+<li>하늘 배경: 전천 지도 한 장 + Hipparcos 별 12만 개. 방향은 적도 좌표에서 황도 좌표로 바꿔 맞춘다.</li>
+<li>확인 방법: 지구 근처에서 알려진 별자리(오리온 등)와 은하수가 실제 하늘과 같은 방향에 있는지 본다.</li>
+</ol>
+<hr />
+<h3>참고</h3>
+<ul>
+<li>루빈 천문대 소천체 발견 예상 (10년 동안 약 500만 개): 02 문서와 같은 검색 결과 기준</li>
+<li>Hipparcos 약 12만 개, Tycho-2 약 250만 개, Gaia DR3 약 18억 개 (각 카탈로그 공개 수치)</li>
+<li>프록시마 센타우리 거리 4.24광년 ≈ 26.8만 AU</li>
+</ul>
+</main>
+</div>
+</body>
+</html>

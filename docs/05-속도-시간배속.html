@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>05. 속도 · 시간 배속</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#2f5fd0;--code:#f5f5f7;--quote:#f3f6fd}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#e8e8ed;--muted:#9a9aa2;--line:#2c2c31;--accent:#7aa2ff;--code:#1e1e22;--quote:#1a1f2b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all}
+.wrap{display:flex;max-width:1200px;margin:0 auto}
+nav{width:230px;flex-shrink:0;padding:32px 20px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);font-size:14px}
+nav h2{font-size:13px;color:var(--muted);margin:0 0 12px;text-transform:uppercase;letter-spacing:.05em}
+nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav a:hover{background:var(--code)}
+nav a.cur{background:var(--quote);color:var(--accent);font-weight:600}
+main{flex:1;min-width:0;padding:32px 48px 80px;max-width:900px}
+h1{font-size:28px;margin:0 0 20px;line-height:1.3}
+h2{font-size:21px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--accent)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+blockquote{margin:16px 0;padding:12px 18px;background:var(--quote);border-left:3px solid var(--accent);border-radius:0 6px 6px 0}
+blockquote p{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--code);font-weight:600;white-space:nowrap}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.45}
+pre code{background:none;padding:0;font-family:ui-monospace,"SF Mono",Menlo,"D2Coding",monospace}
+ul,ol{padding-left:24px}
+li{margin:3px 0}
+@media (max-width:800px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><h2>solarVoyage 기획</h2>
+<a href="00-기획.html">solarVoyage — 기획 초안</a>
+<a href="01-리소스-엔진.html">01. 리소스 예상 · 엔진 검토</a>
+<a href="02-근접관찰-데이터.html">02. 위성 · 소행성까지 근접 관찰 — 가능한가, 데이터는 얼마나</a>
+<a href="03-데이터갱신-하늘배경.html">03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</a>
+<a href="04-UI-천체목록.html">04. UI — 천체 목록 (트리)</a>
+<a href="05-속도-시간배속.html" class=cur>05. 속도 · 시간 배속</a>
+</nav>
+<main>
+<h1>05. 속도 · 시간 배속</h1>
+<blockquote>
+<p>✅ 정한 것 (2026-11-30):</p>
+<ul>
+<li>우주선의 <strong>최고 속도는 광속</strong>이다 (00 문서).</li>
+<li><strong>가속도는 중요하지 않다.</strong> 대신 <strong>플레이 시간 배속</strong>을 둔다.</li>
+<li><strong>최대 배속은 현실 1분 = 게임 1년이다</strong> (약 52.6만 배 = 365일 × 24시간 × 60분).<ul>
+<li>처음에는 1초 = 1년을 생각했지만 너무 커서 60으로 나눴다.</li>
+</ul>
+</li>
+<li><strong>광속을 계속 유지하며 날 수 있어야 한다.</strong> 광속이 얼마나 빠른지(또는 태양계가 얼마나 큰지) 체감시키려는 것이기 때문이다.<ul>
+<li>1배에서 광속으로 날면 태양 → 지구 8분 19초, 태양 → 해왕성 약 4시간이 실제로 걸린다.</li>
+</ul>
+</li>
+<li><strong>스윙바이(행성 중력 이용)는 나중에 생각한다.</strong> 당장 우주선은 중력에 휘지 않는다.</li>
+<li><strong>천체 따라가기는 사용자가 직접 켠다 (2026-11-30).</strong> 천체 근처에 있어도 자동으로 따라가지 않는다. 배속 중에도 마찬가지다.</li>
+<li><strong>태양계 밖으로는 못 나간다. 카이퍼 벨트까지만 간다 (2026-11-30).</strong> 6번 참고.</li>
+<li><strong>날짜 범위 (2026-11-30):</strong><ul>
+<li>기원전 13,200년 ~ 서기 17,191년은 <strong>실제 위치</strong>다 (DE441).</li>
+<li>그 밖은 <strong>추정 위치</strong>로 계속 갈 수 있고, 화면에 추정이라고 표시한다.</li>
+<li>끝은 <strong>±100만 년</strong>이다.</li>
+</ul>
+</li>
+</ul>
+</blockquote>
+<hr />
+<h2>1. 최대 배속(1분 = 1년)의 숫자 감각</h2>
+<ul>
+<li>화면 한 장면(1/60초)마다 게임 시간이 <strong>약 2.4시간</strong> 흐른다.<ul>
+<li>광속이면 한 장면에 <strong>약 17.6 AU</strong>를 간다 (태양 → 해왕성의 절반 이상).</li>
+</ul>
+</li>
+<li>이 배속에서 행성이 도는 모습:<ul>
+<li>지구는 1분에 한 바퀴, 수성은 1분에 약 4바퀴를 돈다.</li>
+<li>화성 위성 포보스(공전 7.7시간)는 1초에 약 19바퀴를 돈다. 화면에서는 고리처럼 번져 보인다.</li>
+</ul>
+</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>하고 싶은 것</th>
+<th>실제 걸리는 시간</th>
+<th>최대 배속에서</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>해왕성 · 명왕성 공전 한 바퀴 구경</td>
+<td>165년 · 248년</td>
+<td>2시간 45분 · 4시간 8분</td>
+</tr>
+<tr>
+<td>로켓 속도로 해왕성 가기 (보이저처럼)</td>
+<td>약 12년</td>
+<td>12분</td>
+</tr>
+<tr>
+<td>로켓 속도로 화성 가기</td>
+<td>약 6개월</td>
+<td>30초</td>
+</tr>
+<tr>
+<td>광속으로 태양 → 해왕성</td>
+<td>약 4시간</td>
+<td>0.03초 (약 2장면)</td>
+</tr>
+<tr>
+<td>광속으로 지구 → 달</td>
+<td>1.3초</td>
+<td>순간</td>
+</tr>
+</tbody>
+</table>
+<h2>2. 필요한 것 (💡 제안)</h2>
+<table>
+<thead>
+<tr>
+<th>문제</th>
+<th>💡 방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>광속 + 큰 배속이면 목적지를 지나침</td>
+<td>목적지를 정하고 가면 <strong>도착 시각을 공식으로 계산</strong>해서, 그 시각에 정확히 멈춘다. 💡 도착까지 현실 시간으로 최소 3초(임시)는 걸리게 <strong>배속만</strong> 자동으로 낮춘다. 우주선 속도(광속)는 그대로 둔다</td>
+</tr>
+<tr>
+<td>천체에 부딪히는지 확인</td>
+<td>직선 이동이므로 한 장면의 이동 선분과 천체가 만나는지 계산한다 (거리가 아무리 커도 된다)</td>
+</tr>
+<tr>
+<td>행성 위치</td>
+<td>날짜가 주어지면 케플러 궤도 공식으로 바로 계산한다. 단계별로 돌리지 않으므로 배속이 커도 오차가 쌓이지 않는다</td>
+</tr>
+<tr>
+<td>너무 빨리 도는 위성</td>
+<td>일정 배속 이상이면 위성을 점 대신 <strong>궤도선(고리)</strong>으로 그린다</td>
+</tr>
+<tr>
+<td>게임 날짜 범위</td>
+<td>최대 배속이면 1시간에 60년이 지난다. 4번 참고</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>💡 <strong>배속 단계 (임시):</strong> 1배 · 10배 · 100배 · 1초=1분(60배) · 1초=1시간(3,600배) · 1초=1일(86,400배) · 1분=1년(약 52.6만 배) — 7단계</li>
+</ul>
+<h2>3. 배속을 해도 자전 · 공전 계산은 괜찮은가</h2>
+<p><strong>괜찮다.</strong> 위치와 자전 각도를 "앞 장면에서 조금씩 더하기"로 구하지 않고, <strong>게임 날짜(시각)를 넣으면 바로 나오는 공식</strong>으로 구하기 때문이다.</p>
+<ul>
+<li><strong>공전:</strong> 케플러 궤도 요소 + 날짜 → 그 순간의 위치. 1배든 52만 배든 계산량과 정확도가 같다.</li>
+<li><strong>자전:</strong> 자전 각도 = 기준 각도 + 자전 속도 × 시각 (IAU 자전 모델). 공식 하나다.</li>
+<li><strong>계산량:</strong> 행성과 위성 약 450개는 장면마다 계산해도 0.1ms 수준이다. 소행성 135만 개는 카메라 근처 것만 계산하거나 GPU로 한 번에 계산한다.</li>
+<li><strong>정밀도:</strong> 시각은 double(초 단위, 기준 2000년 1월 1일)로 둔다. 서기 3000년이어도 오차가 0.0001초 이하다.</li>
+</ul>
+<p>배속 때문에 생기는 문제는 계산이 아니라 <strong>보이는 것</strong>이다.</p>
+<table>
+<thead>
+<tr>
+<th>문제</th>
+<th>💡 방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>자전이 한 장면에 너무 많이 돎 (목성은 10시간 자전 → 최대 배속에서 한 장면에 1/4바퀴)</td>
+<td>바퀴가 거꾸로 도는 것처럼 보이는 현상이 생긴다. 일정 배속 이상이면 표면 무늬를 흐리게 하거나 자전을 멈춘 것처럼 보여 준다</td>
+</tr>
+<tr>
+<td>빠른 위성이 깜빡이며 튐</td>
+<td>궤도선(고리)으로 그린다 (2번 표)</td>
+</tr>
+<tr>
+<td>천체 옆에 있는데 배속을 걸면 천체가 날아가 버림</td>
+<td>✅ <strong>자동으로 따라가지 않는다 (2026-11-30).</strong> 사용자가 천체를 고르고 <strong>"따라가기"를 직접 켠다.</strong> 켜면 우주선이 그 천체 기준 좌표에 붙어 같이 움직이고, 끄면 그 자리에 남는다. 배속 중에도 그냥 그대로 둔다 (천체가 멀어지는 것도 실제 모습이다)</td>
+</tr>
+<tr>
+<td>오랜 기간의 정확도</td>
+<td>행성끼리 당기는 영향은 공식에 다 들어 있지 않다. 수백 년 넘게 가면 실제 위치와 조금씩 달라진다 (2번 표의 날짜 범위)</td>
+</tr>
+</tbody>
+</table>
+<h2>4. 날짜 범위 — 얼마나 갈 수 있나</h2>
+<h3>쓸 수 있는 행성 위치 데이터</h3>
+<table>
+<thead>
+<tr>
+<th>데이터</th>
+<th>범위</th>
+<th>길이</th>
+<th>정확도</th>
+<th>크기</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JPL 근사 궤도 요소</td>
+<td>1800 ~ 2050년</td>
+<td>250년</td>
+<td>좋음</td>
+<td>아주 작음</td>
+</tr>
+<tr>
+<td>JPL 근사 궤도 요소 (긴 판)</td>
+<td>기원전 3000년 ~ 서기 3000년</td>
+<td>6,000년</td>
+<td>덜 정확</td>
+<td>아주 작음</td>
+</tr>
+<tr>
+<td>DE440 (정밀 천체력)</td>
+<td>1550 ~ 2650년</td>
+<td>1,100년</td>
+<td>가장 정확</td>
+<td>약 110 MB</td>
+</tr>
+<tr>
+<td><strong>DE441 (긴 기간 정밀 천체력)</strong></td>
+<td><strong>기원전 13,200년 ~ 서기 17,191년</strong></td>
+<td><strong>약 3만 년</strong></td>
+<td>아주 좋음 (DE440보다 아주 조금 덜함)</td>
+<td>원본 약 3 GB (같은 기간인 DE431 기준 추정). 게임에 필요한 정밀도로 다시 줄이면 훨씬 작아진다 (추정)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>수백 년이 아니라 <strong>약 3만 년까지 실제 위치</strong>로 갈 수 있다 (DE441).</li>
+<li>최대 배속(1분 = 1년)으로도 3만 년은 <strong>약 500시간</strong>이 걸린다. 보통 플레이에서는 끝에 닿기 어렵다.</li>
+</ul>
+<h3>3만 년 밖은</h3>
+<ul>
+<li>궤도의 모양(평균 궤도)은 아주 천천히 바뀐다. 그래서 평균 궤도 + 느린 변화 공식으로 계속 그릴 수 있다. 다만 <strong>"그 날짜에 행성이 궤도의 어디에 있는지"는 맞지 않는다.</strong></li>
+<li>태양계는 아주 긴 시간에는 예측이 안 된다 (카오스). 수천만 년 뒤 지구의 위치는 누구도 계산할 수 없다.</li>
+</ul>
+<h3>✅ 정함 (2026-11-30, 아래 제안대로)</h3>
+<ul>
+<li><strong>기원전 13,200년 ~ 서기 17,191년: "실제 위치"</strong> (DE441).</li>
+<li><strong>그 밖: "추정 위치"</strong>로 계속 갈 수 있게 하되, 화면에 추정이라고 표시한다 (02 문서의 관측 등급과 같은 생각).</li>
+<li>끝은 (임시) <strong>±100만 년.</strong> 그 너머는 궤도 모양도 믿기 어렵다.</li>
+<li>위성은 행성보다 정밀 데이터 기간이 짧다. 그 밖은 평균 궤도로 그리고 "추정"으로 표시한다.</li>
+</ul>
+<h3>긴 시간에 같이 바뀌어야 하는 것</h3>
+<ul>
+<li><strong>별자리 모양:</strong> 별도 조금씩 움직인다 (고유 운동). 1만 년이면 가까운 별 몇 개는 크게 움직인다 (바너드 별은 1만 년에 약 29°). 별 목록(Hipparcos)에 움직임 값이 있으므로 날짜에 맞춰 옮길 수 있다. 교육용으로 좋은 볼거리다.</li>
+<li><strong>지구 자전축의 방향:</strong> 약 2만 6천 년 주기로 돈다 (세차 운동). 그래서 북극성이 바뀐다. 기원후 14,000년쯤에는 직녀성(베가)이 북극성 근처다.</li>
+<li>궤도 데이터는 행성 하나에 한 번 정하면 되므로, 범위를 넓혀도 데이터 크기는 크게 늘지 않는다.</li>
+</ul>
+<h2>5. 아직 정할 것 (❓)</h2>
+<ul>
+<li>광속 가까이에서의 상대성 효과 (우주선 안 시간이 느려짐, 별 모양이 바뀜)를 보여 줄지.</li>
+<li>스윙바이와 행성 중력 (나중에).</li>
+</ul>
+<h2>6. 갈 수 있는 끝 — 카이퍼 벨트까지</h2>
+<ul>
+<li>✅ 태양계 밖(오르트 구름, 다른 별)으로는 못 나간다. <strong>카이퍼 벨트까지만 간다.</strong></li>
+<li>카이퍼 벨트는 해왕성 궤도(약 30 AU)부터 약 50 AU까지다. 50 AU쯤에서 천체 수가 갑자기 줄어든다.</li>
+<li>💡 <strong>경계는 태양에서 60 AU (임시)</strong> 의 공 모양으로 둔다. 카이퍼 벨트 끝(약 50 AU)보다 조금 여유를 둔 값이다.<ul>
+<li>경계에 닿으면 우주선이 그 자리에서 멈추고 "태양계 끝" 안내를 띄운다. 바깥으로는 더 가지 않고, 안쪽으로 방향을 돌리면 다시 갈 수 있다.</li>
+<li>광속이면 태양에서 경계까지 약 8시간 20분 걸린다 (1배).</li>
+</ul>
+</li>
+<li>경계 밖에 있어서 <strong>못 가는 천체</strong> (2026년 기준 대략의 거리):<ul>
+<li>왜행성 에리스: 태양에서 약 96 AU</li>
+<li>세드나: 약 83 AU</li>
+<li>보이저 1호 · 2호 (약 170 AU · 140 AU): 💡 사람이 만든 것이라 원래 목록에도 없지만, 방향 표시만 해 주면 교육용으로 좋다</li>
+</ul>
+</li>
+<li>명왕성(가장 멀 때 약 49 AU), 마케마케(약 53 AU), 하우메아(약 50 AU)는 경계 안이다.</li>
+<li>❓ 에리스와 세드나도 넣고 싶으면 경계를 100 AU로 넓히면 된다. 거리에 따라 위치가 바뀌므로 그 천체가 멀어지는 날짜에는 경계 밖일 수 있다.</li>
+<li>하늘 배경은 그대로 지구 기준이다. 60 AU 안에서는 별 방향이 최대 약 0.01°만 바뀐다 (03 문서).</li>
+</ul>
+<h3>참고: 오르트 구름을 넣지 않는 이유 (용량 때문은 아님)</h3>
+<ul>
+<li>오르트 구름(약 2,000 ~ 10만 AU)은 직접 관측된 적이 없다. 실제 천체 데이터가 거의 없으므로 넣는다면 <strong>전부 절차 생성(추정)</strong>이 된다. 그래서 <strong>데이터 용량은 거의 늘지 않는다</strong> (생성 규칙만 있으면 된다).</li>
+<li>실제로 커지는 것은 용량이 아니라 다음 문제다.<ul>
+<li>"밝혀진 정보로 보여 준다"는 교육용 방향과 맞지 않는다. 볼 것이 모두 추정이다.</li>
+<li>하늘 배경이 틀어진다. 10만 AU에서는 가까운 별의 방향이 크게 바뀐다 (프록시마 센타우리는 약 20°). 별을 3D 위치로 다시 그려야 한다.</li>
+<li>거의 빈 공간이다. 천체 사이 거리가 수천만 km 이상이다.</li>
+</ul>
+</li>
+<li>💡 나중에 필요하면 경계 밖에 "오르트 구름 (추정 영역)"을 멀리서 보이는 표시로만 그릴 수 있다.</li>
+</ul>
+</main>
+</div>
+</body>
+</html>
