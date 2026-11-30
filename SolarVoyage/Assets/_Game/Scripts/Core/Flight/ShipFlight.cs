@@ -134,6 +134,49 @@ namespace SolarVoyage.Core.Flight
             BeginLeg();
         }
 
+        /// <summary>
+        /// X: 제자리 정지. F · G 자동 이동과 선회도 멈춘다. 기준 천체가 없으면 가장 가까운 천체 기준으로 선다
+        /// (태양계 기준으로 서면 배속을 올릴 때 천체가 떠나 버린다).
+        /// </summary>
+        public void StopHere(SolarSystem system)
+        {
+            if (Autopilot != AutopilotMode.None)
+                CancelAutopilot();
+            if (_frame == null && system != null)
+            {
+                var b = NearestBody(system, Position);
+                if (b != null)
+                {
+                    SetFrame(b);
+                    FollowBody = b;
+                }
+            }
+            Throttle = 0;
+            HoldSpeed = 0;
+            Boosting = false;
+            FastStopping = true;
+            Notice?.Invoke(_frame != null ? $"정지 — {_frame.Name} 기준으로 섭니다" : "정지");
+        }
+
+        /// <summary>가장 가까운 천체 (거리 ÷ 반지름이 가장 작은 것, 반지름 1000배 안).</summary>
+        public static Body NearestBody(SolarSystem system, Vec3d p)
+        {
+            Body best = null;
+            var bestScore = 1000.0;
+            foreach (var b in system.Bodies)
+            {
+                if (b.Radius <= 0)
+                    continue;
+                var score = (b.Position - p).Magnitude / b.Radius;
+                if (score < bestScore)
+                {
+                    best = b;
+                    bestScore = score;
+                }
+            }
+            return best;
+        }
+
         /// <summary>시작용: 이동 없이 바로 이 천체를 선회한다.</summary>
         public void StartOrbitAt(Body body)
         {
@@ -266,6 +309,8 @@ namespace SolarVoyage.Core.Flight
         public void Step(ShipInput input, float realDt, double gameDt, double warp, SolarSystem system)
         {
             // 자동 이동 중 Shift는 부스트 (취소하지 않는다). 선회 중이거나 다른 조종 키는 자동 이동을 푼다.
+            if (input.Stop)
+                StopHere(system);
             var manual = Orbiting ? input.AnyManual : input.WithoutBoost().AnyManual;
             if (manual && Autopilot != AutopilotMode.None)
                 CancelAutopilot();

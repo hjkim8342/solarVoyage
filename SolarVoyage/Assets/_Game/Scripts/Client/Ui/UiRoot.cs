@@ -214,6 +214,7 @@ namespace SolarVoyage.Client.Ui
         private void BuildHints(VisualElement top)
         {
             var h = Box(top, "hints");
+            Hint(h, "X", "정지", () => GameRoot.Instance.CmdStop());
             Hint(h, "M", "목록", () => GameRoot.Instance.ListOpen = !GameRoot.Instance.ListOpen);
             Hint(h, "F1", "조작법", () => GameRoot.Instance.HelpOpen = !GameRoot.Instance.HelpOpen);
             Hint(h, "Esc", "메뉴", () => GameRoot.Instance.MenuOpen = !GameRoot.Instance.MenuOpen);
@@ -347,7 +348,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "M" }, "천체 목록 — 누르면 선택, 두 번 누르면 가기"),
                 (new[] { "F" }, "고른 천체로 가기 — 지금 기술 속도, Shift로 부스트. 도착하면 따라가기"),
                 (new[] { "G" }, "고른 천체를 위성처럼 선회"),
-                (new[] { "T" }, "천체 따라가기 켜기 / 끄기"),
+                (new[] { "T" }, "천체 따라가기 — 선회 거리까지 가서 붙어 따라간다 / 끄기"),
                 (new[] { "클릭" }, "천체 고르기 · 빈 곳은 해제"),
             }),
             ("시간", new[]
@@ -366,7 +367,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "Z", "C" }, "좌 / 우 롤"),
                 (new[] { "Q", "E" }, "스로틀 (3g, 최고 192 km/s)"),
                 (new[] { "Shift" }, "부스트 — 10초 안에 광속의 99%, 떼면 유지"),
-                (new[] { "X" }, "정지 (10초 안에)"),
+                (new[] { "X" }, "제자리 정지 — F · G · 선회도 멈추고 가까운 천체 기준으로 선다"),
                 (new[] { "R" }, "수평 맞추기"),
                 (new[] { "Space", "Ctrl" }, "위 / 아래 평행 이동"),
             }),
@@ -535,6 +536,8 @@ namespace SolarVoyage.Client.Ui
             else if (s.HoldSpeed > 0) mode = "속도 유지";
             else if (s.FollowBody != null) mode = $"⊙  {s.FollowBody.Name} 따라가는 중";
             else { mode = "자유 비행"; cls = "dim"; }
+            if (s.Orbiting || s.Autopilot != AutopilotMode.None || (s.FollowBody != null && s.Speed != 0))
+                mode += "  ·  X 정지";
             _mode.text = mode;
             _mode.EnableInClassList("accent", cls == "accent");
             _mode.EnableInClassList("warm", cls == "warm");

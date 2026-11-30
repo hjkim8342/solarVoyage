@@ -227,6 +227,46 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void Stop_InOrbit_HoldsPlaceWithBody()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var earth = s.Find("earth");
+            var ship = NewShip(earth.Position + new Vec3d(4 * earth.Radius, 0, 0));
+            ship.StartOrbitAt(earth);
+            ship.Step(default, 0.02f, 60, 60, s);
+            Assert.IsTrue(ship.Orbiting);
+            ship.Step(new ShipInput { Stop = true }, 0.02f, 0.02, 1, s);
+            Assert.IsFalse(ship.Orbiting);
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+            Assert.AreEqual(0, ship.Speed);
+            Assert.AreEqual(earth, ship.FollowBody);
+            var rel = ship.Position - earth.Position;
+            s.Update(86400);
+            ship.Step(default, 0.02f, 0, 1, s);
+            Assert.AreEqual(rel.Magnitude, (ship.Position - earth.Position).Magnitude, 1, "지구와 같이 움직인다");
+        }
+
+        [Test]
+        public void Stop_DuringApproach_StopsNearNearestBody()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var earth = s.Find("earth");
+            var ship = NewShip(earth.Position + new Vec3d(0, 0, 3e8));
+            ship.ToggleApproach(s.Find("mars"), null);
+            for (var i = 0; i < 100; i++)
+                ship.Step(default, 0.02f, 1, 50, s);
+            Assert.Greater(ship.Speed, 0);
+            ship.Step(new ShipInput { Stop = true }, 0.02f, 0.02, 1, s);
+            for (var i = 0; i < 10; i++)
+                ship.Step(default, 0.02f, 0.02, 1, s);
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+            Assert.AreEqual(0, ship.Speed);
+            Assert.AreEqual(earth, ship.FollowBody, "가장 가까운 천체(지구) 기준으로 선다");
+        }
+
+        [Test]
         public void ManualKey_CancelsAutopilot()
         {
             var s = TestData.System;

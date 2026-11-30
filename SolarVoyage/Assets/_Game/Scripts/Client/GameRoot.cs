@@ -191,6 +191,9 @@ namespace SolarVoyage.Client
                 Ship.ToggleOrbit(Selection.Body);
         }
 
+        /// <summary>X 버튼: 제자리 정지.</summary>
+        public void CmdStop() => Ship.StopHere(System);
+
         public void CmdFollow()
         {
             if (Ship.Orbiting || Ship.Autopilot == AutopilotMode.Orbit)
@@ -206,9 +209,18 @@ namespace SolarVoyage.Client
             }
             else if (Selection.Body != null)
             {
-                Ship.ToggleFollow(Selection.Body);
-                if (Ship.FollowBody != null)
-                    Notices.Show($"{Ship.FollowBody.Name} 따라가기 켬");
+                var b = Selection.Body;
+                Ship.ToggleFollow(b);
+                if (Ship.FollowBody == null)
+                    return;
+                // 멀리 있으면 선회 거리(반지름 3배)까지 가서 붙는다. 도착하면 계속 따라간다.
+                var far = (Ship.Position - b.Position).Magnitude > ShipFlight.StopDistance(b) * 1.05;
+                if (far && !(Ship.Autopilot == AutopilotMode.Approach && Ship.Target == b))
+                {
+                    Ship.CancelAutopilot();
+                    Ship.ToggleApproach(b, null);
+                }
+                Notices.Show(far ? $"{b.Name} 따라가기 — 선회 거리까지 가서 붙습니다" : $"{b.Name} 따라가기 켬");
             }
         }
 
