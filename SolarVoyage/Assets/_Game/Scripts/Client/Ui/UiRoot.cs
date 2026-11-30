@@ -346,9 +346,9 @@ namespace SolarVoyage.Client.Ui
             ("이동", new[]
             {
                 (new[] { "M" }, "천체 목록 — 누르면 선택, 두 번 누르면 가기"),
-                (new[] { "F" }, "고른 천체로 가기 — 지금 기술 속도, Shift로 부스트. 도착하면 따라가기"),
-                (new[] { "G" }, "고른 천체를 위성처럼 선회"),
-                (new[] { "T" }, "천체 따라가기 — 선회 거리까지 가서 붙어 따라간다 / 끄기"),
+                (new[] { "F" }, "고른 천체로 가기 — 지금 기술 속도, Shift로 부스트. 도착하면 따라가기. 다른 천체를 고르고 누르면 바로 그쪽으로"),
+                (new[] { "G" }, "고른 천체를 위성처럼 선회 (하던 일은 바로 멈춘다)"),
+                (new[] { "T" }, "천체 따라가기 — 하던 일을 멈추고 바로 따라간다. 멀면 선회 거리까지 가서 붙는다 / 다시 누르면 끄기"),
                 (new[] { "클릭" }, "천체 고르기 · 빈 곳은 해제"),
             }),
             ("시간", new[]
@@ -366,8 +366,8 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "A", "D" }, "왼쪽 / 오른쪽"),
                 (new[] { "Z", "C" }, "좌 / 우 롤"),
                 (new[] { "Q", "E" }, "스로틀 (3g, 최고 192 km/s)"),
-                (new[] { "Shift" }, "부스트 — 10초 안에 광속의 99%, 떼면 유지"),
-                (new[] { "X" }, "제자리 정지 — F · G · 선회도 멈추고 가까운 천체 기준으로 선다"),
+                (new[] { "Shift" }, "부스트 — 현실 10초에 광속의 99%, 떼면 유지"),
+                (new[] { "X" }, "제자리 정지 — F · G · 선회 · 따라가기를 모두 멈추고 그 자리에 선다"),
                 (new[] { "R" }, "수평 맞추기"),
                 (new[] { "Space", "Ctrl" }, "위 / 아래 평행 이동"),
             }),
@@ -604,10 +604,11 @@ namespace SolarVoyage.Client.Ui
             }
             var hasBody = Selection.Body != null;
             var pulse = Time.unscaledTime < g.ArrivalHighlightUntil;
-            _actApproach.EnableInClassList("on", ship.Autopilot == AutopilotMode.Approach);
-            _actOrbit.EnableInClassList("on", ship.Autopilot == AutopilotMode.Orbit);
-            var orbitMode = ship.Orbiting || ship.Autopilot == AutopilotMode.Orbit;
-            _actFollow.EnableInClassList("on", orbitMode ? ship.FollowAfterOrbit && ship.Target == Selection.Body : ship.FollowBody != null && ship.FollowBody == Selection.Body);
+            // 켜짐 표시는 고른 대상에 그 명령을 하고 있을 때만 (다른 대상을 고르고 누르면 바로 그쪽으로 바뀐다).
+            var selIsTarget = Selection.Body != null ? ship.Target == Selection.Body : Selection.Belt != null && ship.TargetBelt == Selection.Belt;
+            _actApproach.EnableInClassList("on", ship.Autopilot == AutopilotMode.Approach && selIsTarget);
+            _actOrbit.EnableInClassList("on", ship.Autopilot == AutopilotMode.Orbit && selIsTarget);
+            _actFollow.EnableInClassList("on", ship.FollowBody != null && ship.FollowBody == Selection.Body && ship.Autopilot != AutopilotMode.Orbit);
             _actOrbit.EnableInClassList("pulse", pulse && ship.Autopilot == AutopilotMode.None);
             _actFollow.EnableInClassList("pulse", pulse && ship.FollowBody == null);
             _actOrbit.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;

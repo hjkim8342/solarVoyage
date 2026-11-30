@@ -175,19 +175,12 @@ namespace SolarVoyage.Client
 
         // ── 명령 (키 · 버튼 · 목록이 같이 쓴다) ─────────────────────
 
-        public void CmdApproach()
-        {
-            if (Ship.Autopilot == AutopilotMode.Approach)
-                Ship.CancelAutopilot();
-            else
-                Ship.ToggleApproach(Selection.Body, Selection.Belt);
-        }
+        // F · G · T · X는 하던 일을 바로 멈추고 새 명령을 한다. 같은 대상에 같은 명령을 다시 누르면 끈다.
+        public void CmdApproach() => Ship.ToggleApproach(Selection.Body, Selection.Belt);
 
         public void CmdOrbit()
         {
-            if (Ship.Autopilot == AutopilotMode.Orbit)
-                Ship.CancelAutopilot();
-            else if (Selection.Body != null)
+            if (Selection.Body != null || Ship.Autopilot == AutopilotMode.Orbit)
                 Ship.ToggleOrbit(Selection.Body);
         }
 
@@ -196,32 +189,18 @@ namespace SolarVoyage.Client
 
         public void CmdFollow()
         {
-            if (Ship.Orbiting || Ship.Autopilot == AutopilotMode.Orbit)
-            {
-                Ship.ToggleFollow(null);
-                Notices.Show(Ship.FollowAfterOrbit ? "선회를 풀면 따라가기: 켬" : "선회를 풀면 따라가기: 끔");
-                return;
-            }
-            if (Ship.FollowBody != null && (Selection.Body == null || Selection.Body == Ship.FollowBody))
+            var b = Selection.Body;
+            var orbitMode = Ship.Orbiting || Ship.Autopilot == AutopilotMode.Orbit;
+            if (!orbitMode && Ship.FollowBody != null && (b == null || b == Ship.FollowBody))
             {
                 Notices.Show($"{Ship.FollowBody.Name} 따라가기 끔");
-                Ship.ToggleFollow(null);
+                Ship.Unfollow();
+                return;
             }
-            else if (Selection.Body != null)
-            {
-                var b = Selection.Body;
-                Ship.ToggleFollow(b);
-                if (Ship.FollowBody == null)
-                    return;
-                // 멀리 있으면 선회 거리(반지름 3배)까지 가서 붙는다. 도착하면 계속 따라간다.
-                var far = (Ship.Position - b.Position).Magnitude > ShipFlight.StopDistance(b) * 1.05;
-                if (far && !(Ship.Autopilot == AutopilotMode.Approach && Ship.Target == b))
-                {
-                    Ship.CancelAutopilot();
-                    Ship.ToggleApproach(b, null);
-                }
-                Notices.Show(far ? $"{b.Name} 따라가기 — 선회 거리까지 가서 붙습니다" : $"{b.Name} 따라가기 켬");
-            }
+            if (b == null)
+                return;
+            var far = Ship.Follow(b);
+            Notices.Show(far ? $"{b.Name} 따라가기 — 선회 거리까지 가서 붙습니다" : $"{b.Name} 따라가기 켬");
         }
 
         public void CmdChaseView()

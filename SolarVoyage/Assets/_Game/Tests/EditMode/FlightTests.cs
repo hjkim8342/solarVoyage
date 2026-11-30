@@ -324,7 +324,7 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
-        public void Stop_InOrbit_HoldsPlaceWithBody()
+        public void Stop_InOrbit_StaysInPlace_NoFollow()
         {
             var s = TestData.System;
             s.Update(0);
@@ -337,15 +337,32 @@ namespace SolarVoyage.Tests
             Assert.IsFalse(ship.Orbiting);
             Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
             Assert.AreEqual(0, ship.Speed);
-            Assert.AreEqual(earth, ship.FollowBody);
-            var rel = ship.Position - earth.Position;
-            s.Update(86400);
+            Assert.IsNull(ship.FollowBody, "따라가지 않는다");
+            Assert.IsNull(ship.Frame);
+            var p = ship.Position;
+            s.Update(3600);
             ship.Step(default, 0.02f, 0, 1, s);
-            Assert.AreEqual(rel.Magnitude, (ship.Position - earth.Position).Magnitude, 1, "지구와 같이 움직인다");
+            Assert.AreEqual(0, (ship.Position - p).Magnitude, 1, "제자리");
         }
 
         [Test]
-        public void Stop_DuringApproach_StopsNearNearestBody()
+        public void Stop_WhileFollowing_StopsFollowing()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var earth = s.Find("earth");
+            var ship = NewShip(earth.Position + new Vec3d(3 * earth.Radius, 0, 0));
+            ship.ToggleFollow(earth);
+            ship.Step(new ShipInput { Stop = true }, 0.02f, 0.02, 1, s);
+            Assert.IsNull(ship.FollowBody);
+            var p = ship.Position;
+            s.Update(3600);
+            ship.Step(default, 0.02f, 0, 1, s);
+            Assert.AreEqual(0, (ship.Position - p).Magnitude, 1);
+        }
+
+        [Test]
+        public void Stop_DuringApproach_StopsInPlace()
         {
             var s = TestData.System;
             s.Update(0);
@@ -360,7 +377,80 @@ namespace SolarVoyage.Tests
                 ship.Step(default, 0.02f, 0.02, 1, s);
             Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
             Assert.AreEqual(0, ship.Speed);
-            Assert.AreEqual(earth, ship.FollowBody, "가장 가까운 천체(지구) 기준으로 선다");
+            Assert.IsNull(ship.FollowBody);
+        }
+
+        [Test]
+        public void Follow_DuringOrbit_SwitchesImmediately()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var earth = s.Find("earth");
+            var moon = s.Find("sat_301");
+            var ship = NewShip(earth.Position + new Vec3d(4 * earth.Radius, 0, 0));
+            ship.StartOrbitAt(earth);
+            ship.Step(default, 0.02f, 60, 60, s);
+            // 선회 중 같은 천체에 T: 선회를 멈추고 그 자리에서 따라간다
+            Assert.IsFalse(ship.Follow(earth));
+            Assert.IsFalse(ship.Orbiting);
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+            Assert.AreEqual(earth, ship.FollowBody);
+            Assert.AreEqual(earth, ship.Frame);
+            // 다시 선회 → 다른 천체(달)에 T: 바로 달로 간다
+            ship.ToggleOrbit(earth);
+            Assert.IsTrue(ship.Follow(moon));
+            Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot);
+            Assert.AreEqual(moon, ship.Target);
+            Assert.AreEqual(moon, ship.FollowBody);
+            for (var i = 0; i < 20000 && ship.Autopilot != AutopilotMode.None; i++)
+                ship.Step(default, 0.02f, 50, 50, s);
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+            Assert.AreEqual(moon, ship.FollowBody, "도착 뒤 계속 따라간다");
+        }
+
+        [Test]
+        public void Follow_DuringApproachElsewhere_SwitchesImmediately()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var earth = s.Find("earth");
+            var ship = NewShip(earth.Position + new Vec3d(0, 0, 3e8));
+            ship.ToggleApproach(s.Find("mars"), null);
+            ship.Step(default, 0.02f, 1, 1, s);
+            ship.Follow(earth);
+            Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot);
+            Assert.AreEqual(earth, ship.Target);
+            Assert.AreEqual(earth, ship.FollowBody);
+            // T를 다시: 끄고, 가던 것도 멈춘다
+            ship.Unfollow();
+            Assert.IsNull(ship.FollowBody);
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+        }
+
+        [Test]
+        public void ApproachAndOrbit_NewTarget_Retargets_SameTarget_Cancels()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var mars = s.Find("mars");
+            var jupiter = s.Find("jupiter");
+            var ship = NewShip();
+            ship.ToggleApproach(mars, null);
+            ship.ToggleApproach(jupiter, null);
+            Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot);
+            Assert.AreEqual(jupiter, ship.Target);
+            ship.ToggleApproach(jupiter, null);
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+            ship.ToggleOrbit(mars);
+            ship.ToggleOrbit(jupiter);
+            Assert.AreEqual(AutopilotMode.Orbit, ship.Autopilot);
+            Assert.AreEqual(jupiter, ship.Target);
+            ship.ToggleApproach(mars, null);
+            Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot, "G 중 F는 바로 바뀐다");
+            ship.ToggleOrbit(jupiter);
+            Assert.AreEqual(AutopilotMode.Orbit, ship.Autopilot, "F 중 G는 바로 바뀐다");
+            ship.ToggleOrbit(jupiter);
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
         }
 
         [Test]

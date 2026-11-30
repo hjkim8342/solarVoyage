@@ -84,30 +84,70 @@ namespace SolarVoyage.Core.Flight
 
         // ── 명령 ───────────────────────────────────────────
 
-        /// <summary>T: 따라가기 켜기/끄기 (고른 천체).</summary>
+        // 명령은 서로 바로 바뀐다: F · G · T · X 중 무엇을 누르든 하던 일을 멈추고 바로 새 명령을 한다.
+        // 같은 명령을 같은 대상에 다시 누르면 끈다.
+
+        /// <summary>
+        /// T: 따라가기. 하던 자동 이동 · 선회는 바로 멈추고 이 천체를 따라간다.
+        /// 선회 거리(반지름 3배)보다 멀면 거기까지 가서 붙는다 (true 반환). 가까우면 그 자리에서 붙는다.
+        /// </summary>
+        public bool Follow(Body body)
+        {
+            if (body == null)
+                return false;
+            var approachingIt = Autopilot == AutopilotMode.Approach && Target == body;
+            if (!approachingIt)
+                CancelAutopilot();
+            FollowBody = body;
+            var far = (Position - body.Position).Magnitude > StopDistance(body) * 1.05;
+            if (approachingIt)
+                return true;
+            if (far)
+                StartApproach(body, null);
+            else
+                SetFrame(body);
+            return far;
+        }
+
+        /// <summary>T를 다시: 따라가기 끄기. 그 천체로 가는 중이었으면 그것도 멈춘다. 그 자리(태양계 기준)에 남는다.</summary>
+        public void Unfollow()
+        {
+            var b = FollowBody;
+            FollowBody = null;
+            if (Autopilot == AutopilotMode.Approach && Target == b)
+                CancelAutopilot();
+            else if (Autopilot == AutopilotMode.None)
+                SetFrame(null);
+        }
+
+        /// <summary>테스트 · 캡처용: 이동 없이 그 자리에서 따라가기 켜기/끄기.</summary>
         public void ToggleFollow(Body body)
         {
-            if (Orbiting || Autopilot == AutopilotMode.Orbit)
+            if (body == null || body == FollowBody)
             {
-                _followBeforeOrbit = !_followBeforeOrbit;
+                Unfollow();
                 return;
             }
-            if (FollowBody != null && (body == null || body == FollowBody))
-                FollowBody = null;
-            else if (body != null)
-                FollowBody = body;
-            // 접근 중에는 목표 천체 기준을 유지하고, 도착하면 FollowBody 기준으로 바뀐다.
+            if (Autopilot != AutopilotMode.None && !(Autopilot == AutopilotMode.Approach && Target == body))
+                CancelAutopilot();
+            FollowBody = body;
             SetFrame(Autopilot == AutopilotMode.Approach && Target != null ? Target : FollowBody);
         }
 
-        /// <summary>F: 접근 켜기/끄기.</summary>
+        /// <summary>F: 접근. 같은 대상으로 가는 중이면 끈다. 다른 대상이면 바로 그쪽으로 바꾼다.</summary>
         public void ToggleApproach(Body body, BeltRegion belt)
         {
-            if (Autopilot == AutopilotMode.Approach)
+            var same = body != null ? body == Target : belt != null && belt == TargetBelt;
+            if (Autopilot == AutopilotMode.Approach && (same || (body == null && belt == null)))
             {
                 CancelAutopilot();
                 return;
             }
+            StartApproach(body, belt);
+        }
+
+        private void StartApproach(Body body, BeltRegion belt)
+        {
             if (body == null && belt == null)
                 return;
             CancelAutopilot();
@@ -117,10 +157,10 @@ namespace SolarVoyage.Core.Flight
             BeginLeg();
         }
 
-        /// <summary>G: 선회 켜기/끄기.</summary>
+        /// <summary>G: 선회. 같은 천체를 선회 중이면 끈다. 다른 천체면 바로 그쪽으로 바꾼다.</summary>
         public void ToggleOrbit(Body body)
         {
-            if (Autopilot == AutopilotMode.Orbit)
+            if (Autopilot == AutopilotMode.Orbit && (body == null || body == Target))
             {
                 CancelAutopilot();
                 return;
@@ -137,27 +177,20 @@ namespace SolarVoyage.Core.Flight
         }
 
         /// <summary>
-        /// X: 제자리 정지. F · G 자동 이동과 선회도 멈춘다. 기준 천체가 없으면 가장 가까운 천체 기준으로 선다
-        /// (태양계 기준으로 서면 배속을 올릴 때 천체가 떠나 버린다).
+        /// X: 제자리 정지. F · G 자동 이동, 선회, T 따라가기를 모두 멈추고 그 자리(태양계 기준)에 선다 (2026-12-01).
+        /// 배속을 올리면 천체는 제 궤도를 따라 떠나간다.
         /// </summary>
         public void StopHere(SolarSystem system)
         {
             if (Autopilot != AutopilotMode.None)
                 CancelAutopilot();
-            if (_frame == null && system != null)
-            {
-                var b = NearestBody(system, Position);
-                if (b != null)
-                {
-                    SetFrame(b);
-                    FollowBody = b;
-                }
-            }
+            FollowBody = null;
+            SetFrame(null);
             Throttle = 0;
             HoldSpeed = 0;
             Boosting = false;
-            FastStopping = true;
-            Notice?.Invoke(_frame != null ? $"정지 — {_frame.Name} 기준으로 섭니다" : "정지");
+            FastStopping = Speed != 0 || StrafeSpeed != 0;
+            Notice?.Invoke("정지 — 제자리에 섭니다");
         }
 
         /// <summary>가장 가까운 천체 (거리 ÷ 반지름이 가장 작은 것, 반지름 1000배 안).</summary>
