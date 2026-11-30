@@ -17,6 +17,8 @@ namespace SolarVoyage.Core.Flight
         public bool Level;
 
         /// <summary>직접 조종 키를 하나라도 눌렀는지 (자동 이동 · 선회를 푼다).</summary>
+        public ShipInput WithoutBoost() { var c = this; c.Boost = false; return c; }
+
         public bool AnyManual => Pitch != 0 || Yaw != 0 || Roll != 0 || ThrottleUp || ThrottleDown || Boost || Stop || Strafe != 0;
     }
 }

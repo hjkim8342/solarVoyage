@@ -157,7 +157,7 @@ namespace SolarVoyage.Client
             Ship.Notice += Notices.Show;
             Ship.Arrived += _ => ArrivalHighlightUntil = Time.unscaledTime + 12f;
             Selection.Select(earth);
-            Ship.ToggleOrbit(earth);
+            Ship.StartOrbitAt(earth);
             Ship.Step(default, 0f, 0, 1, System);
             LookAt(earth);
         }
@@ -192,6 +192,12 @@ namespace SolarVoyage.Client
 
         public void CmdFollow()
         {
+            if (Ship.Orbiting || Ship.Autopilot == AutopilotMode.Orbit)
+            {
+                Ship.ToggleFollow(null);
+                Notices.Show(Ship.FollowAfterOrbit ? "선회를 풀면 따라가기: 켬" : "선회를 풀면 따라가기: 끔");
+                return;
+            }
             if (Ship.FollowBody != null && (Selection.Body == null || Selection.Body == Ship.FollowBody))
             {
                 Notices.Show($"{Ship.FollowBody.Name} 따라가기 끔");

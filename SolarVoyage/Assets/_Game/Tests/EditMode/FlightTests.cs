@@ -72,11 +72,52 @@ namespace SolarVoyage.Tests
             var earth = s.Find("earth");
             var ship = NewShip(earth.Position + new Vec3d(0, 0, 5e8));
             ship.ToggleApproach(earth, null);
-            for (var i = 0; i < 5000 && ship.Autopilot != AutopilotMode.None; i++)
-                ship.Step(default, 0.02f, 0.02, 1, s);
+            for (var i = 0; i < 20000 && ship.Autopilot != AutopilotMode.None; i++)
+                ship.Step(default, 0.02f, 1.0, 50, s);
             Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
             Assert.AreEqual(3 * earth.Radius, (ship.Position - earth.Position).Magnitude, 10);
             Assert.AreEqual(0, ship.Speed);
+        }
+
+        [Test]
+        public void Approach_Default_IsCurrentTech()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var ship = NewShip();
+            ship.ToggleApproach(s.Find("jupiter"), null);
+            // 10초: 3g로만 가속 (약 294 m/s)
+            for (var i = 0; i < 500; i++)
+                ship.Step(default, 0.02f, 0.02, 1, s);
+            Assert.AreEqual(3 * Units.G0 * 10, ship.Speed, 2.0);
+            // 오래 가도 192 km/s를 넘지 않는다
+            for (var i = 0; i < 2000; i++)
+                ship.Step(default, 0.02f, 10, 500, s);
+            Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot);
+            Assert.AreEqual(FlightTuning.ThrottleMaxSpeed, ship.Speed, 1.0);
+        }
+
+        [Test]
+        public void Approach_ShiftBoosts_WithoutCancelling()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var ship = NewShip();
+            var jupiter = s.Find("jupiter");
+            ship.ToggleApproach(jupiter, null);
+            for (var i = 0; i < 250; i++)
+                ship.Step(new ShipInput { Boost = true }, 0.02f, 0.02, 1, s);
+            Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot, "Shift는 자동 이동을 풀지 않는다");
+            Assert.AreEqual(FlightTuning.MaxSpeed / 2, ship.Speed, FlightTuning.MaxSpeed * 0.01);
+            // 떼면 그 속도로 순항하다가 도착 전에 멈춘다
+            var held = ship.Speed;
+            ship.Step(default, 0.02f, 0.02, 1, s);
+            Assert.AreEqual(held, ship.Speed, held * 1e-3);
+            for (var i = 0; i < 200000 && ship.Autopilot != AutopilotMode.None; i++)
+                ship.Step(default, 0.02f, 1.0, 50, s);
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+            Assert.AreEqual(0, ship.Speed);
+            Assert.AreEqual(ShipFlight.StopDistance(jupiter), (ship.Position - jupiter.Position).Magnitude, 1e5);
         }
 
         [Test]
@@ -87,10 +128,12 @@ namespace SolarVoyage.Tests
             var moon = s.Bodies.Find(b => b.English == "Moon");
             var ship = NewShip(moon.Position + new Vec3d(0, 0, ShipFlight.StopDistance(moon) + 1_000_000));
             ship.ToggleApproach(moon, null);
+            // 배속을 아무리 올려도 (자동 상한까지만 적용) 현실 시간으로 최소 3초는 걸린다.
             var t = 0.0;
             while (ship.Autopilot != AutopilotMode.None && t < 60)
             {
-                ship.Step(default, 0.02f, 0.02, 1, s);
+                var warp = System.Math.Min(1e6, ship.WarpCap);
+                ship.Step(default, 0.02f, 0.02 * warp, warp, s);
                 t += 0.02;
             }
             Assert.GreaterOrEqual(t, NavigationTuning.MinTripSeconds - 0.05);
@@ -116,11 +159,11 @@ namespace SolarVoyage.Tests
             var mars = s.Find("mars");
             var ship = NewShip(mars.Position + new Vec3d(5e7, 0, 0));
             ship.ToggleOrbit(mars);
-            for (var i = 0; i < 4000 && !ship.Orbiting; i++)
+            for (var i = 0; i < 20000 && !ship.Orbiting; i++)
             {
-                t += 0.02;
+                t += 1;
                 s.Update(t);
-                ship.Step(default, 0.02f, 0.02, 1, s);
+                ship.Step(default, 0.02f, 1, 50, s);
             }
             Assert.IsTrue(ship.Orbiting);
             for (var i = 0; i < 200; i++)

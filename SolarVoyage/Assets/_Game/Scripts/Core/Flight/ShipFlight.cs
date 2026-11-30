@@ -60,7 +60,10 @@ namespace SolarVoyage.Core.Flight
         private Body _frame; // 지금 기준 천체 (null = 태양계)
         private double _orbitAngle;
         private double _approachAccel;
+        private double _cruise; // 자동 이동 순항 속도 (기본 = 스로틀 최고, 부스트로 올리면 그 속도)
         private bool _followBeforeOrbit;
+        /// <summary>선회를 풀면 그 천체를 따라갈지 (선회 중 T로 바꾼다).</summary>
+        public bool FollowAfterOrbit => _followBeforeOrbit;
 
         public ShipFlight(Vec3d position, Quaternion rotation)
         {
@@ -87,10 +90,11 @@ namespace SolarVoyage.Core.Flight
                 return;
             }
             if (FollowBody != null && (body == null || body == FollowBody))
-                SetFrame(null);
+                FollowBody = null;
             else if (body != null)
-                SetFrame(body);
-            FollowBody = _frame;
+                FollowBody = body;
+            // 접근 중에는 목표 천체 기준을 유지하고, 도착하면 FollowBody 기준으로 바뀐다.
+            SetFrame(Autopilot == AutopilotMode.Approach && Target != null ? Target : FollowBody);
         }
 
         /// <summary>F: 접근 켜기/끄기.</summary>
@@ -121,12 +125,21 @@ namespace SolarVoyage.Core.Flight
             if (body == null)
                 return;
             CancelAutopilot();
-            _followBeforeOrbit = FollowBody != null;
+            _followBeforeOrbit = true; // 선회를 풀면 그 천체를 따라간다 (선회 중 T로 끌 수 있다)
             Autopilot = AutopilotMode.Orbit;
             Target = body;
             OrbitRadius = ChooseOrbitRadius(body);
             OrbitPeriod = Kepler.CircularPeriod(body.Gm, OrbitRadius);
             BeginLeg();
+        }
+
+        /// <summary>시작용: 이동 없이 바로 이 천체를 선회한다.</summary>
+        public void StartOrbitAt(Body body)
+        {
+            ToggleOrbit(body);
+            Position = Goal(out _);
+            Speed = 0;
+            StartOrbit();
         }
 
         public void CancelAutopilot()
@@ -138,10 +151,17 @@ namespace SolarVoyage.Core.Flight
             WarpCap = double.PositiveInfinity;
             RemainingDistance = 0;
             EtaSeconds = 0;
+            Boosting = false;
+            // 가는 도중에 풀면 그때 속도를 이어 간다: 스로틀 범위면 스로틀로, 넘으면(부스트) 그 속도 유지.
+            var v = System.Math.Max(Speed, 0);
+            HoldSpeed = !wasOrbit && v > FlightTuning.ThrottleMaxSpeed ? v : 0;
+            Throttle = !wasOrbit && HoldSpeed == 0 ? (float)(v / FlightTuning.ThrottleMaxSpeed) : 0f;
+            if (!wasOrbit)
+                SetFrame(FollowBody); // 도착 · 취소 뒤에는 원래 기준 (따라가기 중이던 천체, 아니면 태양계)
             if (wasOrbit)
             {
                 Orbiting = false;
-                // 선회를 풀면 그 자리에서 멈춘다. 따라가기가 켜져 있었으면 그 천체 기준, 아니면 태양계 기준.
+                // 선회를 풀면 그 자리에서 멈춘다. 기본은 그 천체 기준 (선회 중 T로 껐으면 태양계 기준).
                 Speed = 0;
                 StrafeSpeed = 0;
                 if (_followBeforeOrbit && Target != null)
@@ -205,8 +225,15 @@ namespace SolarVoyage.Core.Flight
             var d = (goal - Position).Magnitude;
             // 아주 짧은 거리는 최소 3초가 걸리게 가속을 낮춘다 (1배 기준).
             var t = NavigationTuning.MinTripSeconds * 1.08; // 단계 계산으로 조금 일찍 닿는 만큼 여유
-            _approachAccel = System.Math.Min(FlightTuning.BoostAccel, 4 * d / (t * t));
+            // 자동 이동은 지금 기술 수준 (스로틀과 같은 3g, 최고 192 km/s). Shift를 누르면 부스트.
+            _approachAccel = System.Math.Min(FlightTuning.ThrottleAccel, 4 * d / (t * t));
             _approachAccel = System.Math.Max(_approachAccel, 1e-3);
+            _cruise = System.Math.Max(FlightTuning.ThrottleMaxSpeed, Speed);
+            // 가는 동안은 목표 천체 기준으로 움직인다 (행성은 초속 수십 km로 움직여서, 3g로는 따라잡으며 멈추기 어렵다).
+            if (Target != null)
+                SetFrame(Target);
+            EtaSeconds = EtaFrom(d, Speed, _cruise, _approachAccel);
+            WarpCap = System.Math.Max(1, EtaSeconds / NavigationTuning.MinTripSeconds);
         }
 
         private Vec3d Goal(out Vec3d targetCenter)
@@ -237,7 +264,9 @@ namespace SolarVoyage.Core.Flight
         /// <param name="warp">지금 배속 (자동 이동의 배속 상한 계산용)</param>
         public void Step(ShipInput input, float realDt, double gameDt, double warp, SolarSystem system)
         {
-            if (input.AnyManual && Autopilot != AutopilotMode.None)
+            // 자동 이동 중 Shift는 부스트 (취소하지 않는다). 선회 중이거나 다른 조종 키는 자동 이동을 푼다.
+            var manual = Orbiting ? input.AnyManual : input.WithoutBoost().AnyManual;
+            if (manual && Autopilot != AutopilotMode.None)
                 CancelAutopilot();
 
             // 기준 좌표가 움직인 만큼 따라 옮긴다.
@@ -251,7 +280,7 @@ namespace SolarVoyage.Core.Flight
             }
             else if (Autopilot != AutopilotMode.None)
             {
-                StepAutopilot(gameDt, system);
+                StepAutopilot(gameDt, system, input.Boost);
             }
             else
             {
@@ -355,15 +384,38 @@ namespace SolarVoyage.Core.Flight
         private static double MoveTowards(double v, double target, double maxDelta)
             => System.Math.Abs(target - v) <= maxDelta ? target : v + System.Math.Sign(target - v) * maxDelta;
 
-        /// <summary>최고 가속 a로 출발해 멈출 때까지 거리 d를 가는 시간 (게임 초).</summary>
-        public static double TripTime(double d, double a)
+        /// <summary>멈춘 상태에서 가속 a, 최고 속도 vmax로 출발해 거리 d를 가서 멈추는 시간 (게임 초).</summary>
+        public static double TripTime(double d, double a, double vmax)
         {
-            var vmax = FlightTuning.MaxSpeed;
             var dCrit = vmax * vmax / a; // 가속 + 감속 거리
             return d < dCrit ? 2 * System.Math.Sqrt(d / a) : d / vmax + vmax / a;
         }
 
-        private void StepAutopilot(double dt, SolarSystem system)
+        /// <summary>
+        /// 거리 d 안에 멈출 수 있는 가장 빠른 속도. 스로틀 최고 속도(192 km/s)보다 빠른 부분(부스트로 얻은 속도)은
+        /// 부스트 빠르기로 줄이고, 그 아래는 지금 기술 수준(a)으로 줄인다.
+        /// </summary>
+        private static double StoppableSpeed(double d, double a)
+        {
+            var v1 = FlightTuning.ThrottleMaxSpeed;
+            var d1 = v1 * v1 / (2 * a);
+            return d <= d1 ? System.Math.Sqrt(2 * a * d) : System.Math.Sqrt(v1 * v1 + 2 * FlightTuning.BoostAccel * (d - d1));
+        }
+
+        /// <summary>지금 속도 v에서 순항 속도 vc로 가다가 멈추는 데 걸리는 시간 (대략, 게임 초).</summary>
+        private static double EtaFrom(double d, double v, double vc, double a)
+        {
+            var v1 = FlightTuning.ThrottleMaxSpeed;
+            var ab = FlightTuning.BoostAccel;
+            if (vc <= v1 && v <= v1)
+                return TripTime(d, a, vc);
+            v = System.Math.Max(v, v1);
+            var db = (v * v - v1 * v1) / (2 * ab) + v1 * v1 / (2 * a);
+            var tb = (v - v1) / ab + v1 / a;
+            return d > db ? (d - db) / v + tb : tb * System.Math.Sqrt(d / db);
+        }
+
+        private void StepAutopilot(double dt, SolarSystem system, bool boost)
         {
             if (Target == null && TargetBelt == null)
             {
@@ -384,10 +436,27 @@ namespace SolarVoyage.Core.Flight
             }
 
             var a = _approachAccel;
-            var vWanted = System.Math.Min(FlightTuning.MaxSpeed, System.Math.Sqrt(2 * a * d));
-            var v = MoveTowards(System.Math.Max(Speed, 0), vWanted, a * dt);
-            // 남은 시간 (게임 초, 멈춘 상태에서 출발한다고 보고 대략).
-            EtaSeconds = TripTime(d, a);
+            var speed = System.Math.Max(Speed, 0);
+            if (boost)
+            {
+                Boosting = true;
+                _cruise = FlightTuning.MaxSpeed;
+            }
+            else if (Boosting)
+            {
+                // 떼면 그때 속도로 순항한다.
+                Boosting = false;
+                _cruise = System.Math.Max(FlightTuning.ThrottleMaxSpeed, speed);
+            }
+            var vWanted = System.Math.Min(_cruise, StoppableSpeed(d, a));
+            double accel;
+            if (vWanted >= speed)
+                accel = Boosting ? FlightTuning.BoostAccel : a;
+            else
+                accel = speed > FlightTuning.ThrottleMaxSpeed ? FlightTuning.BoostAccel : a;
+            var v = MoveTowards(speed, vWanted, accel * dt);
+            // 남은 시간 (게임 초, 대략).
+            EtaSeconds = EtaFrom(d, speed, _cruise, a);
             // 도착이 현실 시간으로 최소 3초는 걸리게 배속만 낮춘다 (우주선 속도는 그대로).
             WarpCap = System.Math.Max(1, EtaSeconds / NavigationTuning.MinTripSeconds);
 
@@ -405,6 +474,9 @@ namespace SolarVoyage.Core.Flight
                 {
                     var arrived = Target;
                     var belt = TargetBelt;
+                    // 도착하면 그 천체를 따라간다 (안 그러면 배속을 올릴 때 천체가 떠나 버린다). T로 끌 수 있다.
+                    if (arrived != null)
+                        FollowBody = arrived;
                     CancelAutopilot();
                     Notice?.Invoke(arrived != null ? $"{arrived.Name}에 도착" : $"{belt?.Name}에 도착");
                     if (arrived != null)
@@ -415,7 +487,7 @@ namespace SolarVoyage.Core.Flight
             Speed = v;
             StrafeSpeed = 0;
             Move(dir * travel, system);
-            if (Speed == 0)
+            if (v > 0 && Speed == 0)
                 CancelAutopilot(); // 가는 길에 다른 천체에 막힘
         }
 

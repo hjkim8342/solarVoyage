@@ -345,7 +345,7 @@ namespace SolarVoyage.Client.Ui
             ("이동", new[]
             {
                 (new[] { "M" }, "천체 목록 — 누르면 선택, 두 번 누르면 가기"),
-                (new[] { "F" }, "고른 천체로 가기 (반지름 3배에서 멈춤)"),
+                (new[] { "F" }, "고른 천체로 가기 — 지금 기술 속도, Shift로 부스트. 도착하면 따라가기"),
                 (new[] { "G" }, "고른 천체를 위성처럼 선회"),
                 (new[] { "T" }, "천체 따라가기 켜기 / 끄기"),
                 (new[] { "클릭" }, "천체 고르기 · 빈 곳은 해제"),
@@ -522,8 +522,14 @@ namespace SolarVoyage.Client.Ui
             string mode;
             var cls = "accent";
             if (s.Orbiting) mode = $"◎  {s.Target.Name} 선회 중  ·  반지름 {Fmt.Distance(s.OrbitRadius)}  ·  한 바퀴 {Fmt.Duration(s.OrbitPeriod)}";
-            else if (s.Autopilot == AutopilotMode.Orbit) mode = $"→  {s.Target.Name} 선회하러 가는 중  ·  {Fmt.Distance(s.RemainingDistance)}";
-            else if (s.Autopilot == AutopilotMode.Approach) mode = $"→  {(s.Target != null ? s.Target.Name : s.TargetBelt?.Name)}  ·  {Fmt.Distance(s.RemainingDistance)}  ·  약 {Fmt.Duration(s.EtaSeconds)}";
+            else if (s.Autopilot != AutopilotMode.None)
+            {
+                var name = s.Target != null ? s.Target.Name : s.TargetBelt?.Name;
+                var what = s.Autopilot == AutopilotMode.Orbit ? $"{name} 선회하러 가는 중" : name;
+                var boost = s.Boosting ? "부스트 중" : "Shift 부스트";
+                mode = $"→  {what}  ·  {Fmt.Distance(s.RemainingDistance)}  ·  약 {Fmt.Duration(s.EtaSeconds)}  ·  {boost}";
+                if (s.Boosting) cls = "warm";
+            }
             else if (s.Boosting) { mode = "부스트  ·  광속의 99%까지"; cls = "warm"; }
             else if (s.FastStopping) { mode = "정지 중"; cls = "dim"; }
             else if (s.HoldSpeed > 0) mode = "속도 유지";
@@ -553,7 +559,7 @@ namespace SolarVoyage.Client.Ui
                 _cardEn.text = b.English != b.Name ? b.English : "";
                 var d = (b.Position - ship.Position).Magnitude - b.Radius;
                 _cardDist.text = Fmt.Distance(d);
-                _cardLight.text = $"{Fmt.LightTime(d)}  ·  최고 속도로 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel))}";
+                _cardLight.text = $"{Fmt.LightTime(d)}  ·  F로 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.ThrottleAccel, FlightTuning.ThrottleMaxSpeed))}  ·  부스트 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel, FlightTuning.MaxSpeed))}";
                 rows.Add(("반지름", $"{b.Radius / 1000:#,0.#} km" + (b.SizeEstimated ? "  (추정)" : "")));
                 if (b.Kind == BodyKind.Moon)
                     rows.Add(("공전", $"{b.Parent.Name} 둘레 {Fmt.Distance(b.Orbit.SemiMajorAxis)}, {Fmt.Duration(b.Orbit.Period)}"));
@@ -597,7 +603,8 @@ namespace SolarVoyage.Client.Ui
             var pulse = Time.unscaledTime < g.ArrivalHighlightUntil;
             _actApproach.EnableInClassList("on", ship.Autopilot == AutopilotMode.Approach);
             _actOrbit.EnableInClassList("on", ship.Autopilot == AutopilotMode.Orbit);
-            _actFollow.EnableInClassList("on", ship.FollowBody != null && ship.FollowBody == Selection.Body);
+            var orbitMode = ship.Orbiting || ship.Autopilot == AutopilotMode.Orbit;
+            _actFollow.EnableInClassList("on", orbitMode ? ship.FollowAfterOrbit && ship.Target == Selection.Body : ship.FollowBody != null && ship.FollowBody == Selection.Body);
             _actOrbit.EnableInClassList("pulse", pulse && ship.Autopilot == AutopilotMode.None);
             _actFollow.EnableInClassList("pulse", pulse && ship.FollowBody == null);
             _actOrbit.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
