@@ -58,6 +58,8 @@ namespace SolarVoyage.Core.Flight
         private Vector3 _angularVelocity; // 로컬, 도/초
         private Vec3d _offset; // 기준 천체에서의 위치 (따라가기 · 선회 중)
         private Body _frame; // 지금 기준 천체 (null = 태양계)
+        // 지난 프레임에 이미 선회 거리(3R) 안에 있던 천체 (F로 들어간 경우 등). 이 천체들은 표면까지만 밀어낸다.
+        private readonly System.Collections.Generic.HashSet<Body> _insideKeepOut = new();
         private double _orbitAngle;
         private double _approachAccel;
         private Body _touching; // 지금 비켜 가고 있는 천체 (안내를 한 번만)
@@ -331,8 +333,10 @@ namespace SolarVoyage.Core.Flight
             else
             {
                 UpdateThrottle(input, realDt);
-                UpdateSpeed(input, gameDt);
-                Move(RelativeVelocity * gameDt, system);
+                // 이번 프레임의 게임 시간은 이미 정해졌다 (선회를 막 푼 프레임 등). 지금 상황의 배속 상한으로 잘라 쓴다.
+                UpdateSpeed(input, CapDt(gameDt, realDt, ManualWarpCap(input.Boost)));
+                WarpCap = ManualWarpCap(Boosting);
+                Move(RelativeVelocity * CapDt(gameDt, realDt, WarpCap), system);
             }
 
             PushOutOfBodies(system);
@@ -383,6 +387,27 @@ namespace SolarVoyage.Core.Flight
                 HoldSpeed = 0;
                 FastStopping = true;
             }
+        }
+
+        /// <summary>
+        /// 직접 조종 중 배속 상한.
+        /// - 부스트로 가속 중 · X로 빠르게 서는 중: ×1. 배속과 상관없이 현실 10초에 걸쳐 가속 · 정지하는 게 보이고,
+        ///   서는 동안 몇 AU씩 미끄러지지 않는다.
+        /// - 그 밖: 화면에서 1초에 ManualMaxApparentSpeed(1 AU) 넘게 가지 않게 빠를수록 낮춘다.
+        /// </summary>
+        private double ManualWarpCap(bool boosting)
+        {
+            if ((boosting && Speed < FlightTuning.MaxSpeed) || (FastStopping && Speed > 0))
+                return 1;
+            var v = RelativeVelocity.Magnitude;
+            return v > 0 ? System.Math.Max(1, FlightTuning.ManualMaxApparentSpeed / v) : double.PositiveInfinity;
+        }
+
+        /// <summary>게임 시간 dt를 현실 시간 × 배속 상한으로 자른다 (float 반올림 차이는 무시).</summary>
+        private static double CapDt(double gameDt, float realDt, double cap)
+        {
+            var max = realDt * cap;
+            return gameDt > max * 1.0001 ? max : gameDt;
         }
 
         private void UpdateSpeed(ShipInput input, double dt)
@@ -626,20 +651,47 @@ namespace SolarVoyage.Core.Flight
             return p.Normalized;
         }
 
-        /// <summary>움직이는 천체(위성 등)가 우주선을 덮치면 표면 밖으로 밀어낸다.</summary>
+        /// <summary>
+        /// 어떤 천체와도 겹치지 않게 한다. 움직이는 천체(위성 등)나 따라가는 천체 때문에 우주선이 어떤 천체의
+        /// 선회 거리(반지름 3배) 안으로 들어가게 되면 그 밖으로 밀어낸다.
+        /// 예외: 이미 그 안에 있던 천체 · 기준 천체나 목표 천체의 부모(포보스를 따라가면 화성 3R 안) → 표면 밖으로만.
+        /// 선회 중에는 선회 궤도 그대로 두고 표면만 지킨다.
+        /// </summary>
         private void PushOutOfBodies(SolarSystem system)
         {
             if (system == null)
                 return;
+            var seen = new System.Collections.Generic.List<Body>();
             foreach (var b in system.Bodies)
             {
-                var r = b.Radius + NavigationTuning.SurfaceClearance;
+                var keep = AvoidRadius(b);
                 var off = Position - b.Position;
                 var m = off.Magnitude;
-                if (m >= r)
+                if (m >= keep)
                     continue;
-                Position = b.Position + (m > 0 ? off / m : new Vec3d(0, 1, 0)) * r;
+                var floor = b.Radius + NavigationTuning.SurfaceClearance;
+                var r = !Orbiting && !_insideKeepOut.Contains(b) && !IsAncestorOf(b, _frame) && !IsAncestorOf(b, Target)
+                    ? keep
+                    : System.Math.Max(floor, 0);
+                if (m < r)
+                {
+                    Position = b.Position + (m > 0 ? off / m : new Vec3d(0, 1, 0)) * r;
+                    m = r;
+                }
+                if (m < keep * 0.999)
+                    seen.Add(b);
             }
+            _insideKeepOut.Clear();
+            foreach (var b in seen)
+                _insideKeepOut.Add(b);
+        }
+
+        private static bool IsAncestorOf(Body a, Body b)
+        {
+            for (var p = b?.Parent; p != null; p = p.Parent)
+                if (p == a)
+                    return true;
+            return false;
         }
 
         private void StartOrbit()

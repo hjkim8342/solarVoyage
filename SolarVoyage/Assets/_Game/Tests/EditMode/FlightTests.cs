@@ -226,6 +226,103 @@ namespace SolarVoyage.Tests
             Assert.Greater(minDist, 2.9 * jupiter.Radius, "목성 선회 거리 바깥으로 돌아감");
         }
 
+        /// <summary>GameRoot처럼: 배속 상한을 반영해 게임 시간을 진행한다.</summary>
+        private static double RunWarp(ShipFlight ship, ShipInput input, double realSeconds, double warp, SolarSystem s, double t0)
+        {
+            const double dt = 1.0 / 60;
+            var t = t0;
+            for (double r = 0; r < realSeconds - 1e-9; r += dt)
+            {
+                var eff = System.Math.Min(warp, ship.WarpCap);
+                var gameDt = dt * eff;
+                t += gameDt;
+                s.Update(t);
+                ship.Step(input, (float)dt, gameDt, eff, s);
+            }
+            return t;
+        }
+
+        [Test]
+        public void BoostFromOrbit_AtMaxWarp_DoesNotJumpToEdge()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var earth = s.Find("earth");
+            var ship = NewShip(earth.Position + new Vec3d(4 * earth.Radius, 0, 0));
+            ship.StartOrbitAt(earth);
+            const double maxWarp = 365.25 * 86400 / 60; // 현실 1분 = 게임 1년
+            var t = RunWarp(ship, default, 1, maxWarp, s, 0);
+            Assert.IsTrue(ship.Orbiting);
+            var start = ship.Position;
+            t = RunWarp(ship, new ShipInput { Boost = true }, 1, maxWarp, s, t);
+            Assert.IsFalse(ship.Orbiting);
+            Assert.Less(ship.Speed, FlightTuning.MaxSpeed * 0.2, "현실 1초면 광속 99%의 10%쯤");
+            Assert.Less((ship.Position - start).Magnitude, 1 * Units.AU, "순간이동하지 않는다");
+            Assert.Less(ship.Position.Magnitude, 10 * Units.AU);
+            // 계속 부스트해도 화면에서 1초에 1 AU 정도
+            var p0 = ship.Position;
+            RunWarp(ship, new ShipInput { Boost = true }, 10, maxWarp, s, t);
+            Assert.AreEqual(FlightTuning.MaxSpeed, ship.Speed, 1);
+            Assert.Less((ship.Position - p0).Magnitude, 10.5 * Units.AU);
+        }
+
+        [Test]
+        public void Boost_AtHighWarp_StillTakes10RealSeconds()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var ship = NewShip(new Vec3d(30 * Units.AU, 0, 0));
+            RunWarp(ship, new ShipInput { Boost = true }, 5, 1e5, s, 0);
+            Assert.AreEqual(FlightTuning.MaxSpeed / 2, ship.Speed, FlightTuning.MaxSpeed * 0.02);
+        }
+
+        [Test]
+        public void Stop_AtMaxWarp_DoesNotSlideFar()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var ship = NewShip(new Vec3d(30 * Units.AU, 0, 0));
+            const double maxWarp = 365.25 * 86400 / 60;
+            var t = RunWarp(ship, new ShipInput { Boost = true }, 12, maxWarp, s, 0);
+            Assert.AreEqual(FlightTuning.MaxSpeed, ship.Speed, 1);
+            var p0 = ship.Position;
+            ship.Step(new ShipInput { Stop = true }, 1f / 60, 0, maxWarp, s);
+            RunWarp(ship, default, 11, maxWarp, s, t);
+            Assert.AreEqual(0, ship.Speed, 1e-6);
+            Assert.Less((ship.Position - p0).Magnitude, 0.02 * Units.AU, "서는 동안 멀리 미끄러지지 않는다 (약 0.01 AU)");
+        }
+
+        [Test]
+        public void MovingBody_PushesShipOutToOrbitDistance()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var moon = s.Find("sat_301");
+            // 달이 덮쳐서 반지름 2배 거리에 들어온 상황
+            var ship = NewShip(moon.Position + new Vec3d(2 * moon.Radius, 0, 0));
+            ship.Step(default, 0.02f, 0, 1, s);
+            Assert.AreEqual(ShipFlight.AvoidRadius(moon), (ship.Position - moon.Position).Magnitude, 1);
+        }
+
+        [Test]
+        public void FollowingPhobos_InsideMarsOrbitDistance_IsAllowed()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var mars = s.Find("mars");
+            var phobos = s.Find("sat_401");
+            var ship = NewShip(phobos.Position + new Vec3d(0, 1e5, 0));
+            ship.ToggleApproach(phobos, null);
+            for (var i = 0; i < 2000 && ship.Autopilot != AutopilotMode.None; i++)
+                ship.Step(default, 0.02f, 1, 1, s);
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+            var dm = (ship.Position - mars.Position).Magnitude;
+            Assert.Less(dm, ShipFlight.AvoidRadius(mars), "포보스 곁은 화성 3R 안");
+            s.Update(100);
+            ship.Step(default, 0.02f, 100, 100, s);
+            Assert.AreEqual(ShipFlight.StopDistance(phobos), (ship.Position - phobos.Position).Magnitude, 10, "포보스를 계속 따라간다");
+        }
+
         [Test]
         public void Stop_InOrbit_HoldsPlaceWithBody()
         {

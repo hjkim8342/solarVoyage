@@ -18,9 +18,19 @@ namespace SolarVoyage.Core.Data.Tuning
         /// <summary>Q/E를 누르고 있을 때 스로틀이 0 → 100% 되는 시간 (초, 현실 시간).</summary>
         public const float ThrottleChangeSeconds = 2.5f;
 
-        /// <summary>부스트 · 빠른 정지(X): 최고 속도까지 걸리는 시간 (게임 시간 초).</summary>
+        /// <summary>
+        /// 부스트 · 빠른 정지(X): 최고 속도까지 걸리는 시간 (게임 시간 초). 직접 조종할 때는 그동안 배속을 ×1로
+        /// 낮추므로 현실 10초다. 자동 이동(F) 중 부스트는 자동 이동의 배속 상한을 따른다.
+        /// </summary>
         public const double BoostSeconds = 10.0;
         public const double BoostAccel = MaxSpeed / BoostSeconds;
+
+        /// <summary>
+        /// 직접 조종 중 화면에서 보이는 최고 빠르기 (m / 현실 초) = 1초에 1 AU.
+        /// 이보다 빨라지면 배속을 자동으로 낮춘다 (광속 99%면 약 ×500, 화면에서 1초에 1 AU). 최대 배속에서 부스트하면 한 프레임에
+        /// 십수 AU를 건너뛰어 태양계 끝으로 순간이동하던 문제를 막는다.
+        /// </summary>
+        public const double ManualMaxApparentSpeed = Units.AU;
 
         /// <summary>위 · 아래 평행 이동 속도 (m/s). 우주선 진행 속도에 더해진다.</summary>
         public const double StrafeSpeed = 200.0;
