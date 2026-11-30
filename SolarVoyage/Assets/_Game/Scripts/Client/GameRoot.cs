@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
 using SolarVoyage.Client.Render;
-using SolarVoyage.Client.Ui;
 using SolarVoyage.Core.Bodies;
 using SolarVoyage.Core.Flight;
 using SolarVoyage.Core.Math;
@@ -29,11 +28,6 @@ namespace SolarVoyage.Client
         public List<BodyView> Views { get; } = new();
         public AsteroidView Asteroids { get; private set; }
         public bool Overlay { get; set; } = true;
-        public bool MenuOpen { get; set; }
-        public bool TreeOpen { get; set; }
-        public bool HelpOpen { get; set; }
-        /// <summary>F로 도착한 뒤 따라가기 · 선회 버튼을 밝게 보여 주는 끝 시각 (현실 시간).</summary>
-        public float ArrivalHighlightUntil { get; private set; }
         public float Fps { get; private set; }
         public bool Ready { get; private set; }
 
@@ -48,7 +42,7 @@ namespace SolarVoyage.Client
         private Light _sunLight;
         private Transform _world;
         private Vector2 _pressPos;
-        private bool _leftPressed, _dragging, _rightOverUi;
+        private bool _leftPressed, _dragging;
         private float _fpsAccum;
         private int _fpsFrames;
 
@@ -152,8 +146,6 @@ namespace SolarVoyage.Client
             var dir = (toSun * 0.5 + side * 0.85).Normalized;
             var start = earth.Position + dir * ShipFlight.StopDistance(earth);
             Ship = new ShipFlight(start, Quaternion.LookRotation(side.ToVector3(), Vector3.up));
-            Ship.Notice += Notices.Show;
-            Ship.Arrived += _ => ArrivalHighlightUntil = Time.unscaledTime + 12f;
             Selection.Select(earth);
             Ship.ToggleOrbit(earth);
             Ship.Step(default, 0f, 0, 1, System);
@@ -192,21 +184,17 @@ namespace SolarVoyage.Client
         {
             if (Ship.FollowBody != null && (Selection.Body == null || Selection.Body == Ship.FollowBody))
             {
-                Notices.Show($"{Ship.FollowBody.Name} 따라가기 끔");
                 Ship.ToggleFollow(null);
             }
             else if (Selection.Body != null)
             {
                 Ship.ToggleFollow(Selection.Body);
-                if (Ship.FollowBody != null)
-                    Notices.Show($"{Ship.FollowBody.Name} 따라가기 켬");
             }
         }
 
         public void CmdChaseView()
         {
             Rig.ToggleChase(Ship.Rotation);
-            Notices.Show(Rig.ChaseView ? "고정 시점" : "자유 시점");
         }
 
         // ── 프레임 ─────────────────────────────────────────
@@ -253,13 +241,6 @@ namespace SolarVoyage.Client
             if (kb == null)
                 return input;
 
-            if (kb.escapeKey.wasPressedThisFrame)
-                MenuOpen = !MenuOpen;
-            if (kb.f1Key.wasPressedThisFrame)
-                HelpOpen = !HelpOpen;
-            if (MenuOpen)
-                return input;
-
             var cmd = Application.platform is RuntimePlatform.OSXEditor or RuntimePlatform.OSXPlayer
                 ? kb.leftCommandKey.isPressed || kb.rightCommandKey.isPressed
                 : kb.ctrlKey.isPressed;
@@ -267,7 +248,6 @@ namespace SolarVoyage.Client
                 Overlay = !Overlay;
             else if (kb.vKey.wasPressedThisFrame)
                 CmdChaseView();
-            if (kb.mKey.wasPressedThisFrame) TreeOpen = !TreeOpen;
             if (kb.fKey.wasPressedThisFrame) CmdApproach();
             if (kb.gKey.wasPressedThisFrame) CmdOrbit();
             if (kb.tKey.wasPressedThisFrame) CmdFollow();
@@ -294,12 +274,11 @@ namespace SolarVoyage.Client
         private void ReadMouse(Mouse mouse)
         {
             var pos = mouse.position.ReadValue();
-            var overUi = UiKit.BlocksPointer(pos);
             var scroll = mouse.scroll.ReadValue().y;
-            if (Mathf.Abs(scroll) > 0.01f && !overUi)
+            if (Mathf.Abs(scroll) > 0.01f)
                 Rig.Scroll(Mathf.Sign(scroll));
 
-            if (mouse.leftButton.wasPressedThisFrame && !overUi)
+            if (mouse.leftButton.wasPressedThisFrame)
             {
                 _leftPressed = true;
                 _pressPos = pos;
@@ -312,24 +291,15 @@ namespace SolarVoyage.Client
                     PickAt(pos);
                 _leftPressed = false;
             }
-            if (mouse.rightButton.wasPressedThisFrame)
-                _rightOverUi = overUi;
-            if ((_dragging && mouse.leftButton.isPressed) || (mouse.rightButton.isPressed && !_rightOverUi))
+            if ((_dragging && mouse.leftButton.isPressed) || mouse.rightButton.isPressed)
                 Rig.Rotate(mouse.delta.ReadValue());
             if (!mouse.leftButton.isPressed)
                 _dragging = false;
         }
 
-        /// <summary>클릭으로 고르기: 천체 원 + 여유 28픽셀, 겹치면 화면에서 작은 것. 이름표를 눌러도 된다.</summary>
+        /// <summary>클릭으로 고르기: 천체 원 + 여유 28픽셀, 겹치면 화면에서 작은 것.</summary>
         private void PickAt(Vector2 screen)
         {
-            var gui = new Vector2(screen.x, Screen.height - screen.y);
-            foreach (var (rect, body) in Labels.LastRects)
-                if (rect.Contains(gui))
-                {
-                    Selection.Select(body);
-                    return;
-                }
             BodyView best = null;
             foreach (var v in Views)
             {

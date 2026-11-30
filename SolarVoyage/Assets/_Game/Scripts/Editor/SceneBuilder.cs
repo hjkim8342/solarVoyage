@@ -1,5 +1,4 @@
 using SolarVoyage.Client;
-using SolarVoyage.Client.Ui;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -41,7 +40,6 @@ namespace SolarVoyage.EditorTools
 
             var root = new GameObject("GameRoot");
             root.AddComponent<GameRoot>();
-            root.AddComponent<Hud>();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };

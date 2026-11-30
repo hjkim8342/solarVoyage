@@ -257,7 +257,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1130006675}
   - component: {fileID: 1130006674}
-  - component: {fileID: 1130006673}
   m_Layer: 0
   m_Name: GameRoot
   m_TagString: Untagged
@@ -265,18 +264,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1130006673
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1130006672}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 56e8edebe89c04011b45c031694b304f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: SolarVoyage.Client::SolarVoyage.Client.Ui.Hud
 --- !u!114 &1130006674
 MonoBehaviour:
   m_ObjectHideFlags: 0
