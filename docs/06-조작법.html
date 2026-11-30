@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>06. 조작법</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#2f5fd0;--code:#f5f5f7;--quote:#f3f6fd}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#e8e8ed;--muted:#9a9aa2;--line:#2c2c31;--accent:#7aa2ff;--code:#1e1e22;--quote:#1a1f2b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all}
+.wrap{display:flex;max-width:1200px;margin:0 auto}
+nav{width:230px;flex-shrink:0;padding:32px 20px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);font-size:14px}
+nav h2{font-size:13px;color:var(--muted);margin:0 0 12px;text-transform:uppercase;letter-spacing:.05em}
+nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav a:hover{background:var(--code)}
+nav a.cur{background:var(--quote);color:var(--accent);font-weight:600}
+main{flex:1;min-width:0;padding:32px 48px 80px;max-width:900px}
+h1{font-size:28px;margin:0 0 20px;line-height:1.3}
+h2{font-size:21px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--accent)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+blockquote{margin:16px 0;padding:12px 18px;background:var(--quote);border-left:3px solid var(--accent);border-radius:0 6px 6px 0}
+blockquote p{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--code);font-weight:600;white-space:nowrap}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.45}
+pre code{background:none;padding:0;font-family:ui-monospace,"SF Mono",Menlo,"D2Coding",monospace}
+ul,ol{padding-left:24px}
+li{margin:3px 0}
+@media (max-width:800px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><h2>solarVoyage 기획</h2>
+<a href="00-기획.html">solarVoyage — 기획 초안</a>
+<a href="01-리소스-엔진.html">01. 리소스 예상 · 엔진 검토</a>
+<a href="02-근접관찰-데이터.html">02. 위성 · 소행성까지 근접 관찰 — 가능한가, 데이터는 얼마나</a>
+<a href="03-데이터갱신-하늘배경.html">03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</a>
+<a href="04-UI-천체목록.html">04. UI — 천체 목록 (트리)</a>
+<a href="05-속도-시간배속.html">05. 속도 · 시간 배속</a>
+<a href="06-조작법.html" class=cur>06. 조작법</a>
+</nav>
+<main>
+<h1>06. 조작법</h1>
+<blockquote>
+<p>✅ 정한 것 (2026-11-30):</p>
+<ul>
+<li><strong>3인칭이다.</strong> 우주선이 화면에 보이고, 카메라는 우주선 둘레에 있다.</li>
+<li><strong>기본은 "목록에서 골라 그곳으로 이동"이다.</strong> 천체 목록(트리, 04 문서)에서 천체를 고르면 자동으로 날아가 가까이에서 멈춘다.</li>
+<li><strong>나머지 조작은 spaceGame과 같다.</strong> 방향 조절, 스로틀, 시점, 선택, 접근 등을 그대로 쓴다.</li>
+<li><strong>점프는 뺀다.</strong> 최고 속도가 광속이므로 빛보다 빠른 이동은 없다.</li>
+</ul>
+<p>💡 = 이 게임에 맞춰 새로 붙이거나 바꾼 부분 (아직 정한 것 아님). 키는 모두 임시이고, Input System을 쓰므로 나중에 키를 다시 정할 수 있다.</p>
+</blockquote>
+<hr />
+<h2>1. 목록에서 골라 이동하기 (기본 조작)</h2>
+<table>
+<thead>
+<tr>
+<th>순서</th>
+<th>하는 것</th>
+<th>결과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>M</strong>으로 천체 목록을 연다</td>
+<td>트리: 1단 태양, 2단 행성 · 소행성 지대, 3단 위성 (04 문서)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>줄을 누른다</td>
+<td>그 천체가 <strong>선택</strong>된다 (화면에서 클릭으로 고른 것과 같다). 오른쪽 위에 정보가 뜬다</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>F</strong> 또는 줄의 "가기" 버튼</td>
+<td>그 천체로 <strong>자동으로 날아가 가까이에서 멈춘다</strong> (spaceGame의 접근과 같다)</td>
+</tr>
+<tr>
+<td>4</td>
+<td>다시 <strong>F</strong>를 누르거나 직접 조종 키를 누른다</td>
+<td>자동 이동이 풀린다</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>소행성 지대(주 소행성대, 카이퍼 벨트)를 고르면 <strong>지대 안에서 가장 가까운 지점</strong>으로 간다 (04 문서).</li>
+<li>화면에서 마우스로 클릭해 고른 천체도 <strong>F</strong>로 똑같이 간다. 지대 안에서 찾은 세레스나 명왕성은 이렇게 간다.</li>
+<li>자동 이동은 <strong>도착 시각을 공식으로 계산</strong>하고, 천체가 그때 있을 위치를 향해 간다. 배속이 크면 도착 직전에 배속을 자동으로 낮춘다 (05 문서 2번).</li>
+<li>💡 <strong>멈추는 거리:</strong> spaceGame은 표면에서 1km였다. 이 게임은 천체 크기가 수 km부터 70만 km까지라 크기에 맞춘다.<ul>
+<li>💡 중심에서 <strong>반지름의 3배</strong>(표면에서 반지름의 2배)에서 멈춘다. 천체가 화면에 알맞게 꽉 찬다.</li>
+<li>💡 아주 작은 천체(소행성 등)는 최소 표면에서 1km.</li>
+</ul>
+</li>
+<li>💡 <strong>아주 가까운 거리:</strong> 광속이면 달까지 1.3초, 행성 근처 1,000km는 0.003초라 순간 이동처럼 보인다. 💡 자동 이동은 거리에 맞춰 속도를 낮춰 <strong>최소 3초(임시)</strong>는 걸리게 한다. 먼 거리는 그대로 광속이다.</li>
+</ul>
+<h3>⚠️ 도착한 뒤 천체가 멀어진다</h3>
+<ul>
+<li>천체 따라가기는 자동으로 켜지지 않는다 (05 문서, 정함). 그래서 도착해서 멈추면 우주선은 <strong>태양계 기준으로 멈춰 있고 천체는 계속 공전한다.</strong><ul>
+<li>예: 지구는 초속 약 30km로 움직인다. 1배에서도 7분이면 지구 지름만큼 멀어진다. 배속을 걸면 순식간에 멀어진다.</li>
+</ul>
+</li>
+<li>💡 도착하면 "따라가기(T)" 버튼을 밝게 표시해서 켜기 쉽게 한다. 켜지는 않는다.</li>
+</ul>
+<h2>2. 키 · 마우스 (spaceGame 기준)</h2>
+<h3>비행</h3>
+<table>
+<thead>
+<tr>
+<th>입력</th>
+<th>동작</th>
+<th>spaceGame과 다른 점</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W / S</td>
+<td>기수 위 / 아래 (피치). 누르면 목표 각속도가 최대가 되고 서서히 돈다</td>
+<td>같다</td>
+</tr>
+<tr>
+<td>A / D</td>
+<td>왼쪽 / 오른쪽 방향 전환 (요)</td>
+<td>같다</td>
+</tr>
+<tr>
+<td>Z / C</td>
+<td>좌 / 우 롤</td>
+<td>같다</td>
+</tr>
+<tr>
+<td>Q / E</td>
+<td>스로틀 올림(전진) / 내림(감속 · 후진). 손을 떼도 유지, 후진은 최대 25%</td>
+<td>💡 속도 범위가 커서 스로틀 방식을 바꿔야 한다 (아래 3번)</td>
+</tr>
+<tr>
+<td>X</td>
+<td>스로틀 0 (정지)</td>
+<td>💡 정지 기준: 따라가기 중이면 그 천체 기준, 아니면 태양계 기준</td>
+</tr>
+<tr>
+<td>R (누르는 동안)</td>
+<td>수평 맞추기. 기준면과 평행하게 기수 · 롤을 자동으로 돌린다. 방위는 유지. 같이 누른 회전 키가 우선</td>
+<td>💡 기준면은 <strong>황도면</strong>(지구 공전면)</td>
+</tr>
+<tr>
+<td>Space / Ctrl</td>
+<td>위 / 아래 평행 이동</td>
+<td>도킹이 없으므로 Space는 위 이동만</td>
+</tr>
+<tr>
+<td>Shift</td>
+<td>부스트</td>
+<td>💡 누르는 동안 최고 속도(광속)</td>
+</tr>
+<tr>
+<td>좌우 평행 이동</td>
+<td>미정 (키 배정 필요)</td>
+<td>같다 (spaceGame에서도 미정)</td>
+</tr>
+<tr>
+<td>F</td>
+<td>선택한 천체에 접근 (자동 이동). 다시 누르거나 직접 조종 키를 누르면 해제</td>
+<td>💡 멈추는 거리를 천체 크기에 맞춘다 (1번)</td>
+</tr>
+<tr>
+<td>💡 T</td>
+<td><strong>천체 따라가기 켜기/끄기.</strong> 켜면 우주선이 선택한 천체 기준 좌표에 붙어 같이 움직이고, 끄면 그 자리에 남는다 (05 문서)</td>
+<td>새로 붙임</td>
+</tr>
+</tbody>
+</table>
+<h3>시점 · 선택</h3>
+<table>
+<thead>
+<tr>
+<th>입력</th>
+<th>동작</th>
+<th>spaceGame과 다른 점</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>마우스 왼쪽 클릭</td>
+<td>대상 선택. 천체가 화면에서 차지하는 원 + 여유 28픽셀(임시) 안을 누르면 선택. 겹치면 화면에서 작은 것 우선. 12픽셀(임시) 넘게 움직이면 클릭이 아니라 시점 회전. 빈 곳 클릭 = 선택 해제</td>
+<td>💡 멀리 있는 천체는 점보다 작으므로 이름표를 눌러도 선택된다</td>
+</tr>
+<tr>
+<td>마우스 드래그</td>
+<td>시점 회전 (자유 시점일 때). 놓아도 그 각도 유지. 1픽셀 = 0.4° (임시)</td>
+<td>같다</td>
+</tr>
+<tr>
+<td>V</td>
+<td>고정 시점 켜기/끄기. 켜면 카메라가 우주선 뒤에 붙어 따라가고 드래그로 시점이 바뀌지 않는다. 끄면 자유 시점 (기본)</td>
+<td>💡 자유 시점의 기준은 태양계(황도면)</td>
+</tr>
+<tr>
+<td>마우스 휠</td>
+<td>카메라 거리 (줌). 한 칸에 7.5%씩 (임시)</td>
+<td>💡 멀리 빼면 궤도선 · 이름표를 내려다볼 수 있다</td>
+</tr>
+<tr>
+<td>Cmd+V (Windows: Ctrl+V)</td>
+<td>전술 오버레이 켜기/끄기 (거리 원 · 거리 글자 · 수직선 · 진행 방향 선). 기본 켬</td>
+<td>💡 궤도선 · 이름표도 같이 켜고 끌지 (❓)</td>
+</tr>
+</tbody>
+</table>
+<h3>창 · 시간</h3>
+<table>
+<thead>
+<tr>
+<th>입력</th>
+<th>동작</th>
+<th>spaceGame과 다른 점</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M</td>
+<td>천체 목록 (트리) 열기/닫기</td>
+<td>기지 · 소행성대 목록 대신 04 문서의 트리. 점프 열은 없다</td>
+</tr>
+<tr>
+<td>F1</td>
+<td>조작법 창 열기/닫기</td>
+<td>같다</td>
+</tr>
+<tr>
+<td>Esc</td>
+<td>메뉴</td>
+<td>같다</td>
+</tr>
+<tr>
+<td>💡 , / .</td>
+<td>배속 한 단계 내림 / 올림 (7단계, 05 문서 2번)</td>
+<td>새로 붙임</td>
+</tr>
+<tr>
+<td>💡 /</td>
+<td>배속 1배로</td>
+<td>새로 붙임</td>
+</tr>
+</tbody>
+</table>
+<h3>뺀 것</h3>
+<table>
+<thead>
+<tr>
+<th>spaceGame 조작</th>
+<th>이유</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>J 점프 · 점프 정렬</td>
+<td>점프 없음 (빛보다 빠른 이동 없음)</td>
+</tr>
+<tr>
+<td>G 채굴</td>
+<td>채굴 없음 (이동만 하는 게임)</td>
+</tr>
+<tr>
+<td>Space 도킹 · 출항</td>
+<td>기지 없음</td>
+</tr>
+<tr>
+<td>B 화물칸 · 컨테이너 · 거래</td>
+<td>화물 · 경제 없음</td>
+</tr>
+<tr>
+<td>Enter 채팅</td>
+<td>💡 혼자 하는 게임이면 필요 없다 (싱글/멀티는 00 문서 4번 ❓)</td>
+</tr>
+<tr>
+<td>F8 지연 흉내</td>
+<td>서버 테스트용</td>
+</tr>
+</tbody>
+</table>
+<h2>3. 💡 속도 조절 — spaceGame 스로틀을 그대로 쓰면 안 되는 부분</h2>
+<ul>
+<li>spaceGame은 최고 속도가 작아서 스로틀(0~100%)을 속도에 그대로 맞추면 됐다.</li>
+<li>이 게임은 속도 범위가 <strong>초속 1m(위성 옆에서 천천히)부터 광속(초속 30만 km)까지 약 3억 배</strong>다. 그대로 맞추면 1%만 올려도 초속 3,000km가 되어 천체 근처에서 조종할 수 없다.</li>
+<li>💡 방법 두 가지 (❓ 고르기):<ul>
+<li>(1) <strong>로그 스로틀:</strong> 스로틀이 10%쯤 오를 때마다 속도가 약 7배가 된다. 0% = 정지, 100% = 광속. 키 조작은 spaceGame과 같다.</li>
+<li>(2) <strong>가까운 천체와의 거리에 맞춰 최고 속도를 자동으로 바꾼다:</strong> 천체 옆에서는 느리고, 멀어지면 빨라진다. 스로틀은 그 최고 속도의 비율이다. 조종은 편하지만 "광속을 체감"하려면 멀리 나가야 한다.</li>
+<li>💡 (1)을 추천한다. 05 문서의 "광속을 계속 유지하며 날 수 있다"와 맞고, 속도 막대에 지금 속도가 광속의 몇 %인지 그대로 보인다.</li>
+</ul>
+</li>
+</ul>
+<h2>4. 비행 화면 (HUD, spaceGame 기준)</h2>
+<p>spaceGame처럼 둥근 반투명 패널과 버튼으로 보여 준다. 버튼에 마우스를 올리면 이름 · 단축키 · 설명이 뜨고, 클릭해도 키와 같다.</p>
+<table>
+<thead>
+<tr>
+<th>위치</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>아래 가운데 — 버튼 줄</td>
+<td>접근(F) · 따라가기(T) · 고정 시점(V) · 오버레이(Cmd+V) · 목록(M) · 조작법(F1) · 메뉴(Esc). 쓸 수 없는 것(대상 없음 등)은 흐리게</td>
+</tr>
+<tr>
+<td>왼쪽 아래 — 비행 정보</td>
+<td>속도(km/s와 <strong>광속의 몇 %</strong>) · 스로틀 막대 · 태양에서 거리(AU) · 따라가는 천체</td>
+</tr>
+<tr>
+<td>💡 위 가운데 — 시간</td>
+<td>게임 날짜와 시각 · 배속 단계 · "실제 위치 / 추정 위치" 표시 (05 문서 4번)</td>
+</tr>
+<tr>
+<td>오른쪽 위 — 선택한 천체</td>
+<td>종류 · 이름 · 표면 간 거리(크게) · 지금 광속으로 걸리는 시간 · 관측 등급 (02 문서) · 접근 중이면 남은 거리와 도착 예정 시각</td>
+</tr>
+<tr>
+<td>오른쪽 아래 — 자세</td>
+<td>방위 · 기수 · 롤 (기준은 황도면)</td>
+</tr>
+</tbody>
+</table>
+<h2>5. 아직 정할 것 (❓)</h2>
+<ol>
+<li>속도 조절 방식: 로그 스로틀 / 거리에 맞춘 자동 최고 속도 (3번).</li>
+<li>접근해서 멈추는 거리 (1번의 💡 반지름 3배).</li>
+<li>배속 키, 천체 따라가기 키 (💡 , . / T).</li>
+<li><strong>과거 · 미래 날짜로 가는 방법.</strong> 날짜 범위가 ±100만 년인데 배속은 앞으로만 간다. 💡 시간 패널에서 날짜를 직접 넣기, 또는 배속을 거꾸로(과거로) 돌리기.</li>
+<li>오버레이에 궤도선 · 이름표를 같이 넣을지.</li>
+<li>좌우 평행 이동 키 (spaceGame에서도 미정).</li>
+</ol>
+</main>
+</div>
+</body>
+</html>
