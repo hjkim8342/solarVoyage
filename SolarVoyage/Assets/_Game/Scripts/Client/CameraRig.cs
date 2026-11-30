@@ -62,9 +62,10 @@ namespace SolarVoyage.Client
         {
             if (Mathf.Abs(notches) < 0.01f)
                 return;
-            // 가까이에서는 7.5%씩, 멀리 빼면 더 크게 (우주선 크기 ~ 태양계 크기).
-            var step = Zoom < 40f ? 1.075f : Zoom < 1e5f ? 1.25f : 1.5f;
-            Zoom = Mathf.Clamp(Zoom * Mathf.Pow(step, -Mathf.Sign(notches)), MinZoom, MaxZoom);
+            // 휠 한 칸에: 우주선 가까이 7.5%, 그보다 멀면 20% (행성 · 태양계 크기에서도 세밀하게).
+            // 예전에는 입력이 들어온 프레임마다 한 단계씩 바꿔서, 트랙패드로 한 번 쓸면 최대까지 튀었다.
+            var step = Zoom < 40f ? 1.075f : 1.2f;
+            Zoom = Mathf.Clamp(Zoom * Mathf.Pow(step, -notches), MinZoom, MaxZoom);
         }
 
         public void Update(Vec3d shipPos, Quaternion shipRot, float dt)

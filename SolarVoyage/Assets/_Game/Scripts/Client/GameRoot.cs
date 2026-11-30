@@ -309,7 +309,7 @@ namespace SolarVoyage.Client
             var overUi = UiRoot.Instance != null && UiRoot.Instance.BlocksPointer(pos);
             var scroll = mouse.scroll.ReadValue().y;
             if (Mathf.Abs(scroll) > 0.01f && !overUi)
-                Rig.Scroll(Mathf.Sign(scroll));
+                Rig.Scroll(Mathf.Clamp(scroll, -2f, 2f)); // 굴린 양만큼 (휠 한 칸 ≈ 1, 트랙패드는 조금씩)
 
             if (mouse.leftButton.wasPressedThisFrame && !overUi)
             {

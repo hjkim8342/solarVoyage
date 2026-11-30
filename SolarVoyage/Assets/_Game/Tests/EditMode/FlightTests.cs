@@ -187,19 +187,21 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
-        public void Collision_StopsAtSurface()
+        public void Collision_GoesAroundAtOrbitDistance()
         {
             var s = TestData.System;
             s.Update(0);
             var earth = s.Find("earth");
-            var start = earth.Position + new Vec3d(0, 0, -1e9);
-            var ship = NewShip(start);
-            Run(ship, new ShipInput { Boost = true }, 10.0, s);
-            Run(ship, default, 10.0, s);
-            var d = (ship.Position - earth.Position).Magnitude;
-            Assert.GreaterOrEqual(d, earth.Radius);
-            Assert.Less(d, earth.Radius + 1000);
-            Assert.AreEqual(0, ship.Speed);
+            var ship = NewShip(earth.Position + new Vec3d(0, 0, -1e9)); // 지구 정면으로
+            var minDist = double.MaxValue;
+            for (var i = 0; i < 1000; i++)
+            {
+                ship.Step(new ShipInput { Boost = i < 500 }, 0.02f, 0.02, 1, s);
+                minDist = System.Math.Min(minDist, (ship.Position - earth.Position).Magnitude);
+            }
+            Assert.GreaterOrEqual(minDist, 3 * earth.Radius * 0.999, "선회 거리 안으로 못 들어간다");
+            Assert.AreEqual(FlightTuning.MaxSpeed, ship.Speed, 1, "멈추지 않고 비켜 간다");
+            Assert.Greater((ship.Position - earth.Position).Magnitude, 10 * earth.Radius, "지나쳐 간다");
         }
 
         [Test]

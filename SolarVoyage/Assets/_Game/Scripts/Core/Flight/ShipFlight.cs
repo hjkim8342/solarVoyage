@@ -60,6 +60,7 @@ namespace SolarVoyage.Core.Flight
         private Body _frame; // 지금 기준 천체 (null = 태양계)
         private double _orbitAngle;
         private double _approachAccel;
+        private Body _touching; // 지금 비켜 가고 있는 천체 (안내를 한 번만)
         private double _cruise; // 자동 이동 순항 속도 (기본 = 스로틀 최고, 부스트로 올리면 그 속도)
         private bool _followBeforeOrbit;
         /// <summary>선회를 풀면 그 천체를 따라갈지 (선회 중 T로 바꾼다).</summary>
@@ -494,9 +495,7 @@ namespace SolarVoyage.Core.Flight
             }
             Speed = v;
             StrafeSpeed = 0;
-            Move(dir * travel, system);
-            if (v > 0 && Speed == 0)
-                CancelAutopilot(); // 가는 길에 다른 천체에 막힘
+            Move(dir * travel, system, goal);
         }
 
         /// <summary>피해 가는 거리: 선회 · 멈추는 거리와 같은 반지름 3배.</summary>
@@ -644,38 +643,81 @@ namespace SolarVoyage.Core.Flight
             WarpCap = NavigationTuning.OrbitWarpCap;
         }
 
-        private void Move(Vec3d delta, SolarSystem system)
+        /// <summary>
+        /// 천체에 들어갈 수 없는 반지름: 선회 거리(반지름 3배).
+        /// 이미 그 안에 있으면 (F로 그 안의 위성에 간 경우 등) 지금 높이보다 더 들어가지 못한다.
+        /// 자동 이동의 목표 지점이 그 안이면 목표 지점 높이까지는 들어갈 수 있다.
+        /// </summary>
+        private static double KeepOutRadius(Body b, Vec3d from, Vec3d? goal)
         {
-            var from = Position;
-            var to = from + delta;
-            if (system != null && delta.SqrMagnitude > 0)
+            var a = AvoidRadius(b);
+            var floor = b.Radius + NavigationTuning.SurfaceClearance;
+            if (goal.HasValue)
             {
-                // 이번 단계의 이동 선분이 천체에 닿는지 (거리가 아무리 커도 된다 — 05 문서 2번).
+                var dg = (goal.Value - b.Position).Magnitude;
+                if (dg < a * 1.001)
+                    a = System.Math.Max(dg * 0.95, floor);
+            }
+            var dp = (from - b.Position).Magnitude;
+            if (dp < a)
+                a = System.Math.Max(dp, floor);
+            return a;
+        }
+
+        /// <summary>
+        /// 이동. 천체의 선회 거리 안으로 들어가려 하면 그 구 표면을 따라 미끄러지듯 비켜 간다 (기수도 그쪽으로 튼다).
+        /// </summary>
+        private void Move(Vec3d delta, SolarSystem system, Vec3d? goal = null)
+        {
+            if (system == null || delta.SqrMagnitude <= 0)
+            {
+                Position += delta;
+                return;
+            }
+            var from = Position;
+            var rem = delta;
+            Body touched = null;
+            for (var iter = 0; iter < 4 && rem.SqrMagnitude > 0; iter++)
+            {
+                var to = from + rem;
                 Body hit = null;
-                double hitT = double.MaxValue;
+                double hitT = double.MaxValue, hitR = 0;
                 foreach (var b in system.Bodies)
                 {
-                    var r = b.Radius + NavigationTuning.SurfaceClearance;
+                    var r = KeepOutRadius(b, from, goal);
                     if (SegmentSphere(from, to, b.Position, r, out var t) && t < hitT)
                     {
                         hit = b;
                         hitT = t;
+                        hitR = r;
                     }
                 }
-                if (hit != null)
+                if (hit == null)
                 {
-                    var dirOut = (from - hit.Position).Normalized;
-                    to = hit.Position + dirOut * (hit.Radius + NavigationTuning.SurfaceClearance);
-                    if ((from - hit.Position).Magnitude < hit.Radius + NavigationTuning.SurfaceClearance)
-                        to = from;
-                    Speed = 0;
-                    StrafeSpeed = 0;
-                    HoldSpeed = 0;
-                    Throttle = 0;
-                    Notice?.Invoke($"{hit.Name} 표면 가까이에서 멈춤");
+                    from = to;
+                    break;
                 }
+                touched = hit;
+                var entry = from + rem * hitT;
+                var n = (entry - hit.Position).Normalized;
+                from = hit.Position + n * hitR;
+                // 남은 이동을 구 표면 접선 방향으로 (길이는 그대로 → 속도를 잃지 않고 돌아 나간다).
+                var left = rem * (1 - hitT);
+                var len = left.Magnitude;
+                var tangent = left - n * Vec3d.Dot(left, n);
+                if (tangent.SqrMagnitude < 1e-6 * len * len)
+                    tangent = Vec3d.Cross(n, Vec3d.From(Rotation * Vector3.right)); // 정면이면 우주선 위쪽으로
+                if (tangent.SqrMagnitude < 1e-12)
+                    tangent = AnyPerpendicular(n);
+                var dirT = tangent.Normalized;
+                rem = dirT * len;
+                if (Autopilot == AutopilotMode.None)
+                    Rotation = Normalize(Quaternion.LookRotation(dirT.ToVector3(), (Rotation * Vector3.up)));
             }
-            Position = to;
+            Position = from;
+            if (touched != null && touched != _touching)
+                Notice?.Invoke($"{touched.Name} 선회 거리 — 비켜 갑니다");
+            _touching = touched;
         }
 
         /// <summary>선분 a→b가 구(center, r)에 들어가는 첫 비율 t (0~1). 이미 안에 있으면 들어가는 방향일 때만.</summary>
