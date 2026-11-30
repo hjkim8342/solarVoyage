@@ -173,7 +173,8 @@ namespace SolarVoyage.Tests
                 ship.Step(default, 0.02f, 60, 3600, s);
                 Assert.AreEqual(ship.OrbitRadius, (ship.Position - mars.Position).Magnitude, 1.0);
             }
-            Assert.AreEqual(NavigationTuning.OrbitWarpCap, ship.WarpCap);
+            Assert.AreEqual(NavigationTuning.OrbitWarpCap(ship.OrbitPeriod), ship.WarpCap);
+            Assert.Greater(ship.WarpCap, 3600, "선회 중에도 1초 = 1시간보다 빠르게 (자전이 보이게)");
         }
 
         [Test]

@@ -735,7 +735,7 @@ namespace SolarVoyage.Core.Flight
             OrbitBasis(Target, out var e1, out var e2);
             var rel = Position - Target.Position;
             _orbitAngle = System.Math.Atan2(Vec3d.Dot(rel, e2), Vec3d.Dot(rel, e1));
-            WarpCap = NavigationTuning.OrbitWarpCap;
+            WarpCap = NavigationTuning.OrbitWarpCap(OrbitPeriod);
             Notice?.Invoke($"{Target.Name} 선회 시작 — 반지름 {FormatDistance(OrbitRadius)}, 한 바퀴 {FormatDuration(OrbitPeriod)}");
         }
 
@@ -789,7 +789,7 @@ namespace SolarVoyage.Core.Flight
             Speed = Kepler.CircularSpeed(Target.Gm, OrbitRadius);
             Rotation = Quaternion.LookRotation(tangent.ToVector3(), radial.ToVector3());
             _offset = Position - Target.Position;
-            WarpCap = NavigationTuning.OrbitWarpCap;
+            WarpCap = NavigationTuning.OrbitWarpCap(OrbitPeriod);
         }
 
         /// <summary>
