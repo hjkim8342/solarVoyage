@@ -37,6 +37,7 @@ namespace SolarVoyage.Client.Ui
         private VisualElement _nav, _actApproach, _actOrbit, _actFollow;
         private Label _navTrip;
         private readonly Dictionary<ViewMode, VisualElement> _viewSeg = new();
+        private VisualElement _segOverlayOn, _segOverlayOff;
         // 아래 왼쪽
         private Label _where1, _where2;
         // 목록
@@ -223,6 +224,14 @@ namespace SolarVoyage.Client.Ui
                 item.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdSetView(mode));
                 _viewSeg[mode] = item;
             }
+            var oh = Box(_nav, "nav-head", "nav-head-view", "row");
+            Text(oh, "caps", "표시");
+            Key(oh, Application.platform is RuntimePlatform.OSXEditor or RuntimePlatform.OSXPlayer ? "⌘V" : "Ctrl+V");
+            var oseg = Box(_nav, "seg");
+            _segOverlayOn = Text(oseg, "seg-item", "궤도선 · 이름표");
+            _segOverlayOn.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdToggleOverlay(true));
+            _segOverlayOff = Text(oseg, "seg-item", "실제 크기");
+            _segOverlayOff.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdToggleOverlay(false));
         }
 
         private static VisualElement Action(VisualElement parent, string key, string label, System.Action act)
@@ -408,7 +417,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "드래그" }, "시점 회전"),
                 (new[] { "휠" }, "거리 — 끝까지 빼면 태양계 전체"),
                 (new[] { "V" }, "시점: 고정 → 자유 → 선택(고른 천체 둘레)"),
-                (new[] { "⌘V" }, "궤도선 · 이름표 켜기 / 끄기"),
+                (new[] { "⌘V" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 이름표 · 표시용 점 없음)"),
             }),
         };
 
@@ -671,6 +680,8 @@ namespace SolarVoyage.Client.Ui
                 ? $"F {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.ThrottleAccel, ship.SpeedLimit))}"
                   + (ship.Propulsion == Propulsion.Interstellar ? $"  ·  부스트 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel, FlightTuning.MaxSpeed))}" : "")
                 : "천체를 고르세요";
+            _segOverlayOn.EnableInClassList("on", g.Overlay);
+            _segOverlayOff.EnableInClassList("on", !g.Overlay);
             foreach (var kv in _viewSeg)
             {
                 kv.Value.EnableInClassList("on", g.Rig.Mode == kv.Key);

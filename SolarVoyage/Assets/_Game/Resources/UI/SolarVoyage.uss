@@ -186,7 +186,7 @@
 /* ── 목록 (M) ─────────────────────────────── */
 .list {
     position: absolute;
-    left: 24px; top: 150px; bottom: 170px;
+    left: 24px; top: 205px; bottom: 110px; /* 왼쪽 위 날짜 · 배속(약 190px까지)과 왼쪽 아래 위치 정보 사이 */
     width: 360px;
     padding: 18px 10px 12px 14px;
     transition-property: opacity, translate;

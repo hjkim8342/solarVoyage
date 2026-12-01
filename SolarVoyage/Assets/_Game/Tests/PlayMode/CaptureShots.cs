@@ -77,6 +77,12 @@ namespace SolarVoyage.Tests
             _g.Rig.Zoom = 2.0e9f;
             _g.Rig.Orbit = new Vector2(60, 0);
             yield return Settle("14_inner_system_overview");
+            _g.Overlay = false;
+            yield return Settle("14b_inner_system_true_scale");
+            _g.Overlay = true;
+            _g.ListOpen = true;
+            yield return Settle("14c_list_open");
+            _g.ListOpen = false;
             _g.Rig.Zoom = 1.6e10f;
             yield return Settle("15_outer_system_overview");
             // 16. 지구에서 하늘 (은하수 방향 — 궁수자리 쪽)

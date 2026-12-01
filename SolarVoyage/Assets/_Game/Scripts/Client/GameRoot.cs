@@ -31,7 +31,17 @@ namespace SolarVoyage.Client
         public AsteroidView Asteroids { get; private set; }
         /// <summary>이름 있는 소천체 (클릭으로 고를 수 있는 것).</summary>
         public MinorCatalog Catalog { get; private set; }
+        /// <summary>
+        /// 표시 켬: 궤도선 · 이름표 · 표시용 점(작은 천체도 몇 픽셀로 보이게). 끔 = 실제 크기: 선 · 이름표 · 점 없이
+        /// 천체를 실제 크기로만 그린다 (멀리서는 행성도 거의 안 보이고, 위성 · 소행성은 사라진다). Cmd/Ctrl+V.
+        /// </summary>
         public bool Overlay { get; set; } = true;
+
+        public void CmdToggleOverlay(bool? on = null)
+        {
+            Overlay = on ?? !Overlay;
+            Notices.Show(Overlay ? "표시 켬 — 궤도선 · 이름표 · 점" : "실제 크기 — 궤도선 · 이름표 · 표시용 점 없음");
+        }
         public bool ListOpen { get; set; }
         public bool HelpOpen { get; set; }
         public bool MenuOpen { get; set; }
@@ -306,7 +316,7 @@ namespace SolarVoyage.Client
                 ? kb.leftCommandKey.isPressed || kb.rightCommandKey.isPressed
                 : kb.ctrlKey.isPressed;
             if (kb.vKey.wasPressedThisFrame && cmd)
-                Overlay = !Overlay;
+                CmdToggleOverlay();
             else if (kb.vKey.wasPressedThisFrame)
                 CmdChaseView();
             if (kb.bKey.wasPressedThisFrame) CmdPropulsion();
@@ -466,13 +476,14 @@ namespace SolarVoyage.Client
             _sunLight.color = new Color(1f, 0.97f, 0.93f);
 
             _sky.Draw();
-            Asteroids.Draw(t, camPos);
+            if (Overlay)
+                Asteroids.Draw(t, camPos); // 소천체 점도 표시용 (실제 크기면 km 크기라 안 보인다)
 
             _dots.Begin();
             foreach (var v in Views)
             {
                 v.UpdateVisibility(Selection.Body, Ship, pixelsPerRadian);
-                if (v.DotRadius > 0)
+                if (Overlay && v.DotRadius > 0)
                     _dots.Add(v.CameraRelative, v.DotRadius, v.DotColor);
             }
             _dots.Draw();
