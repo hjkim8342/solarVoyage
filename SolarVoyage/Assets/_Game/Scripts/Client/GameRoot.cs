@@ -31,6 +31,8 @@ namespace SolarVoyage.Client
         public AsteroidView Asteroids { get; private set; }
         /// <summary>이름 있는 소천체 (클릭으로 고를 수 있는 것).</summary>
         public MinorCatalog Catalog { get; private set; }
+        /// <summary>혜성 (목록에서 고른다).</summary>
+        public CometCatalog Comets { get; private set; }
         /// <summary>
         /// 표시 켬: 궤도선 · 이름표 · 표시용 점(작은 천체도 몇 픽셀로 보이게). 끔 = 실제 크기: 선 · 이름표 · 점 없이
         /// 천체를 실제 크기로만 그린다 (멀리서는 행성도 거의 안 보이고, 위성 · 소행성은 사라진다). Cmd/Ctrl+V.
@@ -92,6 +94,7 @@ namespace SolarVoyage.Client
             foreach (var b in System.Bodies)
                 AddView(b);
             Catalog = MinorCatalog.Load(Path.Combine(dataDir, "minor_catalog.bin"));
+            Comets = CometCatalog.Load(Path.Combine(dataDir, "comet_catalog.bin"));
             _sky = new SkyView(dataDir);
             Asteroids = new AsteroidView(dataDir);
             _dots = new DotsView();
@@ -384,6 +387,15 @@ namespace SolarVoyage.Client
         public Body SelectCatalog(int i)
         {
             var b = System.Materialize(Catalog, i);
+            AddView(b);
+            Selection.Select(b);
+            return b;
+        }
+
+        /// <summary>혜성 하나를 천체로 만들어 고른다 (목록에서).</summary>
+        public Body SelectComet(int i)
+        {
+            var b = System.MaterializeComet(Comets, i);
             AddView(b);
             Selection.Select(b);
             return b;

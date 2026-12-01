@@ -93,6 +93,33 @@ namespace SolarVoyage.Core.Bodies
             return b;
         }
 
+        /// <summary>
+        /// 혜성 목록의 i번째를 천체로 넣는다 (이미 있으면 그것). 핵 크기를 모르면 반지름 1 km로 가정,
+        /// 질량은 혜성 핵 밀도(약 530 kg/m³)로 가정한다.
+        /// </summary>
+        public Body MaterializeComet(CometCatalog cat, int i)
+        {
+            var id = cat.Id(i);
+            var existing = Find(id);
+            if (existing != null)
+                return existing;
+            var orbit = cat.Orbit(i);
+            var known = cat.DiameterKm(i) > 0;
+            var radius = known ? cat.DiameterKm(i) * 500 : CometCatalog.AssumedRadius;
+            var gm = Units.GravConst * CometCatalog.AssumedDensity * 4.0 / 3.0 * System.Math.PI * radius * radius * radius;
+            var b = Add(new Body(id, cat.Name(i), cat.Designation(i), BodyKind.Comet, Sun, radius, radius, radius, gm, !known,
+                known ? "궤도 · 핵 크기 측정 (질량은 밀도 가정)" : "궤도만 알려짐 (핵 크기 · 질량은 가정)", orbit,
+                new SimpleSpin(cat.Id(i).GetHashCode(), cat.RotationHours(i) * 3600), orbit.SemiMajorAxis));
+            b.MassEstimated = true;
+            if (!double.IsNaN(Time))
+            {
+                b.Position = Sun.Position + orbit.RelativePosition(Time);
+                b.Velocity = VelocityAt(b, Time);
+                b.Orientation = b.Rotation.Orientation(b, Time);
+            }
+            return b;
+        }
+
         private Body Add(Body b)
         {
             Bodies.Add(b);
@@ -261,17 +288,6 @@ namespace SolarVoyage.Core.Bodies
             for (var x = b; x != null; x = x.Parent)
                 p += x.Orbit.RelativePosition(t);
             return p;
-        }
-
-        /// <summary>트리 2단: 행성과 소행성 지대를 태양에서 가까운 순으로.</summary>
-        public IEnumerable<object> SecondLevel()
-        {
-            var items = new List<(double key, object item)>();
-            foreach (var p in Planets)
-                items.Add((p.SortKey, p));
-            items.Add((MainBelt.SortKey, MainBelt));
-            items.Add((KuiperBelt.SortKey, KuiperBelt));
-            return items.OrderBy(i => i.key).Select(i => i.item);
         }
 
         /// <summary>트리 3단: 위성을 큰 순서로 (고정).</summary>

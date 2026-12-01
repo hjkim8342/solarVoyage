@@ -5,10 +5,12 @@ Sources (download into _raw/ first, see tools/README.md):
   sats_elem.json     JPL SSD planetary satellite mean elements (parsed from https://ssd.jpl.nasa.gov/sats/elem/)
   sats_phys.json     JPL SSD satellite physical parameters (https://ssd.jpl.nasa.gov/sats/phys_par/)
   hip2b.tsv          Hipparcos new reduction (VizieR I/311/hip2)
+  sbdb_comets.json   JPL SBDB query API, all comets:
+                     https://ssd-api.jpl.nasa.gov/sbdb_query.api?sb-kind=c&fields=full_name,pdes,name,prefix,epoch,e,a,q,i,om,w,ma,n,tp,per_y,diameter,rot_per,albedo
 
 Run:  python3 tools/build_data.py
 """
-import gzip, json, math, struct, os, sys
+import gzip, json, math, re, struct, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, "_raw")
@@ -135,6 +137,47 @@ def build_catalog():
     print(f"named minor planets (selectable catalog): {len(rows)}")
 
 
+# ---------------------------------------------------------------- comets
+COMET_KO = {"1P": "핼리 혜성", "2P": "엔케 혜성", "9P": "템펠 1 혜성", "12P": "폰스-브룩스 혜성", "17P": "홈스 혜성",
+            "19P": "보렐리 혜성", "21P": "자코비니-지너 혜성", "29P": "슈바스만-바흐만 1 혜성", "46P": "비르타넨 혜성",
+            "55P": "템펠-터틀 혜성", "67P": "추류모프-게라시멘코 혜성", "81P": "빌트 2 혜성", "103P": "하틀리 2 혜성",
+            "109P": "스위프트-터틀 혜성", "C/1995 O1": "헤일-밥 혜성", "C/1996 B2": "햐쿠타케 혜성",
+            "C/2020 F3": "니오와이즈 혜성", "C/2023 A3": "쯔진산-아틀라스 혜성", "C/2013 A1": "사이딩 스프링 혜성"}
+
+
+def build_comets():
+    """Comets on closed (elliptic) orbits from JPL SBDB. Defunct (D/) and uncertain (X/) comets are dropped:
+    they are not where the elements say. Hyperbolic / parabolic ones (e >= 1) pass once and are dropped too."""
+    d = json.load(open(os.path.join(RAW, "sbdb_comets.json"), encoding="utf-8"))
+    f = {k: i for i, k in enumerate(d["fields"])}
+    rows = []
+    for r in d["data"]:
+        if r[f["prefix"]] not in ("P", "C") or not r[f["e"]] or not r[f["ma"]] or not r[f["n"]]:
+            continue
+        e = float(r[f["e"]])
+        if e >= 1:
+            continue
+        pdes = r[f["pdes"]]
+        full = r[f["full_name"]].strip()
+        m = re.match(r"(\d+)P", pdes)  # 1P, 73P-B (분열 조각은 원래 혜성 다음)
+        number = int(m.group(1)) if m else 0
+        diam = float(r[f["diameter"]]) if r[f["diameter"]] else 0.0
+        rot = float(r[f["rot_per"]]) if r[f["rot_per"]] else 0.0
+        el = [float(r[f[k]]) for k in ("epoch", "a", "e", "i", "om", "w", "ma", "n")]
+        rows.append((number, pdes, full, COMET_KO.get(pdes, ""), diam, rot, el))
+    rows.sort(key=lambda r: (r[0] == 0, r[0], r[1]))
+    with open(os.path.join(OUT, "comet_catalog.bin"), "wb") as out:
+        out.write(b"SVCO")
+        out.write(struct.pack("<i", len(rows)))
+        for number, pdes, full, ko, diam, rot, el in rows:
+            out.write(struct.pack("<iff8d", number, diam, rot, *el))
+            for t in (ko, full):
+                b = t.encode("utf-8")[:255]
+                out.write(struct.pack("<B", len(b)))
+                out.write(b)
+    print(f"comets (elliptic, not defunct): {len(rows)}, with nucleus size: {sum(1 for r in rows if r[4] > 0)}")
+
+
 # ---------------------------------------------------------------- satellites
 KO = {"Moon": "달", "Phobos": "포보스", "Deimos": "데이모스", "Io": "이오", "Europa": "유로파", "Ganymede": "가니메데",
       "Callisto": "칼리스토", "Amalthea": "아말테아", "Himalia": "히말리아", "Thebe": "테베", "Metis": "메티스",
@@ -228,8 +271,11 @@ def build_stars():
 if __name__ == "__main__":
     if sys.argv[1:] == ["catalog"]:
         build_catalog()
+    elif sys.argv[1:] == ["comets"]:
+        build_comets()
     else:
         build_sats()
         build_stars()
         build_minor()
         build_catalog()
+        build_comets()

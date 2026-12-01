@@ -59,6 +59,12 @@ namespace SolarVoyage.Client.Ui
             public int Depth;
             public Body Body;
             public BeltRegion Belt;
+            /// <summary>묶음 행 (소행성 분류 · 혜성). 소행성대 · 카이퍼 벨트는 Belt도 있다.</summary>
+            public string Group;
+            /// <summary>이름 있는 소행성 목록(MinorCatalog) 번호. 아니면 -1.</summary>
+            public int Minor = -1;
+            /// <summary>혜성 목록(CometCatalog) 번호. 아니면 -1.</summary>
+            public int Comet = -1;
         }
 
         private void Awake()
@@ -272,7 +278,7 @@ namespace SolarVoyage.Client.Ui
         {
             _list = Box(top, "list", "glass", "hidden");
             Text(_list, "list-title light", "태양계");
-            Text(_list, "list-sub caps", "항성 · 행성과 소행성 지대 · 위성");
+            Text(_list, "list-sub caps", "행성 · 위성 · 소행성 · 혜성");
             _tree = new ListView
             {
                 fixedItemHeight = 30,
@@ -299,19 +305,30 @@ namespace SolarVoyage.Client.Ui
             r.RegisterCallback<ClickEvent>(e =>
             {
                 if (r.userData is not TreeItem it) return;
-                var chevron = r[1];
-                if (it.Body != null && it.Depth == 1 && chevron.worldBound.Contains(e.position) && HasMoons(it.Body))
+                var g = GameRoot.Instance;
+                var onChevron = r[1].worldBound.Contains(e.position);
+                // 묶음(소행성 분류 · 혜성): 소행성대 · 카이퍼 벨트는 이름을 누르면 지대를 고르고 ▸를 누르면 펼친다.
+                if (it.Group != null && (it.Belt == null || onChevron))
                 {
-                    if (!_expanded.Remove(it.Body)) _expanded.Add(it.Body);
+                    if (!_expandedGroups.Remove(it.Group)) _expandedGroups.Add(it.Group);
                     RebuildTree();
                     return;
                 }
-                if (it.Body != null) Selection.Select(it.Body);
-                else Selection.Select(it.Belt);
+                var body = RowBody(it);
+                if (body != null && onChevron && HasMoons(body))
+                {
+                    if (!_expanded.Remove(body)) _expanded.Add(body);
+                    RebuildTree();
+                    return;
+                }
+                if (it.Belt != null) Selection.Select(it.Belt);
+                else if (it.Minor >= 0) g.SelectCatalog(it.Minor);
+                else if (it.Comet >= 0) g.SelectComet(it.Comet);
+                else Selection.Select(it.Body);
                 if (e.clickCount >= 2)
                 {
-                    GameRoot.Instance.Ship.CancelAutopilot();
-                    GameRoot.Instance.CmdApproach();
+                    g.Ship.CancelAutopilot();
+                    g.CmdApproach();
                 }
                 _tree.RefreshItems();
             });
@@ -320,65 +337,158 @@ namespace SolarVoyage.Client.Ui
 
         private static bool HasMoons(Body b) => b.Children.Any(c => c.Kind == BodyKind.Moon);
 
+        /// <summary>행의 천체 (소행성 · 혜성은 고르기 전에는 아직 천체가 아니라 null일 수 있다).</summary>
+        private static Body RowBody(TreeItem it)
+        {
+            var g = GameRoot.Instance;
+            if (it.Body != null) return it.Body;
+            if (it.Minor >= 0) return g.System.Find(g.Catalog.Id(it.Minor));
+            if (it.Comet >= 0) return g.System.Find(g.Comets.Id(it.Comet));
+            return null;
+        }
+
+        private static readonly Color MinorDot = new(0.72f, 0.66f, 0.58f, 0.85f);
+        private static readonly Color CometDot = new(0.62f, 0.86f, 1f, 0.9f);
+
         private void BindRow(VisualElement r, int i)
         {
+            var g = GameRoot.Instance;
             var it = _items[i];
             r.userData = it;
             var indent = r[0];
-            indent.style.width = it.Depth == 2 ? 44 : it.Depth == 1 ? 22 : 4;
-            indent[0].style.display = it.Depth == 2 ? DisplayStyle.Flex : DisplayStyle.None;
+            indent.style.width = it.Depth == 0 ? 4 : it.Depth * 22;
+            indent[0].style.display = it.Depth >= 2 ? DisplayStyle.Flex : DisplayStyle.None;
             var chevron = (Label)r[1];
-            chevron.text = it.Body != null && it.Depth == 1 && HasMoons(it.Body) ? (_expanded.Contains(it.Body) ? "▾" : "▸") : "";
             var dot = r[2];
             var name = (Label)r[3];
             var count = (Label)r[4];
             var dist = (Label)r[5];
-            var ship = GameRoot.Instance.Ship;
-            if (it.Body != null)
+            var ship = g.Ship;
+            var body = RowBody(it);
+            dot.style.borderTopLeftRadius = dot.style.borderTopRightRadius = dot.style.borderBottomLeftRadius = dot.style.borderBottomRightRadius = 5;
+            name.EnableInClassList("moon", it.Depth >= 2);
+            if (it.Group != null)
             {
-                var v = GameRoot.Instance.ViewOf(it.Body);
-                var c = v != null ? v.Visual.DotColor : Color.white;
-                dot.style.backgroundColor = c;
-                dot.style.width = dot.style.height = it.Depth == 0 ? 10 : it.Depth == 1 ? 8 : 5;
-                dot.style.borderTopLeftRadius = dot.style.borderTopRightRadius = dot.style.borderBottomLeftRadius = dot.style.borderBottomRightRadius = 5;
-                name.text = it.Body.Name;
-                name.EnableInClassList("moon", it.Depth == 2);
-                var moons = it.Depth == 1 ? it.Body.Children.Count(x => x.Kind == BodyKind.Moon) : 0;
-                count.text = moons > 0 ? $"위성 {moons}" : "";
-                dist.text = Fmt.Distance((it.Body.Position - ship.Position).Magnitude - it.Body.Radius);
+                chevron.text = _expandedGroups.Contains(it.Group) ? "▾" : "▸";
+                dot.style.backgroundColor = it.Group == CometGroup ? CometDot : it.Belt != null ? new Color(0.8f, 0.75f, 0.65f, 0.6f) : MinorDot;
+                dot.style.width = dot.style.height = 8;
+                name.text = it.Belt != null ? it.Belt.Name : it.Group == CometGroup ? "혜성" : MinorClasses.Name(GroupClass(it.Group));
+                count.text = $"{GroupMembers(it.Group).Count:#,0}개";
+                dist.text = it.Belt != null ? Fmt.Distance((it.Belt.NearestPoint(ship.Position) - ship.Position).Magnitude) : "";
             }
             else
             {
-                dot.style.backgroundColor = new Color(0.8f, 0.75f, 0.65f, 0.6f);
-                dot.style.width = dot.style.height = 8;
-                name.text = it.Belt.Name;
-                name.RemoveFromClassList("moon");
-                count.text = "소행성 지대";
-                dist.text = Fmt.Distance((it.Belt.NearestPoint(ship.Position) - ship.Position).Magnitude);
+                chevron.text = body != null && it.Depth >= 1 && HasMoons(body) ? (_expanded.Contains(body) ? "▾" : "▸") : "";
+                var v = body != null ? g.ViewOf(body) : null;
+                dot.style.backgroundColor = v != null && it.Comet < 0 ? v.Visual.DotColor : it.Comet >= 0 ? CometDot : it.Minor >= 0 ? MinorDot : Color.white;
+                dot.style.width = dot.style.height = it.Depth == 0 ? 10 : it.Depth == 1 ? 8 : 5;
+                name.text = body != null ? body.Name : it.Minor >= 0 ? g.Catalog.Name(it.Minor) : g.Comets.Name(it.Comet);
+                var moons = body != null && it.Depth >= 1 ? body.Children.Count(x => x.Kind == BodyKind.Moon) : 0;
+                count.text = moons > 0 ? $"위성 {moons}" : "";
+                var t = g.System.Time;
+                var pos = body != null ? body.Position
+                    : g.System.Sun.Position + (it.Minor >= 0 ? g.Catalog.HeliocentricPosition(it.Minor, t) : g.Comets.HeliocentricPosition(it.Comet, t));
+                dist.text = Fmt.Distance((pos - ship.Position).Magnitude - (body?.Radius ?? 0));
             }
-            r.EnableInClassList("selected", (it.Body != null && it.Body == Selection.Body) || (it.Belt != null && it.Belt == Selection.Belt));
+            var sel = Selection.Body;
+            r.EnableInClassList("selected", it.Group == null && ((body != null && body == sel) || (it.Belt != null && it.Belt == Selection.Belt)
+                || (sel != null && it.Minor >= 0 && sel.Id == g.Catalog.Id(it.Minor)) || (sel != null && it.Comet >= 0 && sel.Id == g.Comets.Id(it.Comet))));
+            if (it.Group != null && it.Belt != null)
+                r.EnableInClassList("selected", it.Belt == Selection.Belt);
+        }
+
+        // ── 목록 묶음 ─────────────────────────────────────
+        // 소행성은 궤도 분류(MinorClasses, JPL 기준)대로, 혜성은 따로. 묶음 안은 큰 순서 (혜성은 번호 순).
+
+        private const string CometGroup = "comets";
+        private readonly HashSet<string> _expandedGroups = new();
+        private Dictionary<MinorClass, List<int>> _minorMembers;
+        private List<int> _cometMembers;
+
+        private static string GroupKey(MinorClass c) => "minor:" + c;
+        private static MinorClass GroupClass(string key) => System.Enum.Parse<MinorClass>(key.Substring(6));
+
+        private List<int> GroupMembers(string key)
+        {
+            BuildMembers();
+            return key == CometGroup ? _cometMembers : _minorMembers.TryGetValue(GroupClass(key), out var l) ? l : new List<int>();
+        }
+
+        private void BuildMembers()
+        {
+            if (_minorMembers != null)
+                return;
+            var g = GameRoot.Instance;
+            var cat = g.Catalog;
+            _minorMembers = new Dictionary<MinorClass, List<int>>();
+            var size = new double[cat.Count];
+            for (var i = 0; i < cat.Count; i++)
+            {
+                var c = cat.Class(i);
+                if (c == MinorClass.Other)
+                    continue;
+                if (!_minorMembers.TryGetValue(c, out var l))
+                    _minorMembers[c] = l = new List<int>();
+                l.Add(i);
+                var known = g.System.Find(cat.Id(i));
+                size[i] = known != null && !known.SizeEstimated ? known.Radius : MinorCatalog.DiameterFromH(cat.H(i)) * 500;
+            }
+            foreach (var l in _minorMembers.Values)
+                l.Sort((a, b) => size[b].CompareTo(size[a]));
+            _cometMembers = Enumerable.Range(0, g.Comets.Count).ToList(); // 주기 혜성 번호 순, 그다음 나머지
         }
 
         private void RebuildTree()
         {
-            var s = GameRoot.Instance.System;
+            var g = GameRoot.Instance;
+            var s = g.System;
+            BuildMembers();
             _items.Clear();
             _items.Add(new TreeItem { Depth = 0, Body = s.Sun });
-            foreach (var x in s.SecondLevel())
+            var top = new List<(double key, System.Action add)>();
+            foreach (var p in s.Planets)
             {
-                if (x is Body p)
+                var planet = p;
+                top.Add((p.SortKey, () =>
                 {
-                    _items.Add(new TreeItem { Depth = 1, Body = p });
-                    if (_expanded.Contains(p))
-                        foreach (var m in SolarSystem.MoonsOf(p))
-                            _items.Add(new TreeItem { Depth = 2, Body = m });
-                }
-                else if (x is BeltRegion belt)
-                {
-                    _items.Add(new TreeItem { Depth = 1, Belt = belt });
-                }
+                    _items.Add(new TreeItem { Depth = 1, Body = planet });
+                    AddMoons(planet, 2);
+                }));
             }
+            foreach (var c in _minorMembers.Keys)
+            {
+                var cls = c;
+                var belt = c == MinorClass.MainBelt ? s.MainBelt : c == MinorClass.KuiperBelt ? s.KuiperBelt : null;
+                top.Add((belt?.SortKey ?? MinorClasses.SortKeyAu(c) * Units.AU, () => AddGroup(GroupKey(cls), belt, i => new TreeItem { Depth = 2, Minor = i })));
+            }
+            if (g.Comets.Count > 0)
+                top.Add((double.MaxValue, () => AddGroup(CometGroup, null, i => new TreeItem { Depth = 2, Comet = i })));
+            foreach (var (_, add) in top.OrderBy(x => x.key))
+                add();
             _tree.RefreshItems();
+        }
+
+        private void AddGroup(string key, BeltRegion belt, System.Func<int, TreeItem> row)
+        {
+            _items.Add(new TreeItem { Depth = 1, Group = key, Belt = belt });
+            if (!_expandedGroups.Contains(key))
+                return;
+            foreach (var i in GroupMembers(key))
+            {
+                var it = row(i);
+                _items.Add(it);
+                var b = RowBody(it);
+                if (b != null)
+                    AddMoons(b, 3);
+            }
+        }
+
+        private void AddMoons(Body b, int depth)
+        {
+            if (!_expanded.Contains(b))
+                return;
+            foreach (var m in SolarSystem.MoonsOf(b))
+                _items.Add(new TreeItem { Depth = depth, Body = m });
         }
 
         private static readonly (string group, (string[] keys, string desc)[] rows)[] HelpLeft =
@@ -597,6 +707,8 @@ namespace SolarVoyage.Client.Ui
             {
                 var b = Selection.Body;
                 _cardKind.text = Fmt.Kind(b);
+                if (b.Kind != BodyKind.Comet && b.Orbit is HeliocentricOrbit ho)
+                    _cardKind.text += " · " + MinorClasses.Name(MinorClasses.Classify(ho.SemiMajorAxis / Units.AU, ho.Eccentricity));
                 _cardName.text = b.Name;
                 _cardEn.text = b.English != b.Name ? b.English : "";
                 if (b.Id.StartsWith("mp_"))
@@ -605,7 +717,7 @@ namespace SolarVoyage.Client.Ui
                 _cardDist.text = Fmt.Distance(d);
                 _cardLight.text = Fmt.LightTime(d);
                 var t = g.Clock.Seconds;
-                var est = b.SizeEstimated ? (b.Id.StartsWith("mp_") ? "  (밝기로 추정)" : "  (추정)") : "";
+                var est = !b.SizeEstimated ? "" : b.Id.StartsWith("mp_") ? "  (밝기로 추정)" : b.Kind == BodyKind.Comet ? "  (핵 크기 모름 · 가정)" : "  (추정)";
                 var moons = b.Children.Count(c => c.Kind == BodyKind.Moon);
                 if (moons > 0)
                     _cardEn.text = (_cardEn.text.Length > 0 ? _cardEn.text + "  ·  " : "") + $"위성 {moons}개";

@@ -48,6 +48,7 @@ namespace SolarVoyage.Client.Ui
             BodyKind.Moon => $"{b.Parent.Name}의 위성",
             BodyKind.DwarfPlanet => "왜행성",
             BodyKind.TransNeptunian => "해왕성 바깥 천체",
+            BodyKind.Comet => b.English.Contains("P/") ? "주기 혜성" : "혜성",
             _ => "소행성",
         };
 

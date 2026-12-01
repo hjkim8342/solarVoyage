@@ -12,6 +12,7 @@ namespace SolarVoyage.Core.Bodies
         DwarfPlanet,
         Asteroid,
         TransNeptunian,
+        Comet,
     }
 
     /// <summary>천체 하나. 위치는 SolarSystem.Update가 시각마다 채운다.</summary>
@@ -70,7 +71,7 @@ namespace SolarVoyage.Core.Bodies
             parent?.Children.Add(this);
         }
 
-        public bool IsMinor => Kind == BodyKind.Asteroid || Kind == BodyKind.TransNeptunian || Kind == BodyKind.DwarfPlanet;
+        public bool IsMinor => Kind == BodyKind.Asteroid || Kind == BodyKind.TransNeptunian || Kind == BodyKind.DwarfPlanet || Kind == BodyKind.Comet;
 
         public override string ToString() => Name;
     }

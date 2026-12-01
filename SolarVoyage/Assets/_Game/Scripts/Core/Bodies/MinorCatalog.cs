@@ -67,5 +67,8 @@ namespace SolarVoyage.Core.Bodies
         public HeliocentricOrbit Orbit(int i) => _orbits[i];
 
         public double SemiMajorAxisAu(int i) => _el[i * 8 + 1];
+        public double Eccentricity(int i) => _el[i * 8 + 2];
+        /// <summary>궤도 분류 (JPL 기준, MinorClasses).</summary>
+        public MinorClass Class(int i) => MinorClasses.Classify(SemiMajorAxisAu(i), Eccentricity(i));
     }
 }

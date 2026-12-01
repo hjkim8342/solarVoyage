@@ -183,6 +183,32 @@ namespace SolarVoyage.Tests
             }
             Debug.Log($"[Capture] clicked near {target}, selected {Selection.Name}");
             yield return Settle("26b_belt_picked");
+
+            // 27. 목록 묶음: 접힌 상태 → 카이퍼 벨트(명왕성 위성까지) → 혜성 (핼리 고름)
+            var ui = SolarVoyage.Client.Ui.UiRoot.Instance;
+            var groups = (System.Collections.Generic.HashSet<string>)typeof(SolarVoyage.Client.Ui.UiRoot)
+                .GetField("_expandedGroups", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(ui);
+            var moonsOpen = (System.Collections.Generic.HashSet<Body>)typeof(SolarVoyage.Client.Ui.UiRoot)
+                .GetField("_expanded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(ui);
+            var rebuild = typeof(SolarVoyage.Client.Ui.UiRoot).GetMethod("RebuildTree", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            _g.ListOpen = true;
+            groups.Clear();
+            rebuild.Invoke(ui, null);
+            yield return Settle("27_list_groups");
+            groups.Add("minor:KuiperBelt");
+            moonsOpen.Add(_g.System.Find("mp_134340"));
+            Selection.Select(_g.System.Find("mp_134340"));
+            rebuild.Invoke(ui, null);
+            yield return Settle("27b_list_kuiper");
+            groups.Clear();
+            groups.Add("comets");
+            _g.SelectComet(0);
+            rebuild.Invoke(ui, null);
+            var tree = (UnityEngine.UIElements.ListView)typeof(SolarVoyage.Client.Ui.UiRoot)
+                .GetField("_tree", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(ui);
+            tree.ScrollToItem(tree.itemsSource.Count - 1);
+            yield return Settle("27c_list_comets_halley");
+            _g.ListOpen = false;
         }
 
         /// <summary>천체 근처 (반지름 × k), 태양 쪽에서 sunSide 비율, 카메라 기울기 · 방위 오프셋.</summary>

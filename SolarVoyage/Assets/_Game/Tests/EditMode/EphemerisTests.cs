@@ -164,5 +164,52 @@ namespace SolarVoyage.Tests
             // H로 지름 추정: 세레스(H 3.3)면 수백 km
             Assert.That(MinorCatalog.DiameterFromH(cat.H(ceres)), Is.InRange(600, 1200));
         }
+        [Test]
+        public void MinorClasses_FollowJplOrbitClasses()
+        {
+            var dir = System.IO.Path.Combine(UnityEngine.Application.streamingAssetsPath, "data");
+            var cat = MinorCatalog.Load(System.IO.Path.Combine(dir, "minor_catalog.bin"));
+            var byName = new System.Collections.Generic.Dictionary<string, int>();
+            for (var i = 0; i < cat.Count; i++)
+                byName[cat.Name(i)] = i;
+            void Is(string name, MinorClass c) => Assert.AreEqual(c, cat.Class(byName[name]), name);
+            Is("Eros", MinorClass.NearEarth);
+            Is("Bennu", MinorClass.NearEarth);
+            Is("Ceres", MinorClass.MainBelt);
+            Is("Vesta", MinorClass.MainBelt);
+            Is("Hungaria", MinorClass.MainBelt); // 소행성대 안쪽 (JPL IMB)
+            Is("Cybele", MinorClass.MainBelt);   // 소행성대 바깥 (JPL OMB)
+            Is("Hektor", MinorClass.JupiterTrojan);
+            Is("Chiron", MinorClass.Centaur);
+            Is("Pluto", MinorClass.KuiperBelt);
+            Is("Arrokoth", MinorClass.KuiperBelt);
+            Is("Sedna", MinorClass.ScatteredDisk);
+            Is("Eris", MinorClass.ScatteredDisk);
+        }
+
+        [Test]
+        public void CometCatalog_Halley_AtAphelionIn2023()
+        {
+            var dir = System.IO.Path.Combine(UnityEngine.Application.streamingAssetsPath, "data");
+            var com = CometCatalog.Load(System.IO.Path.Combine(dir, "comet_catalog.bin"));
+            Assert.Greater(com.Count, 1500);
+            Assert.AreEqual(1, com.Number(0));
+            Assert.AreEqual("핼리 혜성", com.Name(0));
+            Assert.AreEqual("1P/Halley", com.Designation(0));
+            var sys = SolarSystem.Build(System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "satellites.json")),
+                System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "minor_named.json")));
+            // 2023-12-09 원일점: 태양에서 약 35 AU
+            var t = (2460288.5 - Units.J2000Jd) * Units.Day;
+            sys.Update(t);
+            var h = sys.MaterializeComet(com, 0);
+            Assert.AreEqual(BodyKind.Comet, h.Kind);
+            Assert.AreEqual(5500, h.Radius, 100, "핼리 핵 지름 11 km (측정값)");
+            Assert.IsFalse(h.SizeEstimated);
+            Assert.That((h.Position - sys.Sun.Position).Magnitude / Units.AU, Is.InRange(34.0, 35.5));
+            Assert.AreEqual(75.9, h.Orbit.Period / (365.25 * Units.Day), 0.5);
+            Assert.AreSame(h, sys.MaterializeComet(com, 0));
+            for (var i = 0; i < com.Count; i++)
+                Assert.Less(com.Eccentricity(i), 1, "닫힌 궤도만");
+        }
     }
 }

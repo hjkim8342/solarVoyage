@@ -203,14 +203,14 @@
 }
 .tree-row:hover { background-color: rgba(255, 255, 255, 0.05); }
 .tree-row.selected { background-color: rgba(127, 212, 255, 0.13); }
-.tree-indent { width: 22px; height: 30px; }
+.tree-indent { width: 22px; height: 30px; flex-shrink: 0; }
 .tree-guide { position: absolute; left: 10px; top: 0; bottom: 0; width: 1px; background-color: rgba(255, 255, 255, 0.1); }
-.tree-chevron { width: 18px; font-size: 11px; color: var(--dim); -unity-text-align: middle-center; }
-.tree-dot { width: 8px; height: 8px; border-radius: 4px; margin: 0 9px 0 3px; }
-.tree-name { flex-grow: 1; font-size: 14px; }
+.tree-chevron { width: 18px; flex-shrink: 0; font-size: 11px; color: var(--dim); -unity-text-align: middle-center; }
+.tree-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 4px; margin: 0 9px 0 3px; }
+.tree-name { flex-grow: 1; flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
 .tree-name.moon { font-size: 13px; color: rgb(200, 212, 228); }
-.tree-count { font-size: 11px; color: var(--faint); margin-right: 10px; }
-.tree-dist { font-size: 11px; color: var(--dim); }
+.tree-count { flex-shrink: 0; font-size: 11px; color: var(--faint); margin-right: 10px; }
+.tree-dist { flex-shrink: 0; margin-left: 6px; font-size: 11px; color: var(--dim); }
 
 /* ── 3D 이름표 ───────────────────────────── */
 .labels { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }

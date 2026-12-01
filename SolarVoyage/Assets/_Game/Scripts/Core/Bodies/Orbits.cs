@@ -181,6 +181,8 @@ namespace SolarVoyage.Core.Bodies
             SemiMajorAxis = _a;
         }
 
+        /// <summary>궤도 요소의 이심률 (분류용).</summary>
+        public double Eccentricity => _e;
         public double Period { get; }
         public double SemiMajorAxis { get; }
 
