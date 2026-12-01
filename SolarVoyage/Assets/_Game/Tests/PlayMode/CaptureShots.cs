@@ -85,6 +85,14 @@ namespace SolarVoyage.Tests
             _g.ListOpen = false;
             _g.Rig.Zoom = 1.6e10f;
             yield return Settle("15_outer_system_overview");
+            _g.Rig.Zoom = 1.2e11f; // 약 60 AU 밖: 수 · 금 · 지 · 화가 한 점에 모여도 태양 · 행성 이름은 다 나와야 한다
+            yield return Settle("15b_far_planet_labels");
+            _g.Labels = false;
+            yield return Settle("15c_labels_off");
+            _g.Labels = true;
+            _g.UiHidden = true;
+            yield return Settle("15d_ui_hidden");
+            _g.UiHidden = false;
             // 16. 지구에서 하늘 (은하수 방향 — 궁수자리 쪽)
             _g.Ship.Teleport(earth.Position + new Vec3d(0, 0, 3e7), Quaternion.identity);
             _g.Rig.Zoom = 1;

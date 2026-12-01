@@ -37,7 +37,7 @@ namespace SolarVoyage.Client.Ui
         private VisualElement _nav, _actApproach, _actOrbit;
         private Label _navTrip;
         private readonly Dictionary<ViewMode, VisualElement> _viewSeg = new();
-        private VisualElement _segOverlayOn, _segOverlayOff;
+        private VisualElement _segOverlayOn, _segOverlayOff, _segLabelsOn, _segLabelsOff;
         // 아래 왼쪽
         private Label _where1, _where2;
         // 목록
@@ -233,10 +233,17 @@ namespace SolarVoyage.Client.Ui
             Text(oh, "caps", "표시");
             Key(oh, "T");
             var oseg = Box(_nav, "seg");
-            _segOverlayOn = Text(oseg, "seg-item", "궤도선 · 이름표");
+            _segOverlayOn = Text(oseg, "seg-item", "궤도선 · 점");
             _segOverlayOn.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdToggleOverlay(true));
             _segOverlayOff = Text(oseg, "seg-item", "실제 크기");
             _segOverlayOff.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdToggleOverlay(false));
+            var lh = Box(_nav, "nav-head", "nav-head-view", "row");
+            Text(lh, "caps", "이름표");
+            var lseg = Box(_nav, "seg");
+            _segLabelsOn = Text(lseg, "seg-item", "켬");
+            _segLabelsOn.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdToggleLabels(true));
+            _segLabelsOff = Text(lseg, "seg-item", "끔");
+            _segLabelsOff.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdToggleLabels(false));
         }
 
         private static VisualElement Action(VisualElement parent, string key, string label, System.Action act)
@@ -524,7 +531,8 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "드래그" }, "시점 회전"),
                 (new[] { "휠" }, "거리 — 끝까지 빼면 태양계 전체"),
                 (new[] { "V" }, "시점: 고정 → 자유 → 선택(고른 천체 둘레)"),
-                (new[] { "T" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 이름표 · 표시용 점 없음)"),
+                (new[] { "F12" }, "화면 UI 모두 숨기기 / 보이기 (Esc · F1도 다시 보이게)"),
+                (new[] { "T" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 표시용 점 없음). 이름표는 이동 창에서 따로 켜고 끈다"),
             }),
         };
 
@@ -615,6 +623,9 @@ namespace SolarVoyage.Client.Ui
         {
             var g = GameRoot.Instance;
             if (g == null || !g.Ready || _root == null)
+                return;
+            _root.style.display = g.UiHidden ? DisplayStyle.None : DisplayStyle.Flex;
+            if (g.UiHidden)
                 return;
             if (_items.Count == 0)
                 RebuildTree();
@@ -788,6 +799,8 @@ namespace SolarVoyage.Client.Ui
                 : "천체를 고르세요";
             _segOverlayOn.EnableInClassList("on", g.Overlay);
             _segOverlayOff.EnableInClassList("on", !g.Overlay);
+            _segLabelsOn.EnableInClassList("on", g.Labels);
+            _segLabelsOff.EnableInClassList("on", !g.Labels);
             foreach (var kv in _viewSeg)
             {
                 kv.Value.EnableInClassList("on", g.Rig.Mode == kv.Key);
@@ -819,7 +832,11 @@ namespace SolarVoyage.Client.Ui
             var used = 0;
             var taken = new List<Rect>();
             _tagBody.Clear();
-            var views = g.Views.Where(v => g.Overlay && v.LabelVisible && v.Body != Selection.Body)
+            // 고른 천체: 이름 · 거리 (먼저 자리를 잡아 다른 이름표가 덮지 않게)
+            var selRect = UpdateSelectedLabel(g, k, h);
+            if (selRect.HasValue)
+                taken.Add(selRect.Value);
+            var views = g.Views.Where(v => g.Labels && v.LabelVisible && v.Body != Selection.Body)
                 .OrderByDescending(v => Priority(v)).ThenBy(v => v.Distance);
             foreach (var v in views)
             {
@@ -830,46 +847,61 @@ namespace SolarVoyage.Client.Ui
                 var y = (h - sp.y) * k;
                 var off = Mathf.Max(v.PixelRadius * k * 0.7f, 0) + 6;
                 var rect = new Rect(x + off - 4, y - 9, v.Body.Name.Length * 13 + 14, 18);
+                // 태양 · 행성은 겹쳐도 빼지 않고 아래로 비켜 쌓는다 (멀리서 수 · 금 · 지 · 화가 한 점에 모여도 다 보이게).
+                // 나머지는 겹치면 생략.
+                var always = v.Body.Kind is BodyKind.Star or BodyKind.Planet;
+                var shifted = 0f;
                 if (taken.Any(t => t.Overlaps(rect)))
-                    continue;
+                {
+                    if (!always)
+                        continue;
+                    for (var n = 0; n < 16 && taken.Any(t => t.Overlaps(rect)); n++)
+                    {
+                        rect.y += 18;
+                        shifted += 18;
+                    }
+                }
                 taken.Add(rect);
                 if (used >= _tagPool.Count)
                     _tagPool.Add(NewTag());
                 var (tag, text) = _tagPool[used++];
                 tag.style.display = DisplayStyle.Flex;
                 tag.style.left = x - 3 + (v.PixelRadius > 4 ? off : 0);
-                tag.style.top = y - 9;
+                tag.style.top = y - 9 + shifted;
                 text.text = v.Body.Name;
                 tag.EnableInClassList("minor", v.Body.Kind != BodyKind.Planet && v.Body.Kind != BodyKind.Star);
-                tag[0].style.visibility = v.PixelRadius > 4 ? Visibility.Hidden : Visibility.Visible;
+                tag[0].style.visibility = v.PixelRadius > 4 || shifted > 0 ? Visibility.Hidden : Visibility.Visible;
                 _tagBody[tag] = v.Body;
             }
             for (var i = used; i < _tagPool.Count; i++)
                 _tagPool[i].tag.style.display = DisplayStyle.None;
+        }
 
-            // 고른 천체: 이름 · 거리
+        /// <summary>고른 천체 옆 "이름 · 거리". 띄웠으면 그 자리(패널 좌표)를 돌려준다.</summary>
+        private Rect? UpdateSelectedLabel(GameRoot g, float k, float h)
+        {
+            var cam = g.Cam;
             var sel = g.ViewOf(Selection.Body);
             Vector3? target = sel != null ? sel.CameraRelative : Selection.Belt != null ? (Selection.Belt.NearestPoint(g.Ship.Position) - g.Rig.Position).ToVector3() : null;
+            _reticle.style.display = DisplayStyle.None; // 둥근 테두리는 그리지 않는다 (2026-12-01, 천체 위치와 어긋나 보여서). 이름 · 거리만.
             if (target.HasValue)
             {
                 var sp = cam.WorldToScreenPoint(target.Value);
                 if (sp.z > 0)
                 {
                     var r = Mathf.Max((sel?.PixelRadius ?? 0) * k + 10, 14);
-                    var x = sp.x * k;
-                    var y = (h - sp.y) * k;
-                    // 둥근 테두리는 그리지 않는다 (2026-12-01, 천체 위치와 어긋나 보여서). 이름 · 거리만.
-                    _reticle.style.display = DisplayStyle.None;
-                    _reticleLabel.style.display = DisplayStyle.Flex;
-                    _reticleLabel.style.left = x + r * 0.75f + 6;
-                    _reticleLabel.style.top = y - r * 0.75f - 18;
+                    var left = sp.x * k + r * 0.75f + 6;
+                    var top = (h - sp.y) * k - r * 0.75f - 18;
                     var dist = sel != null ? (sel.Body.Position - g.Ship.Position).Magnitude - sel.Body.Radius : (Selection.Belt.NearestPoint(g.Ship.Position) - g.Ship.Position).Magnitude;
+                    _reticleLabel.style.display = DisplayStyle.Flex;
+                    _reticleLabel.style.left = left;
+                    _reticleLabel.style.top = top;
                     _reticleLabel.text = $"{Selection.Name}  ·  {Fmt.Distance(dist)}";
-                    return;
+                    return new Rect(left - 4, top, _reticleLabel.text.Length * 10 + 12, 18);
                 }
             }
-            _reticle.style.display = DisplayStyle.None;
             _reticleLabel.style.display = DisplayStyle.None;
+            return null;
         }
 
         private (VisualElement, Label) NewTag()

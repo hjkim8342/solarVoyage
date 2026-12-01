@@ -34,16 +34,29 @@ namespace SolarVoyage.Client
         /// <summary>혜성 (목록에서 고른다).</summary>
         public CometCatalog Comets { get; private set; }
         /// <summary>
-        /// 표시 켬: 궤도선 · 이름표 · 표시용 점(작은 천체도 몇 픽셀로 보이게). 끔 = 실제 크기: 선 · 이름표 · 점 없이
+        /// 표시 켬: 궤도선 · 표시용 점(작은 천체도 몇 픽셀로 보이게). 끔 = 실제 크기: 선 · 점 없이
         /// 천체를 실제 크기로만 그린다 (멀리서는 행성도 거의 안 보이고, 위성 · 소행성은 사라진다). T.
         /// </summary>
         public bool Overlay { get; set; } = true;
+        /// <summary>
+        /// 천체 이름표 (표시와 따로 켜고 끈다). 켜면 태양 · 행성은 아무리 멀어도 늘 나오고 (겹치면 아래로 비켜 쌓는다),
+        /// 나머지는 멀거나 겹치면 생략한다.
+        /// </summary>
+        public bool Labels { get; set; } = true;
 
         public void CmdToggleOverlay(bool? on = null)
         {
             Overlay = on ?? !Overlay;
-            Notices.Show(Overlay ? "표시 켬 — 궤도선 · 이름표 · 점" : "실제 크기 — 궤도선 · 이름표 · 표시용 점 없음");
+            Notices.Show(Overlay ? "표시 켬 — 궤도선 · 점" : "실제 크기 — 궤도선 · 표시용 점 없음");
         }
+
+        public void CmdToggleLabels(bool? on = null)
+        {
+            Labels = on ?? !Labels;
+            Notices.Show(Labels ? "이름표 켬" : "이름표 끔");
+        }
+        /// <summary>F12: 화면 UI를 모두 숨긴다 (우주만 전체 화면으로). Esc · F1을 누르면 다시 보인다.</summary>
+        public bool UiHidden { get; set; }
         public bool ListOpen { get; set; }
         public bool HelpOpen { get; set; }
         public bool MenuOpen { get; set; }
@@ -287,12 +300,16 @@ namespace SolarVoyage.Client
             if (kb == null)
                 return input;
 
-            if (kb.escapeKey.wasPressedThisFrame)
+            if (kb.f12Key.wasPressedThisFrame)
+                UiHidden = !UiHidden;
+            if (UiHidden && (kb.escapeKey.wasPressedThisFrame || kb.f1Key.wasPressedThisFrame))
+                UiHidden = false; // 숨긴 채로 메뉴 · 조작법이 열리면 안 보이므로 먼저 UI를 되살린다
+            else if (kb.escapeKey.wasPressedThisFrame)
             {
                 if (HelpOpen) HelpOpen = false;
                 else MenuOpen = !MenuOpen;
             }
-            if (kb.f1Key.wasPressedThisFrame)
+            else if (kb.f1Key.wasPressedThisFrame)
                 HelpOpen = !HelpOpen;
             if (MenuOpen)
                 return input;
