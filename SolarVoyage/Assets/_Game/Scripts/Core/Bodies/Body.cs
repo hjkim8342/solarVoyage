@@ -33,6 +33,8 @@ namespace SolarVoyage.Core.Bodies
         /// <summary>GM (m³/s²). 모르면 밀도로 추정.</summary>
         public double Gm { get; }
         public bool SizeEstimated { get; }
+        /// <summary>GM을 몰라서 밀도(2 g/cm³)로 가정한 값이면 true.</summary>
+        public bool MassEstimated { get; internal set; }
         /// <summary>관측 등급 설명 (02 문서).</summary>
         public string Grade { get; }
 

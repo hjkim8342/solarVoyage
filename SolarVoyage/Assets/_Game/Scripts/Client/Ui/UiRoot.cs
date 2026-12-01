@@ -33,7 +33,10 @@ namespace SolarVoyage.Client.Ui
         // 카드
         private VisualElement _card, _cardRows;
         private Label _cardKind, _cardName, _cardEn, _cardDist, _cardLight;
-        private VisualElement _actApproach, _actOrbit, _actFollow;
+        // 이동 · 시점 패널 (카드 아래)
+        private VisualElement _nav, _actApproach, _actOrbit, _actFollow;
+        private Label _navTrip;
+        private readonly Dictionary<ViewMode, VisualElement> _viewSeg = new();
         // 아래 왼쪽
         private Label _where1, _where2;
         // 목록
@@ -102,7 +105,10 @@ namespace SolarVoyage.Client.Ui
             _reticleLabel.pickingMode = PickingMode.Ignore;
             BuildTime(top);
             BuildSpeed(top);
-            BuildCard(top);
+            var right = Box(top, "right-col");
+            right.pickingMode = PickingMode.Ignore;
+            BuildCard(right);
+            BuildNav(right);
             BuildWhere(top);
             BuildHints(top);
             BuildList(top);
@@ -188,10 +194,29 @@ namespace SolarVoyage.Client.Ui
             _cardDist = Text(_card, "card-dist light", "");
             _cardLight = Text(_card, "card-light", "");
             _cardRows = Box(_card, "card-rows");
-            var actions = Box(_card, "actions");
+        }
+
+        /// <summary>이동(F · G · T)과 시점(V)을 천체 정보와 따로 둔다.</summary>
+        private void BuildNav(VisualElement parent)
+        {
+            _nav = Box(parent, "nav", "glass");
+            var head = Box(_nav, "nav-head", "row");
+            Text(head, "caps", "이동");
+            _navTrip = Text(head, "nav-trip", "");
+            var actions = Box(_nav, "actions");
             _actApproach = Action(actions, "F", "가기", () => GameRoot.Instance.CmdApproach());
             _actOrbit = Action(actions, "G", "선회", () => GameRoot.Instance.CmdOrbit());
             _actFollow = Action(actions, "T", "따라가기", () => GameRoot.Instance.CmdFollow());
+            var vh = Box(_nav, "nav-head", "nav-head-view", "row");
+            Text(vh, "caps", "시점");
+            Key(vh, "V");
+            var seg = Box(_nav, "seg");
+            foreach (var (mode, label) in new[] { (ViewMode.Chase, "고정"), (ViewMode.Free, "자유"), (ViewMode.Selected, "선택") })
+            {
+                var item = Text(seg, "seg-item", label);
+                item.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdSetView(mode));
+                _viewSeg[mode] = item;
+            }
         }
 
         private static VisualElement Action(VisualElement parent, string key, string label, System.Action act)
@@ -473,6 +498,7 @@ namespace SolarVoyage.Client.Ui
             UpdateTime(g);
             UpdateSpeed(g);
             UpdateCard(g);
+            UpdateNav(g);
             UpdateWhere(g);
             _list.style.display = g.ListOpen ? DisplayStyle.Flex : DisplayStyle.None;
             _list.EnableInClassList("hidden", false);
@@ -557,18 +583,31 @@ namespace SolarVoyage.Client.Ui
                 _cardEn.text = b.English != b.Name ? b.English : "";
                 var d = (b.Position - ship.Position).Magnitude - b.Radius;
                 _cardDist.text = Fmt.Distance(d);
-                _cardLight.text = $"{Fmt.LightTime(d)}  ·  F로 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.ThrottleAccel, FlightTuning.ThrottleMaxSpeed))}  ·  부스트 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel, FlightTuning.MaxSpeed))}";
-                rows.Add(("반지름", $"{b.Radius / 1000:#,0.#} km" + (b.SizeEstimated ? "  (추정)" : "")));
-                if (b.Kind == BodyKind.Moon)
-                    rows.Add(("공전", $"{b.Parent.Name} 둘레 {Fmt.Distance(b.Orbit.SemiMajorAxis)}, {Fmt.Duration(b.Orbit.Period)}"));
-                else if (b.Parent != null)
-                    rows.Add(("공전", $"태양에서 {b.Orbit.SemiMajorAxis / Units.AU:0.###} AU, {Fmt.Duration(b.Orbit.Period)}"));
-                if (b.Rotation.Period != 0)
-                    rows.Add(("자전", Fmt.Duration(System.Math.Abs(b.Rotation.Period)) + (b.Rotation.Period < 0 ? "  (역방향)" : "")));
+                _cardLight.text = Fmt.LightTime(d);
+                var t = g.Clock.Seconds;
+                var est = b.SizeEstimated ? "  (추정)" : "";
                 var moons = b.Children.Count(c => c.Kind == BodyKind.Moon);
                 if (moons > 0)
-                    rows.Add(("위성", $"{moons}개"));
-                rows.Add(("관측", b.Grade));
+                    _cardEn.text = (_cardEn.text.Length > 0 ? _cardEn.text + "  ·  " : "") + $"위성 {moons}개";
+                // 질량을 모르는 천체(대부분의 소행성 · 작은 위성)는 밀도 2 g/cm³ 가정값이라 ≈로 표시하고 밀도는 쓰지 않는다.
+                var me = b.MassEstimated;
+                var ap = me ? "≈ " : "";
+                rows.Add(("반지름", $"{b.Radius / 1000:#,0.#} km" + (me ? est : $"  ·  밀도 {BodyFacts.Density(b):0.00} g/cm³{est}")));
+                var em = BodyFacts.EarthMasses(b);
+                rows.Add(("질량", me ? $"≈ {BodyFacts.Sci(BodyFacts.Mass(b))} kg  (밀도 가정)"
+                    : $"{BodyFacts.Sci(BodyFacts.Mass(b))} kg  ·  지구의 {(em >= 0.01 ? BodyFacts.Sig(em) : BodyFacts.Sci(em))}배{est}"));
+                rows.Add(("중력", $"{ap}{BodyFacts.Sig(BodyFacts.SurfaceGravity(b))} m/s²  ·  탈출 속도 {ap}{BodyFacts.Speed(BodyFacts.EscapeSpeed(b))}"));
+                var ecc = BodyFacts.Eccentricity(b, t);
+                var eccText = ecc.HasValue ? $"  ·  이심률 {ecc.Value:0.000}" : "";
+                if (b.Kind == BodyKind.Moon)
+                    rows.Add(("공전", $"{Fmt.Distance(b.Orbit.SemiMajorAxis)}  ·  {Fmt.Duration(b.Orbit.Period)}{eccText}"));
+                else if (b.Parent != null)
+                    rows.Add(("공전", $"{b.Orbit.SemiMajorAxis / Units.AU:0.###} AU  ·  {Fmt.Duration(b.Orbit.Period)}{eccText}"));
+                if (b.Rotation.Period != 0)
+                {
+                    var tilt = BodyFacts.AxialTilt(b, t);
+                    rows.Add(("자전", Fmt.Duration(System.Math.Abs(b.Rotation.Period)) + (tilt.HasValue ? $"  ·  자전축 {tilt.Value:0.#}°" : "")));
+                }
             }
             else
             {
@@ -597,6 +636,11 @@ namespace SolarVoyage.Client.Ui
                 ((Label)_cardRows[i][0]).text = rows[i].Item1;
                 ((Label)_cardRows[i][1]).text = rows[i].Item2;
             }
+        }
+
+        private void UpdateNav(GameRoot g)
+        {
+            var ship = g.Ship;
             var hasBody = Selection.Body != null;
             var pulse = Time.unscaledTime < g.ArrivalHighlightUntil;
             // 켜짐 표시는 고른 대상에 그 명령을 하고 있을 때만 (다른 대상을 고르고 누르면 바로 그쪽으로 바뀐다).
@@ -608,6 +652,17 @@ namespace SolarVoyage.Client.Ui
             _actFollow.EnableInClassList("pulse", pulse && ship.FollowBody == null);
             _actOrbit.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
             _actFollow.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
+            _nav.EnableInClassList("no-sel", !Selection.Has);
+            var d = Selection.Body != null ? (Selection.Body.Position - ship.Position).Magnitude - Selection.Body.Radius
+                : Selection.Belt != null ? (Selection.Belt.NearestPoint(ship.Position) - ship.Position).Magnitude : -1;
+            _navTrip.text = d >= 0
+                ? $"F {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.ThrottleAccel, FlightTuning.ThrottleMaxSpeed))}  ·  부스트 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel, FlightTuning.MaxSpeed))}"
+                : "천체를 고르세요";
+            foreach (var kv in _viewSeg)
+            {
+                kv.Value.EnableInClassList("on", g.Rig.Mode == kv.Key);
+                kv.Value.EnableInClassList("off", kv.Key == ViewMode.Selected && Selection.Body == null);
+            }
         }
 
         private void UpdateWhere(GameRoot g)
@@ -618,7 +673,7 @@ namespace SolarVoyage.Client.Ui
             var f = s.Rotation * Vector3.forward;
             var heading = Mathf.Repeat(Mathf.Atan2(f.z, f.x) * Mathf.Rad2Deg, 360f);
             var pitch = Mathf.Asin(Mathf.Clamp(f.y, -1, 1)) * Mathf.Rad2Deg;
-            _where2.text = $"방위 {heading:0}°  ·  기수 {pitch:+0;-0;0}°  ·  {g.Rig.ModeName}";
+            _where2.text = $"방위 {heading:0}°  ·  기수 {pitch:+0;-0;0}°";
         }
 
         // ── 천체 이름표 ─────────────────────────────────────

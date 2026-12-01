@@ -125,14 +125,15 @@ namespace SolarVoyage.Core.Bodies
             var gm = r.gmKm3s2 > 0 ? r.gmKm3s2 * 1e9 : EstimateGm(radius);
             IRotation rot;
             if (r.en == "Moon")
-                rot = new IauRotation(PlanetData.MoonRotation);
+                rot = new LunarRotation(PlanetData.MoonRotation);
             else if (radius >= 150_000 || IsKnownSynchronous(r.en, r.aKm, parent))
                 rot = new SynchronousRotation(orbit.Period);
             else
                 rot = new SimpleSpin(r.code, 10 * 3600);
             var id = "sat_" + r.code;
-            Add(new Body(id, r.name, r.en, BodyKind.Moon, parent, radius, radius, radius, gm, r.radiusEstimated,
+            var moon = Add(new Body(id, r.name, r.en, BodyKind.Moon, parent, radius, radius, radius, gm, r.radiusEstimated,
                 ObservationGrades.For(r.en, "moon"), orbit, rot, orbit.SemiMajorAxis));
+            moon.MassEstimated = !(r.gmKm3s2 > 0);
             if (r.en == "Moon" && parent.Orbit is EarthOrbit eo)
                 eo.Moon = orbit;
         }
@@ -173,6 +174,7 @@ namespace SolarVoyage.Core.Bodies
                 IRotation rot = iau.HasValue ? new IauRotation(iau.Value) : new SimpleSpin(r.number, r.rotationHours * 3600);
                 var b = Add(new Body("mp_" + r.number, r.name, r.en, kind, Sun, radius, radius, radius, gm, false,
                     ObservationGrades.For(r.en, r.kind), orbit, rot, orbit.SemiMajorAxis));
+                b.MassEstimated = r.en != "Pluto";
                 var belt = r.aAu < 6 ? MainBelt : KuiperBelt;
                 if (r.aAu >= WorldTuning.MainBeltInnerAu && r.aAu <= WorldTuning.MainBeltOuterAu || r.aAu >= WorldTuning.KuiperInnerAu)
                     belt.Notable.Add(b);

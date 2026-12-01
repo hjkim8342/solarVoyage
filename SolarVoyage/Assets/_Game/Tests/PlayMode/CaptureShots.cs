@@ -142,7 +142,14 @@ namespace SolarVoyage.Tests
             _g.Rig.Orbit = new Vector2(20, _g.Rig.Orbit.y + 120);
             _g.Rig.PivotZoom = 0.6f;
             yield return Settle("24b_view_selected_jupiter_turned");
-            _g.Rig.SetMode(ViewMode.Chase, _g.Ship.Rotation, _g.Ship.Position, jupiter);
+            var ceres = _g.System.Find("mp_1");
+            Selection.Select(ceres);
+            _g.Rig.SetMode(ViewMode.Selected, _g.Ship.Rotation, _g.Ship.Position, ceres);
+            yield return Settle("25_card_ceres");
+            var luna = _g.System.Find("sat_301");
+            Selection.Select(luna);
+            yield return Settle("25b_card_moon");
+            _g.Rig.SetMode(ViewMode.Chase, _g.Ship.Rotation, _g.Ship.Position, luna);
         }
 
         /// <summary>천체 근처 (반지름 × k), 태양 쪽에서 sunSide 비율, 카메라 기울기 · 방위 오프셋.</summary>

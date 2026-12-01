@@ -211,6 +211,20 @@ namespace SolarVoyage.Client
                 : wanted ? "고정 시점 (선택 시점은 천체를 고른 뒤에)" : Rig.ModeName);
         }
 
+        /// <summary>시점 패널 버튼: 그 시점으로 바로.</summary>
+        public void CmdSetView(ViewMode mode)
+        {
+            if (mode == ViewMode.Selected && Selection.Body == null)
+            {
+                Notices.Show("선택 시점은 천체를 고른 뒤에");
+                return;
+            }
+            if (mode == Rig.Mode)
+                return;
+            Rig.SetMode(mode, Ship.Rotation, Ship.Position, Selection.Body);
+            Notices.Show(mode == ViewMode.Selected ? $"선택 시점 — {Selection.Body.Name} 둘레" : Rig.ModeName);
+        }
+
         // ── 프레임 ─────────────────────────────────────────
 
         private void Update()

@@ -109,5 +109,31 @@ namespace SolarVoyage.Tests
             var c = new GameClock(0);
             Assert.AreEqual("2000년 1월 1일 12:00", c.Format());
         }
+
+        [Test]
+        public void BodyFacts_MatchReferenceValues()
+        {
+            var s = TestData.System;
+            var t = 0.0;
+            s.Update(t);
+            // 자전축 기울기 (NASA 팩트 시트, 도)
+            Assert.AreEqual(23.44, BodyFacts.AxialTilt(s.Find("earth"), t).Value, 0.3);
+            Assert.AreEqual(3.13, BodyFacts.AxialTilt(s.Find("jupiter"), t).Value, 0.3);
+            Assert.AreEqual(25.19, BodyFacts.AxialTilt(s.Find("mars"), t).Value, 0.5);
+            Assert.AreEqual(177.4, BodyFacts.AxialTilt(s.Find("venus"), t).Value, 0.5);
+            Assert.AreEqual(97.8, BodyFacts.AxialTilt(s.Find("uranus"), t).Value, 0.5);
+            Assert.AreEqual(6.7, BodyFacts.AxialTilt(s.Find("sat_301"), t).Value, 0.5, "달: 공전면 기준");
+            Assert.AreEqual(7.25, BodyFacts.AxialTilt(s.Find("sun"), t).Value, 0.3, "태양: 황도면 기준");
+            // 이심률
+            Assert.AreEqual(0.0167, BodyFacts.Eccentricity(s.Find("earth"), t).Value, 0.003);
+            Assert.AreEqual(0.0934, BodyFacts.Eccentricity(s.Find("mars"), t).Value, 0.003);
+            // 질량 · 밀도 · 중력 · 탈출 속도 (지구)
+            var e = s.Find("earth");
+            Assert.AreEqual(5.97e24, BodyFacts.Mass(e), 0.01e24);
+            Assert.AreEqual(5.51, BodyFacts.Density(e), 0.03);
+            Assert.AreEqual(9.8, BodyFacts.SurfaceGravity(e), 0.05);
+            Assert.AreEqual(11.19e3, BodyFacts.EscapeSpeed(e), 30);
+            Assert.AreEqual("1.90×10²⁷", BodyFacts.Sci(1.898e27));
+        }
     }
 }

@@ -106,11 +106,14 @@
 .mode { margin-top: 12px; padding: 6px 16px; border-radius: 16px; font-size: 13px; }
 
 /* ── 오른쪽 위: 고른 천체 ──────────────────────── */
-.card {
+.right-col {
     position: absolute;
     right: 32px; top: 30px;
     width: 340px;
+}
+.card {
     padding: 20px 22px 18px 22px;
+    margin-bottom: 12px;
 }
 .card-kind { margin-bottom: 2px; }
 .card-name { font-size: 34px; }
@@ -122,7 +125,30 @@
 .card-row { flex-direction: row; margin-bottom: 5px; }
 .card-row-key { width: 64px; font-size: 12px; color: var(--dim); }
 .card-row-val { flex-grow: 1; flex-shrink: 1; font-size: 12px; white-space: normal; }
-.actions { flex-direction: row; margin-top: 16px; }
+/* 이동 · 시점 패널 (카드 아래) */
+.nav { padding: 14px 18px 16px 18px; }
+.nav-head { align-items: center; justify-content: space-between; }
+.nav-head-view { margin-top: 14px; justify-content: flex-start; }
+.nav-head-view .key { margin-left: 8px; margin-right: 0; }
+.nav-trip { font-size: 11px; color: var(--dim); }
+.nav.no-sel .actions { opacity: 0.35; }
+.seg {
+    flex-direction: row; margin-top: 8px;
+    border-radius: 9px; border-width: 1px; border-color: var(--line);
+    background-color: rgba(255, 255, 255, 0.03);
+    padding: 2px;
+}
+.seg-item {
+    flex-grow: 1; flex-basis: 0;
+    padding: 5px 0; border-radius: 7px;
+    font-size: 12px; color: var(--dim);
+    -unity-text-align: middle-center;
+    transition-duration: 0.15s;
+}
+.seg-item:hover { background-color: rgba(127, 212, 255, 0.10); color: white; }
+.seg-item.on { background-color: rgba(127, 212, 255, 0.22); color: white; }
+.seg-item.off { opacity: 0.35; }
+.actions { flex-direction: row; margin-top: 10px; }
 .action {
     flex-direction: row; align-items: center;
     padding: 6px 10px 6px 6px; margin-right: 8px;
