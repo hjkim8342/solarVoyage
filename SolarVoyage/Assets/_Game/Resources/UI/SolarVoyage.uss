@@ -103,6 +103,10 @@
 }
 .throttle-fill { height: 4px; border-radius: 2px; background-color: var(--good); width: 0; }
 .throttle-fill.reverse { background-color: var(--warm); }
+.propulsion { margin-top: 8px; align-items: center; }
+.propulsion .key { margin-right: 6px; }
+.propulsion-label { font-size: 11px; color: var(--accent); letter-spacing: 1px; }
+.propulsion-label.present { color: var(--good); }
 .mode { margin-top: 12px; padding: 6px 16px; border-radius: 16px; font-size: 13px; }
 
 /* ── 오른쪽 위: 고른 천체 ──────────────────────── */

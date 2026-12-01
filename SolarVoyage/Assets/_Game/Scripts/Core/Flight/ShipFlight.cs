@@ -22,6 +22,15 @@ namespace SolarVoyage.Core.Flight
     /// - 기준 좌표: 따라가기(T)나 선회 중이면 그 천체 기준, 아니면 태양계 기준. 속도는 기준 좌표에 대한 값.
     /// - 회전 · 스로틀 조작은 현실 시간, 속도 · 위치는 게임 시간으로 움직인다 (배속을 걸어도 조종감은 같다).
     /// </summary>
+    /// <summary>추진 방식 (B로 바꾼다).</summary>
+    public enum Propulsion
+    {
+        /// <summary>성간 추진: 광속의 99%까지, Shift 부스트 · X 빠른 정지 (가상의 미래 기술).</summary>
+        Interstellar,
+        /// <summary>현재 기술: 최고 192 km/s (파커 태양 탐사선 기록), 3g, 부스트 없음, X도 3g로 정지.</summary>
+        PresentDay,
+    }
+
     public sealed class ShipFlight
     {
         public Vec3d Position { get; private set; }
@@ -36,6 +45,11 @@ namespace SolarVoyage.Core.Flight
         /// </summary>
         public float Throttle { get; private set; }
         public bool Boosting { get; private set; }
+        public Propulsion Propulsion { get; private set; } = Propulsion.Interstellar;
+        /// <summary>지금 추진 방식의 최고 속도.</summary>
+        public double SpeedLimit => Propulsion == Propulsion.PresentDay ? FlightTuning.PresentDayMaxSpeed : FlightTuning.MaxSpeed;
+        /// <summary>X 정지 감속: 성간 추진은 부스트 빠르기, 현재 기술은 3g.</summary>
+        public double StopAccel => Propulsion == Propulsion.PresentDay ? FlightTuning.ThrottleAccel : FlightTuning.BoostAccel;
         public bool FastStopping { get; private set; }
 
         public Body FollowBody { get; private set; }
@@ -304,7 +318,7 @@ namespace SolarVoyage.Core.Flight
             // 자동 이동은 지금 기술 수준 3g로 가속 · 감속 (속도 상한 없음: 절반은 가속, 절반은 감속). Shift를 누르면 부스트.
             _approachAccel = System.Math.Min(FlightTuning.ThrottleAccel, 4 * d / (t * t));
             _approachAccel = System.Math.Max(_approachAccel, 1e-3);
-            _cruise = FlightTuning.MaxSpeed;
+            _cruise = SpeedLimit;
             // 이미 빨라서 3g로는 못 서면 (부스트로 얻은 속도) 부스트 빠르기로 줄인다.
             _brake = Speed * Speed / (2 * _approachAccel) > d ? FlightTuning.BoostAccel : _approachAccel;
             // 가는 동안은 목표 천체 기준으로 움직인다 (행성은 초속 수십 km로 움직여서, 3g로는 따라잡으며 멈추기 어렵다).
@@ -338,8 +352,25 @@ namespace SolarVoyage.Core.Flight
 
         /// <param name="realDt">현실 시간 (초)</param>
         /// <param name="gameDt">게임 시간 (초, 배속 적용)</param>
+        /// <summary>추진 방식 바꾸기. 현재 기술로 바꿀 때 최고 속도보다 빠르면 성간 추진으로 그 속도까지 줄인다 (부스트 빠르기).</summary>
+        public void SetPropulsion(Propulsion p)
+        {
+            if (Propulsion == p)
+                return;
+            Propulsion = p;
+            Boosting = false;
+            if (Autopilot == AutopilotMode.Approach || Autopilot == AutopilotMode.Orbit)
+            {
+                _cruise = System.Math.Min(_cruise, SpeedLimit);
+                if (Speed > SpeedLimit)
+                    _brake = System.Math.Max(_brake, FlightTuning.BoostAccel);
+            }
+        }
+
         public void Step(ShipInput input, float realDt, double gameDt, SolarSystem system)
         {
+            if (Propulsion == Propulsion.PresentDay)
+                input.Boost = false; // 현재 기술에는 부스트가 없다
             // 자동 이동 중 Shift는 부스트 (취소하지 않는다). 선회 중이거나 다른 조종 키는 자동 이동을 푼다.
             if (input.Stop)
                 StopHere(system);
@@ -436,14 +467,19 @@ namespace SolarVoyage.Core.Flight
                 Boosting = false; // 떼면 속도는 그대로 (관성), 스로틀 추력만 더해진다
                 if (FastStopping)
                 {
-                    Speed = MoveTowards(Speed, 0, FlightTuning.BoostAccel * dt);
+                    Speed = MoveTowards(Speed, 0, StopAccel * dt);
                     if (Speed == 0)
                         FastStopping = false;
                 }
+                else if (System.Math.Abs(Speed) > SpeedLimit)
+                {
+                    // 현재 기술로 막 바꿨는데 더 빠르다: 그 속도까지 성간 추진으로 줄인다.
+                    Speed = MoveTowards(Speed, System.Math.Sign(Speed) * SpeedLimit, FlightTuning.BoostAccel * dt);
+                }
                 else
                 {
-                    // 스로틀 = 추력. 속도 상한 없이 광속의 99%까지.
-                    Speed = System.Math.Clamp(Speed + Throttle * FlightTuning.ThrottleAccel * dt, -FlightTuning.MaxSpeed, FlightTuning.MaxSpeed);
+                    // 스로틀 = 추력. 성간 추진은 광속의 99%까지, 현재 기술은 192 km/s까지.
+                    Speed = System.Math.Clamp(Speed + Throttle * FlightTuning.ThrottleAccel * dt, -SpeedLimit, SpeedLimit);
                 }
             }
 

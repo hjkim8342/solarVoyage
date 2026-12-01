@@ -9,6 +9,10 @@ namespace SolarVoyage.Core.Data.Tuning
         public const double MaxSpeedFractionOfC = 0.99;
         public const double MaxSpeed = MaxSpeedFractionOfC * Units.C;
 
+        /// <summary>
+        /// "현재 기술" 추진의 최고 속도: 사람이 만든 것 중 가장 빠른 파커 태양 탐사선의 기록 (약 192 km/s, 2024년 12월 근일점).
+        /// </summary>
+        public const double PresentDayMaxSpeed = 192_000.0;
         /// <summary>후진 추력 최대 = 앞 추력의 25%.</summary>
         public const double ReverseFraction = 0.25;
         /// <summary>스로틀 100% 추력 (지금 기술 수준): 3g. 기술로 제한하는 것은 가속도뿐, 속도 상한은 광속의 99%만 (2026-12-01).</summary>

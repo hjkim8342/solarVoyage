@@ -28,7 +28,7 @@ namespace SolarVoyage.Client.Ui
         private VisualElement _epochDot;
         private readonly List<VisualElement> _warpTicks = new();
         // 속도
-        private Label _speedValue, _speedUnit, _speedC, _mode, _throttleText;
+        private Label _speedValue, _speedUnit, _speedC, _mode, _throttleText, _propulsion;
         private VisualElement _gaugeFill, _gaugeKnob, _throttleFill;
         // 카드
         private VisualElement _card, _cardRows;
@@ -179,6 +179,10 @@ namespace SolarVoyage.Client.Ui
             var bar = Box(th, "throttle-bar");
             _throttleFill = Box(bar, "throttle-fill");
             _throttleText = Text(th, "dim", "0%");
+            var pr = Box(s, "propulsion", "row");
+            Key(pr, "B");
+            _propulsion = Text(pr, "propulsion-label", "");
+            pr.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdPropulsion());
             _mode = Text(s, "mode glass", "");
         }
 
@@ -391,6 +395,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "A", "D" }, "왼쪽 / 오른쪽"),
                 (new[] { "Z", "C" }, "좌 / 우 롤"),
                 (new[] { "Q", "E" }, "스로틀 = 추력 (최대 3g, 속도는 계속 올라감 · 0이면 관성 비행)"),
+                (new[] { "B" }, "추진 방식: 성간 추진 (광속의 99%, 부스트) / 현재 기술 (최고 192 km/s, 부스트 없음)"),
                 (new[] { "Shift" }, "부스트 — 10초(게임 시간, 배속 따름)에 광속의 99%, 떼면 유지"),
                 (new[] { "X" }, "제자리 정지 — F · G · 선회 · 따라가기를 모두 멈추고 그 자리에 선다"),
                 (new[] { "R" }, "수평 맞추기"),
@@ -540,6 +545,9 @@ namespace SolarVoyage.Client.Ui
             _throttleFill.style.width = Length.Percent(th * 100);
             _throttleFill.EnableInClassList("reverse", s.Throttle < 0);
             _throttleText.text = $"{s.Throttle * 100:0}%";
+            var present = s.Propulsion == Propulsion.PresentDay;
+            _propulsion.text = present ? "현재 기술  ·  최고 192 km/s" : "성간 추진  ·  광속의 99%";
+            _propulsion.EnableInClassList("present", present);
 
             string mode;
             var cls = "accent";
@@ -658,7 +666,8 @@ namespace SolarVoyage.Client.Ui
             var d = Selection.Body != null ? (Selection.Body.Position - ship.Position).Magnitude - Selection.Body.Radius
                 : Selection.Belt != null ? (Selection.Belt.NearestPoint(ship.Position) - ship.Position).Magnitude : -1;
             _navTrip.text = d >= 0
-                ? $"F {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.ThrottleAccel, FlightTuning.MaxSpeed))}  ·  부스트 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel, FlightTuning.MaxSpeed))}"
+                ? $"F {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.ThrottleAccel, ship.SpeedLimit))}"
+                  + (ship.Propulsion == Propulsion.Interstellar ? $"  ·  부스트 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel, FlightTuning.MaxSpeed))}" : "")
                 : "천체를 고르세요";
             foreach (var kv in _viewSeg)
             {

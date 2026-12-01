@@ -85,6 +85,52 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void PresentDay_CapsAt192kms_NoBoost_StopsAt3g()
+        {
+            var ship = NewShip(new Vec3d(30 * Units.AU, 0, 0));
+            ship.SetPropulsion(Propulsion.PresentDay);
+            // 부스트가 없다
+            Run(ship, new ShipInput { Boost = true }, 5);
+            Assert.AreEqual(0, ship.Speed, 1e-9);
+            Assert.IsFalse(ship.Boosting);
+            // 스로틀 100%로 오래 밀어도 192 km/s
+            Run(ship, new ShipInput { ThrottleUp = true }, FlightTuning.ThrottleChangeSeconds + 0.1);
+            Run(ship, default, 20000, null, 10);
+            Assert.AreEqual(FlightTuning.PresentDayMaxSpeed, ship.Speed, 1);
+            // X: 3g로 선다 (192 km/s → 약 6,500초)
+            ship.Step(new ShipInput { Stop = true }, 0.02f, 0.02, null);
+            Run(ship, default, 3000, null, 10);
+            Assert.Greater(ship.Speed, 0);
+            Run(ship, default, 4000, null, 10);
+            Assert.AreEqual(0, ship.Speed, 1e-6);
+        }
+
+        [Test]
+        public void PresentDay_SwitchWhileFaster_SlowsToLimit_ApproachCapped()
+        {
+            var ship = NewShip(new Vec3d(30 * Units.AU, 0, 0));
+            Run(ship, new ShipInput { Boost = true }, 10);
+            Assert.AreEqual(FlightTuning.MaxSpeed, ship.Speed, 1);
+            ship.SetPropulsion(Propulsion.PresentDay);
+            Run(ship, default, 11);
+            Assert.AreEqual(FlightTuning.PresentDayMaxSpeed, ship.Speed, 1, "성간 추진으로 192 km/s까지 줄인다");
+
+            var s = TestData.System;
+            s.Update(0);
+            var ship2 = NewShip();
+            ship2.SetPropulsion(Propulsion.PresentDay);
+            ship2.ToggleApproach(s.Find("neptune"), null);
+            var peak = 0.0;
+            for (var i = 0; i < 5000; i++)
+            {
+                ship2.Step(new ShipInput { Boost = true }, 0.02f, 600, s);
+                peak = System.Math.Max(peak, ship2.Speed);
+            }
+            Assert.AreEqual(AutopilotMode.Approach, ship2.Autopilot, "Shift를 눌러도 자동 이동이 풀리지 않는다");
+            Assert.AreEqual(FlightTuning.PresentDayMaxSpeed, peak, 1, "자동 이동도 192 km/s까지");
+        }
+
+        [Test]
         public void Approach_LongTrip_AcceleratesHalfwayThenBrakes()
         {
             var s = TestData.System;

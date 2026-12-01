@@ -210,6 +210,17 @@ namespace SolarVoyage.Client
                 : wanted ? "고정 시점 (선택 시점은 천체를 고른 뒤에)" : Rig.ModeName);
         }
 
+        /// <summary>B: 추진 방식 바꾸기 (성간 추진 ↔ 현재 기술).</summary>
+        public void CmdPropulsion()
+        {
+            var next = Ship.Propulsion == Propulsion.Interstellar ? Propulsion.PresentDay : Propulsion.Interstellar;
+            var faster = next == Propulsion.PresentDay && Ship.Speed > FlightTuning.PresentDayMaxSpeed;
+            Ship.SetPropulsion(next);
+            Notices.Show(next == Propulsion.PresentDay
+                ? "현재 기술 — 최고 192 km/s (파커 태양 탐사선 기록), 3g, 부스트 없음" + (faster ? " · 192 km/s까지 감속" : "")
+                : "성간 추진 — 광속의 99%까지, Shift 부스트");
+        }
+
         /// <summary>시점 패널 버튼: 그 시점으로 바로.</summary>
         public void CmdSetView(ViewMode mode)
         {
@@ -298,6 +309,9 @@ namespace SolarVoyage.Client
                 Overlay = !Overlay;
             else if (kb.vKey.wasPressedThisFrame)
                 CmdChaseView();
+            if (kb.bKey.wasPressedThisFrame) CmdPropulsion();
+            if (Ship.Propulsion == Propulsion.PresentDay && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame))
+                Notices.Show("현재 기술에는 부스트가 없습니다 — B로 성간 추진");
             if (kb.fKey.wasPressedThisFrame) CmdApproach();
             if (kb.gKey.wasPressedThisFrame) CmdOrbit();
             if (kb.tKey.wasPressedThisFrame) CmdFollow();
