@@ -196,6 +196,53 @@
 .list-title { font-size: 22px; margin-left: 6px; }
 .list-sub { margin: 2px 0 12px 6px; }
 .list-scroll { flex-grow: 1; }
+
+/* 목록 스크롤바: 기본 회색 막대 · 화살표 대신 가는 유리 트랙 + 하늘색 손잡이 */
+.list-scroll .unity-scroller--vertical {
+    width: 10px; min-width: 10px;
+    margin: 2px 0 2px 4px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+.list-scroll .unity-scroller--horizontal { display: none; }
+.list-scroll .unity-scroller__low-button,
+.list-scroll .unity-scroller__high-button { display: none; }
+.list-scroll .unity-scroller__slider { margin: 0; flex-grow: 1; }
+.list-scroll .unity-scroller--vertical .unity-base-slider__drag-container { margin: 0; }
+.list .list-scroll .unity-scroller.unity-scroller--vertical > .unity-scroller__slider,
+.list .list-scroll .unity-scroller.unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__input,
+.list .list-scroll .unity-scroller.unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__drag-container {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    margin: 0; padding: 0;
+    width: 10px; min-width: 10px;
+}
+.list .list-scroll .unity-scroller.unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__tracker {
+    position: absolute;
+    top: 0; bottom: 0; left: 4px; right: auto;
+    width: 2px;
+    margin: 0;
+    border-width: 0;
+    border-radius: 1px;
+    background-color: rgba(255, 255, 255, 0.07);
+}
+.list-scroll .unity-scroller--vertical .unity-base-slider__dragger {
+    left: 3px; width: 4px; min-height: 28px;
+    margin: 0;
+    border-width: 0;
+    border-radius: 2px;
+    background-color: rgba(127, 212, 255, 0.45);
+    transition-property: left, width, background-color;
+    transition-duration: 0.15s;
+}
+.list-scroll .unity-scroller--vertical .unity-base-slider__dragger-border { display: none; }
+.list-scroll .unity-scroller--vertical:hover .unity-base-slider__dragger {
+    left: 1px; width: 8px; border-radius: 4px;
+    background-color: rgba(127, 212, 255, 0.75);
+}
+.list-scroll .unity-scroller--vertical .unity-base-slider__dragger:active {
+    background-color: rgb(127, 212, 255);
+}
 .tree-row {
     flex-direction: row; align-items: center;
     height: 30px; padding-right: 10px;
