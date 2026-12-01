@@ -22,6 +22,19 @@ namespace SolarVoyage.Core.Data.Tuning
 
         public static double OrbitWarpCap(double orbitPeriod)
             => System.Math.Max(OrbitMinWarpCap, orbitPeriod / OrbitMinRealSecondsPerTurn);
+        /// <summary>
+        /// 천체 곁에서(따라가기 · 다가가는 중 · 선회) 배속 상한: 그 천체가 한 바퀴 자전하는 데 현실로 최소 이 시간(초) (2026-12-01).
+        /// 지구면 약 ×21,500 — 1초에 약 90° 자전. 상한이 없으면 최고 배속(×525,600)에서 1초에 365바퀴 돌아 미친 듯 돌아 보인다.
+        /// 다가가는 동안에도 배속이 이 아래로는 내려가지 않아서, 가는 중 · 붙은 뒤 자전 속도가 같다.
+        /// </summary>
+        public const double MinRealSecondsPerSpin = 4.0;
+
+        /// <summary>자전 주기(초, 음수 = 역방향, 0 = 모름)로 정한 배속 상한. 모르면 상한 없음.</summary>
+        public static double SpinWarpCap(double rotationPeriod)
+        {
+            var p = System.Math.Abs(rotationPeriod);
+            return p > 0 ? System.Math.Max(OrbitMinWarpCap, p / MinRealSecondsPerSpin) : double.PositiveInfinity;
+        }
         /// <summary>질량을 모르는 작은 천체의 밀도 (kg/m³) — 선회 속도 계산용.</summary>
         public const double DefaultDensity = 2000.0;
         /// <summary>충돌: 표면에서 이 거리 안으로는 못 들어간다 (m).</summary>

@@ -229,7 +229,7 @@ namespace SolarVoyage.Client
             Clock.WarpCap = Ship.WarpCap;
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
-            Ship.Step(input, realDt, gameDt, Clock.EffectiveWarp, System);
+            Ship.Step(input, realDt, gameDt, Clock.Warp, System);
             Rig.Update(Ship.Position, Ship.Rotation, realDt);
             Render(realDt);
         }
@@ -240,7 +240,7 @@ namespace SolarVoyage.Client
             Clock.WarpCap = Ship.WarpCap;
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
-            Ship.Step(input, realDt, gameDt, Clock.EffectiveWarp, System);
+            Ship.Step(input, realDt, gameDt, Clock.Warp, System);
             Rig.Update(Ship.Position, Ship.Rotation, 10f);
             Render(realDt);
         }

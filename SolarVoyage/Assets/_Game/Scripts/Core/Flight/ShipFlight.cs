@@ -62,6 +62,7 @@ namespace SolarVoyage.Core.Flight
         private readonly System.Collections.Generic.HashSet<Body> _insideKeepOut = new();
         private double _orbitAngle;
         private double _approachAccel;
+        private double _userWarp = 1; // 플레이어가 고른 배속 (상한 적용 전)
         private Body _touching; // 지금 비켜 가고 있는 천체 (안내를 한 번만)
         private double _cruise; // 자동 이동 순항 속도 (기본 = 스로틀 최고, 부스트로 올리면 그 속도)
         private bool _followBeforeOrbit;
@@ -303,16 +304,19 @@ namespace SolarVoyage.Core.Flight
             var goal = Goal(out _);
             var d = (goal - Position).Magnitude;
             // 아주 짧은 거리는 최소 3초가 걸리게 가속을 낮춘다 (1배 기준).
-            var t = NavigationTuning.MinTripSeconds * 1.08; // 단계 계산으로 조금 일찍 닿는 만큼 여유
+            // 목표 천체 곁에서는 배속이 자전 상한(NearBodyCap) 아래로 내려가지 않으니, 그 배속으로 3초 걸리게 한다.
+            var spinCap = NearBodyCap(Target);
+            var floorWarp = double.IsInfinity(spinCap) ? 1 : System.Math.Max(1, System.Math.Min(_userWarp, spinCap));
+            var t = NavigationTuning.MinTripSeconds * 1.08 * floorWarp; // 단계 계산으로 조금 일찍 닿는 만큼 여유
             // 자동 이동은 지금 기술 수준 (스로틀과 같은 3g, 최고 192 km/s). Shift를 누르면 부스트.
             _approachAccel = System.Math.Min(FlightTuning.ThrottleAccel, 4 * d / (t * t));
-            _approachAccel = System.Math.Max(_approachAccel, 1e-3);
+            _approachAccel = System.Math.Max(_approachAccel, 1e-12); // 0만 피한다 (배속이 높으면 아주 작은 가속으로도 3초)
             _cruise = System.Math.Max(FlightTuning.ThrottleMaxSpeed, Speed);
             // 가는 동안은 목표 천체 기준으로 움직인다 (행성은 초속 수십 km로 움직여서, 3g로는 따라잡으며 멈추기 어렵다).
             if (Target != null)
                 SetFrame(Target);
             EtaSeconds = EtaFrom(d, Speed, _cruise, _approachAccel);
-            WarpCap = System.Math.Max(1, EtaSeconds / NavigationTuning.MinTripSeconds);
+            WarpCap = ApproachWarpCap();
         }
 
         private Vec3d Goal(out Vec3d targetCenter)
@@ -340,9 +344,10 @@ namespace SolarVoyage.Core.Flight
 
         /// <param name="realDt">현실 시간 (초)</param>
         /// <param name="gameDt">게임 시간 (초, 배속 적용)</param>
-        /// <param name="warp">지금 배속 (자동 이동의 배속 상한 계산용)</param>
+        /// <param name="warp">플레이어가 고른 배속 (상한 적용 전, 자동 이동의 최소 시간 계산용)</param>
         public void Step(ShipInput input, float realDt, double gameDt, double warp, SolarSystem system)
         {
+            _userWarp = warp;
             // 자동 이동 중 Shift는 부스트 (취소하지 않는다). 선회 중이거나 다른 조종 키는 자동 이동을 푼다.
             if (input.Stop)
                 StopHere(system);
@@ -368,7 +373,8 @@ namespace SolarVoyage.Core.Flight
                 UpdateThrottle(input, realDt);
                 // 이번 프레임의 게임 시간은 이미 정해졌다 (선회를 막 푼 프레임 등). 지금 상황의 배속 상한으로 잘라 쓴다.
                 UpdateSpeed(input, CapDt(gameDt, realDt, ManualWarpCap(input.Boost)));
-                WarpCap = ManualWarpCap(Boosting);
+                // 따라가는 천체가 있으면 그 자전이 보이는 배속까지만.
+                WarpCap = System.Math.Min(ManualWarpCap(Boosting), NearBodyCap(_frame));
                 Move(RelativeVelocity * CapDt(gameDt, realDt, WarpCap), system);
             }
 
@@ -434,6 +440,21 @@ namespace SolarVoyage.Core.Flight
                 return 1;
             var v = RelativeVelocity.Magnitude;
             return v > 0 ? System.Math.Max(1, FlightTuning.ManualMaxApparentSpeed / v) : double.PositiveInfinity;
+        }
+
+        /// <summary>천체 곁 배속 상한 (자전이 보이게). null · 자전 주기를 모르면 상한 없음.</summary>
+        private static double NearBodyCap(Body b)
+            => b == null ? double.PositiveInfinity : NavigationTuning.SpinWarpCap(b.Rotation.Period);
+
+        /// <summary>
+        /// 자동 이동 중 배속 상한: 도착이 현실로 최소 3초 걸리게 남은 시간에 맞춰 낮추되,
+        /// 목표 천체의 자전 상한 아래로는 내리지 않는다 (가는 중에 자전이 멈춘 듯 보이다 붙으면 갑자기 빨라지지 않게).
+        /// </summary>
+        private double ApproachWarpCap()
+        {
+            var byEta = System.Math.Max(1, EtaSeconds / NavigationTuning.MinTripSeconds);
+            var floor = NearBodyCap(Target);
+            return double.IsInfinity(floor) ? byEta : System.Math.Max(byEta, floor);
         }
 
         /// <summary>게임 시간 dt를 현실 시간 × 배속 상한으로 자른다 (float 반올림 차이는 무시).</summary>
@@ -568,7 +589,7 @@ namespace SolarVoyage.Core.Flight
             // 남은 시간 (게임 초, 대략).
             EtaSeconds = EtaFrom(d, speed, _cruise, a);
             // 도착이 현실 시간으로 최소 3초는 걸리게 배속만 낮춘다 (우주선 속도는 그대로).
-            WarpCap = System.Math.Max(1, EtaSeconds / NavigationTuning.MinTripSeconds);
+            WarpCap = ApproachWarpCap();
 
             var travel = v * dt;
             if (detour.HasValue)
@@ -735,7 +756,7 @@ namespace SolarVoyage.Core.Flight
             OrbitBasis(Target, out var e1, out var e2);
             var rel = Position - Target.Position;
             _orbitAngle = System.Math.Atan2(Vec3d.Dot(rel, e2), Vec3d.Dot(rel, e1));
-            WarpCap = NavigationTuning.OrbitWarpCap(OrbitPeriod);
+            WarpCap = System.Math.Min(NavigationTuning.OrbitWarpCap(OrbitPeriod), NearBodyCap(Target));
             Notice?.Invoke($"{Target.Name} 선회 시작 — 반지름 {FormatDistance(OrbitRadius)}, 한 바퀴 {FormatDuration(OrbitPeriod)}");
         }
 
@@ -789,7 +810,7 @@ namespace SolarVoyage.Core.Flight
             Speed = Kepler.CircularSpeed(Target.Gm, OrbitRadius);
             Rotation = Quaternion.LookRotation(tangent.ToVector3(), radial.ToVector3());
             _offset = Position - Target.Position;
-            WarpCap = NavigationTuning.OrbitWarpCap(OrbitPeriod);
+            WarpCap = System.Math.Min(NavigationTuning.OrbitWarpCap(OrbitPeriod), NearBodyCap(Target));
         }
 
         /// <summary>

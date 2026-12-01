@@ -127,13 +127,14 @@ namespace SolarVoyage.Tests
             s.Update(0);
             var moon = s.Bodies.Find(b => b.English == "Moon");
             var ship = NewShip(moon.Position + new Vec3d(0, 0, ShipFlight.StopDistance(moon) + 1_000_000));
+            ship.Step(default, 0.02f, 0, 1e6, s); // 게임에서처럼 지금 배속을 먼저 알린다
             ship.ToggleApproach(moon, null);
             // 배속을 아무리 올려도 (자동 상한까지만 적용) 현실 시간으로 최소 3초는 걸린다.
             var t = 0.0;
             while (ship.Autopilot != AutopilotMode.None && t < 60)
             {
                 var warp = System.Math.Min(1e6, ship.WarpCap);
-                ship.Step(default, 0.02f, 0.02 * warp, warp, s);
+                ship.Step(default, 0.02f, 0.02 * warp, 1e6, s);
                 t += 0.02;
             }
             Assert.GreaterOrEqual(t, NavigationTuning.MinTripSeconds - 0.05);
@@ -173,7 +174,7 @@ namespace SolarVoyage.Tests
                 ship.Step(default, 0.02f, 60, 3600, s);
                 Assert.AreEqual(ship.OrbitRadius, (ship.Position - mars.Position).Magnitude, 1.0);
             }
-            Assert.AreEqual(NavigationTuning.OrbitWarpCap(ship.OrbitPeriod), ship.WarpCap);
+            Assert.AreEqual(System.Math.Min(NavigationTuning.OrbitWarpCap(ship.OrbitPeriod), NavigationTuning.SpinWarpCap(mars.Rotation.Period)), ship.WarpCap);
             Assert.Greater(ship.WarpCap, 3600, "선회 중에도 1초 = 1시간보다 빠르게 (자전이 보이게)");
         }
 
@@ -238,7 +239,7 @@ namespace SolarVoyage.Tests
                 var gameDt = dt * eff;
                 t += gameDt;
                 s.Update(t);
-                ship.Step(input, (float)dt, gameDt, eff, s);
+                ship.Step(input, (float)dt, gameDt, warp, s);
             }
             return t;
         }
@@ -379,6 +380,66 @@ namespace SolarVoyage.Tests
             Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
             Assert.AreEqual(0, ship.Speed);
             Assert.IsNull(ship.FollowBody);
+        }
+
+        [Test]
+        public void Follow_AtMaxWarp_SpinRateStaysSteady_WhileApproachingAndAfter()
+        {
+            // 최고 배속에서 T: 가는 동안 배속이 지구 자전 상한 아래로 떨어지지 않고 (자전이 멈춘 듯 보이지 않게),
+            // 붙은 뒤에도 그 상한을 넘지 않는다 (1초에 수백 바퀴 돌지 않게).
+            var s = TestData.System;
+            s.Update(0);
+            var earth = s.Find("earth");
+            var spinCap = NavigationTuning.SpinWarpCap(earth.Rotation.Period);
+            Assert.Greater(spinCap, 15000);
+            Assert.Less(spinCap, 30000);
+            var ship = NewShip(earth.Position + new Vec3d(0.02 * Units.AU, 0, 0));
+            const double maxWarp = 365.25 * 86400 / 60;
+            const double dt = 1.0 / 60;
+            double t = 0;
+            ship.Step(default, (float)dt, 0, maxWarp, s);
+            Assert.IsTrue(ship.Follow(earth));
+            var realSeconds = 0.0;
+            for (var i = 0; i < 60 * 60 && ship.Autopilot != AutopilotMode.None; i++)
+            {
+                var eff = System.Math.Min(maxWarp, ship.WarpCap);
+                Assert.GreaterOrEqual(eff, spinCap * 0.999, "가는 동안 배속이 자전 상한 아래로 떨어지지 않는다");
+                t += dt * eff;
+                s.Update(t);
+                ship.Step(default, (float)dt, dt * eff, maxWarp, s);
+                realSeconds += dt;
+            }
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot, "도착");
+            Assert.Less(realSeconds, 30);
+            Assert.AreEqual(earth, ship.Frame);
+            t = RunWarp(ship, default, 2, maxWarp, s, t);
+            Assert.AreEqual(spinCap, ship.WarpCap, 1e-6, "붙은 뒤 배속 = 자전 상한 (×52만이 아니다)");
+            Assert.AreEqual(earth, ship.Frame);
+        }
+
+        [Test]
+        public void Follow_FromNearby_AtMaxWarp_StillTakesAboutThreeSeconds()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var earth = s.Find("earth");
+            var ship = NewShip(earth.Position + new Vec3d(5 * earth.Radius, 0, 0));
+            const double maxWarp = 365.25 * 86400 / 60;
+            const double dt = 1.0 / 60;
+            ship.Step(default, (float)dt, 0, maxWarp, s);
+            Assert.IsTrue(ship.Follow(earth));
+            double t = 0, real = 0;
+            for (var i = 0; i < 60 * 20 && ship.Autopilot != AutopilotMode.None; i++)
+            {
+                var eff = System.Math.Min(maxWarp, ship.WarpCap);
+                t += dt * eff;
+                s.Update(t);
+                ship.Step(default, (float)dt, dt * eff, maxWarp, s);
+                real += dt;
+            }
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+            Assert.Greater(real, 2.0, "가까워도 순간이동하지 않고 몇 초 걸려 간다");
+            Assert.Less(real, 6.0);
         }
 
         [Test]
