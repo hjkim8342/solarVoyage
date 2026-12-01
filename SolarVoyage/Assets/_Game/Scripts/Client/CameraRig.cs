@@ -66,8 +66,8 @@ namespace SolarVoyage.Client
         }
 
         /// <summary>선택 시점의 중심을 이 천체로. 우주선 쪽에서 천체를 바라보는 방향으로 시작한다.</summary>
-        /// <param name="keepDistance">선택 시점에서 다른 천체로 옮길 때: 카메라와 중심 사이 거리(m)를 그대로 둔다
-        /// (새 천체 표면 아래로 들어가거나 최대 거리를 넘으면 그 끝까지만).</param>
+        /// <param name="keepDistance">선택 시점에서 다른 천체로 옮길 때: 카메라와 중심 사이 거리(m)와 보는 각도를 그대로 둔다
+        /// (거리는 새 천체 표면 아래로 들어가거나 최대 거리를 넘으면 그 끝까지만).</param>
         public void SetPivot(Body body, Vec3d shipPos, bool keepDistance = false)
         {
             var oldDistance = Pivot != null ? PivotBaseDistance(Pivot) * PivotZoom : 0.0;
@@ -79,6 +79,7 @@ namespace SolarVoyage.Client
             {
                 var (min, max) = PivotZoomRange(body);
                 PivotZoom = _smoothPivotZoom = Mathf.Clamp((float)(oldDistance / PivotBaseDistance(body)), min, max);
+                return; // 각도(Orbit)도 그대로: 같은 방향에서 새 천체를 본다
             }
             var d = body.Position - shipPos;
             if (d.SqrMagnitude < 1)

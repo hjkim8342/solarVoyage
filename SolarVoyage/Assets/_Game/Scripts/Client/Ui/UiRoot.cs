@@ -39,7 +39,8 @@ namespace SolarVoyage.Client.Ui
         private readonly Dictionary<ViewMode, VisualElement> _viewSeg = new();
         private VisualElement _segOverlayOn, _segOverlayOff, _segLabelsOn, _segLabelsOff;
         // 아래 왼쪽
-        private Label _where1, _where2;
+        private Label _where1, _where2, _viewMode, _viewDist, _viewAngle;
+        private VisualElement _where;
         // 목록
         private VisualElement _list;
         private ListView _tree;
@@ -257,10 +258,24 @@ namespace SolarVoyage.Client.Ui
 
         private void BuildWhere(VisualElement top)
         {
-            var w = Box(top, "where");
+            // 왼쪽 아래 상태창: 우주선 위치 · 방향 + 카메라 시점 (모드 · 중심, 거리, 각도)
+            var w = _where = Box(top, "where", "glass");
             w.pickingMode = PickingMode.Ignore;
-            _where1 = Text(w, "where-line", "");
-            _where2 = Text(w, "where-line", "");
+            Text(w, "caps", "우주선");
+            _where1 = StatusRow(w, "위치");
+            _where2 = StatusRow(w, "방향");
+            Box(w, "where-sep");
+            Text(w, "caps", "시점");
+            _viewMode = StatusRow(w, "중심");
+            _viewDist = StatusRow(w, "거리");
+            _viewAngle = StatusRow(w, "각도");
+        }
+
+        private static Label StatusRow(VisualElement parent, string key)
+        {
+            var r = Box(parent, "where-row");
+            Text(r, "where-key", key);
+            return Text(r, "where-val", "");
         }
 
         private void BuildHints(VisualElement top)
@@ -635,6 +650,9 @@ namespace SolarVoyage.Client.Ui
             UpdateNav(g);
             UpdateWhere(g);
             _list.style.display = g.ListOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            var wh = _where.layout.height;
+            if (!float.IsNaN(wh) && wh > 0)
+                _list.style.bottom = 24 + wh + 12; // 왼쪽 아래 상태창 바로 위까지
             _list.EnableInClassList("hidden", false);
             if (g.ListOpen && Time.unscaledTime > _treeRefreshAt)
             {
@@ -817,6 +835,22 @@ namespace SolarVoyage.Client.Ui
             var heading = Mathf.Repeat(Mathf.Atan2(f.z, f.x) * Mathf.Rad2Deg, 360f);
             var pitch = Mathf.Asin(Mathf.Clamp(f.y, -1, 1)) * Mathf.Rad2Deg;
             _where2.text = $"방위 {heading:0}°  ·  기수 {pitch:+0;-0;0}°";
+
+            var rig = g.Rig;
+            var pivot = rig.Mode == ViewMode.Selected ? rig.Pivot : null;
+            _viewMode.text = rig.Mode switch
+            {
+                ViewMode.Chase => "고정 시점  ·  우주선 뒤",
+                ViewMode.Selected when pivot != null => $"선택 시점  ·  {pivot.Name} 둘레",
+                _ => "자유 시점  ·  우주선 둘레",
+            };
+            var dist = pivot != null ? (rig.Position - pivot.Position).Magnitude : rig.DistanceToShip;
+            _viewDist.text = pivot != null
+                && dist / pivot.Radius < 1000 ? $"{Fmt.Distance(dist)}  ·  반지름의 {dist / pivot.Radius:0.#}배"
+                : Fmt.Distance(dist);
+            // Orbit.x = 아래로 내려다보는 각도(+면 위에서 봄), Orbit.y = 방위. 고정 시점은 우주선 기준, 나머지는 태양계(황도면) 기준.
+            var o = rig.Orbit;
+            _viewAngle.text = $"높이 {o.x:+0;-0;0}°  ·  방위 {Mathf.Repeat(o.y, 360f):0}°  ·  {(rig.ChaseView ? "우주선 기준" : "황도면 기준")}";
         }
 
         // ── 천체 이름표 ─────────────────────────────────────

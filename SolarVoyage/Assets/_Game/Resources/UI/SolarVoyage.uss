@@ -177,8 +177,17 @@
 }
 
 /* ── 왼쪽 아래: 위치 · 자세 / 오른쪽 아래: 도움말 ── */
-.where { position: absolute; left: 36px; bottom: 34px; }
-.where-line { font-size: 12px; color: var(--dim); margin-top: 3px; letter-spacing: 1px; }
+/* 왼쪽 아래 상태창: 우주선 위치 · 방향 + 시점 상태 (목록과 같은 너비로 그 아래) */
+.where {
+    position: absolute; left: 24px; bottom: 24px;
+    width: 360px;
+    padding: 12px 18px 10px 18px;
+}
+.where .caps { margin-bottom: 5px; }
+.where-row { flex-direction: row; margin-bottom: 4px; }
+.where-key { width: 44px; flex-shrink: 0; font-size: 12px; color: var(--dim); }
+.where-val { flex-grow: 1; flex-shrink: 1; font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.where-sep { height: 1px; background-color: var(--line); margin: 6px 0 8px 0; }
 .hints { position: absolute; right: 32px; bottom: 34px; flex-direction: row; }
 .hint { flex-direction: row; align-items: center; margin-left: 16px; }
 .hint-label { font-size: 12px; color: var(--dim); }
@@ -186,7 +195,7 @@
 /* ── 목록 (M) ─────────────────────────────── */
 .list {
     position: absolute;
-    left: 24px; top: 205px; bottom: 110px; /* 왼쪽 위 날짜 · 배속(약 190px까지)과 왼쪽 아래 위치 정보 사이 */
+    left: 24px; top: 205px; bottom: 270px; /* 왼쪽 위 날짜 · 배속(약 190px까지)과 왼쪽 아래 상태창 사이 (실제 값은 상태창 높이로 맞춘다) */
     width: 360px;
     padding: 18px 10px 12px 14px;
     transition-property: opacity, translate;
