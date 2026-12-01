@@ -150,6 +150,33 @@ namespace SolarVoyage.Tests
             Selection.Select(luna);
             yield return Settle("25b_card_moon");
             _g.Rig.SetMode(ViewMode.Chase, _g.Ship.Rotation, _g.Ship.Position, luna);
+
+            // 소행성대: 이름 있는 소천체를 화면에서 클릭해 고른다
+            var cat = _g.Catalog;
+            var vestaIdx = -1;
+            for (var i = 0; i < cat.Count; i++) if (cat.Number(i) == 4) vestaIdx = i;
+            var vesta = _g.SelectCatalog(vestaIdx);
+            _g.Rig.SetMode(ViewMode.Selected, _g.Ship.Rotation, _g.Ship.Position, vesta);
+            _g.Rig.PivotZoom = 2e4f; // 베스타에서 약 0.1 AU 밖
+            _g.Rig.Orbit = new Vector2(30, _g.Rig.Orbit.y + 90); // 소행성대를 따라 비스듬히
+            yield return Settle("26_belt_view");
+            // 화면에 보이는 이름 있는 소천체 하나를 골라 그 화면 위치를 클릭
+            var pick = typeof(GameRoot).GetMethod("PickAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var camPos = _g.Rig.Position;
+            string target = null;
+            for (var i = 0; i < cat.Count && target == null; i++)
+            {
+                if (cat.Number(i) == 4) continue;
+                var rel = (_g.System.Sun.Position + cat.HeliocentricPosition(i, _g.Clock.Seconds) - camPos).ToVector3();
+                var sp = _g.Cam.WorldToScreenPoint(rel);
+                if (sp.z > 0 && sp.x > 300 && sp.x < _g.Cam.pixelWidth * 0.7f && sp.y > 150 && sp.y < _g.Cam.pixelHeight - 150)
+                {
+                    target = cat.Name(i);
+                    pick.Invoke(_g, new object[] { new Vector2(sp.x, sp.y) });
+                }
+            }
+            Debug.Log($"[Capture] clicked near {target}, selected {Selection.Name}");
+            yield return Settle("26b_belt_picked");
         }
 
         /// <summary>천체 근처 (반지름 × k), 태양 쪽에서 sunSide 비율, 카메라 기울기 · 방위 오프셋.</summary>

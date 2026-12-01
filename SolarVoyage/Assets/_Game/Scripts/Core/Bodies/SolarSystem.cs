@@ -68,6 +68,31 @@ namespace SolarVoyage.Core.Bodies
             return s;
         }
 
+        /// <summary>
+        /// 이름 있는 소천체 목록의 i번째를 천체로 넣는다 (이미 있으면 그것). 크기는 밝기(H)로 추정, 질량은 밀도 가정,
+        /// 자전은 모른다.
+        /// </summary>
+        public Body Materialize(MinorCatalog cat, int i)
+        {
+            var id = cat.Id(i);
+            var existing = Find(id);
+            if (existing != null)
+                return existing;
+            var orbit = cat.Orbit(i);
+            var radius = MinorCatalog.DiameterFromH(cat.H(i)) * 500; // km 지름 → m 반지름
+            var kind = cat.SemiMajorAxisAu(i) >= 30 ? BodyKind.TransNeptunian : BodyKind.Asteroid;
+            var b = Add(new Body(id, cat.Name(i), cat.Name(i), kind, Sun, radius, radius, radius, EstimateGm(radius), true,
+                "궤도 · 밝기만 알려짐 (크기는 밝기로 추정)", orbit, new SimpleSpin(cat.Number(i), 0), orbit.SemiMajorAxis));
+            b.MassEstimated = true;
+            if (!double.IsNaN(Time))
+            {
+                b.Position = Sun.Position + orbit.RelativePosition(Time);
+                b.Velocity = VelocityAt(b, Time);
+                b.Orientation = b.Rotation.Orientation(b, Time);
+            }
+            return b;
+        }
+
         private Body Add(Body b)
         {
             Bodies.Add(b);
@@ -154,6 +179,25 @@ namespace SolarVoyage.Core.Bodies
             }
         }
 
+        /// <summary>
+        /// 탐사선 · 위성 궤도로 질량을 잰 소천체의 GM (km³/s²). 0 = 모름.
+        /// 세레스 · 베스타: Dawn, 베누: OSIRIS-REx, 류구: 하야부사2, 이토카와: 하야부사, 에로스: NEAR,
+        /// 에리스 · 하우메아: 위성 궤도, 팔라스: 근접 섭동.
+        /// </summary>
+        private static double KnownMinorGmKm3s2(int number) => number switch
+        {
+            1 => 62.6284,
+            2 => 13.63,
+            4 => 17.2882,
+            433 => 4.463e-4,
+            25143 => 2.1e-9,
+            101955 => 4.892e-9,
+            162173 => 3.0e-8,
+            136199 => 1108.0,
+            136108 => 267.4,
+            _ => 0,
+        };
+
         private static double EstimateGm(double radius)
             => Units.GravConst * NavigationTuning.DefaultDensity * 4.0 / 3.0 * System.Math.PI * radius * radius * radius;
 
@@ -169,12 +213,13 @@ namespace SolarVoyage.Core.Bodies
                     _ => BodyKind.Asteroid,
                 };
                 var radius = r.radiusKm * 1000;
-                var gm = r.en == "Pluto" ? PlanetData.PlutoGmKm3s2 * 1e9 : EstimateGm(radius);
+                var knownGm = r.en == "Pluto" ? PlanetData.PlutoGmKm3s2 : KnownMinorGmKm3s2(r.number);
+                var gm = knownGm > 0 ? knownGm * 1e9 : EstimateGm(radius);
                 var iau = PlanetData.MinorRotation(r.number);
                 IRotation rot = iau.HasValue ? new IauRotation(iau.Value) : new SimpleSpin(r.number, r.rotationHours * 3600);
                 var b = Add(new Body("mp_" + r.number, r.name, r.en, kind, Sun, radius, radius, radius, gm, false,
                     ObservationGrades.For(r.en, r.kind), orbit, rot, orbit.SemiMajorAxis));
-                b.MassEstimated = r.en != "Pluto";
+                b.MassEstimated = !(knownGm > 0);
                 var belt = r.aAu < 6 ? MainBelt : KuiperBelt;
                 if (r.aAu >= WorldTuning.MainBeltInnerAu && r.aAu <= WorldTuning.MainBeltOuterAu || r.aAu >= WorldTuning.KuiperInnerAu)
                     belt.Notable.Add(b);

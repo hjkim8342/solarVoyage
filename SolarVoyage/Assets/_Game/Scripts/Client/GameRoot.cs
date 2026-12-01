@@ -29,6 +29,8 @@ namespace SolarVoyage.Client
         public Camera Cam { get; private set; }
         public List<BodyView> Views { get; } = new();
         public AsteroidView Asteroids { get; private set; }
+        /// <summary>이름 있는 소천체 (클릭으로 고를 수 있는 것).</summary>
+        public MinorCatalog Catalog { get; private set; }
         public bool Overlay { get; set; } = true;
         public bool ListOpen { get; set; }
         public bool HelpOpen { get; set; }
@@ -78,11 +80,8 @@ namespace SolarVoyage.Client
 
             _world = new GameObject("World").transform;
             foreach (var b in System.Bodies)
-            {
-                var v = new BodyView(b, _world);
-                Views.Add(v);
-                _viewOf[b] = v;
-            }
+                AddView(b);
+            Catalog = MinorCatalog.Load(Path.Combine(dataDir, "minor_catalog.bin"));
             _sky = new SkyView(dataDir);
             Asteroids = new AsteroidView(dataDir);
             _dots = new DotsView();
@@ -350,6 +349,50 @@ namespace SolarVoyage.Client
         }
 
         /// <summary>클릭으로 고르기: 천체 원 + 여유 28픽셀, 겹치면 화면에서 작은 것.</summary>
+        private void AddView(Body b)
+        {
+            if (_viewOf.ContainsKey(b))
+                return;
+            var v = new BodyView(b, _world);
+            Views.Add(v);
+            _viewOf[b] = v;
+        }
+
+        /// <summary>이름 있는 소천체 하나를 천체로 만들어 고른다 (목록 · 검색에서도 쓴다).</summary>
+        public Body SelectCatalog(int i)
+        {
+            var b = System.Materialize(Catalog, i);
+            AddView(b);
+            Selection.Select(b);
+            return b;
+        }
+
+        /// <summary>화면 위치 근처의 이름 있는 소천체 (없으면 -1). 이름 없는 점은 고르지 않는다.</summary>
+        private int PickCatalog(Vector2 screen, float radiusPx)
+        {
+            if (Catalog == null || Catalog.Count == 0)
+                return -1;
+            var camPos = Rig.Position;
+            var sun = System.Sun.Position;
+            var t = Clock.Seconds;
+            var best = -1;
+            var bestD = radiusPx;
+            for (var i = 0; i < Catalog.Count; i++)
+            {
+                var rel = (sun + Catalog.HeliocentricPosition(i, t) - camPos).ToVector3();
+                var sp = Cam.WorldToScreenPoint(rel);
+                if (sp.z <= 0)
+                    continue;
+                var d = Vector2.Distance(new Vector2(sp.x, sp.y), screen);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
         private void PickAt(Vector2 screen)
         {
             BodyView best = null;
@@ -365,7 +408,13 @@ namespace SolarVoyage.Client
                     best = v;
             }
             if (best != null)
+            {
                 Selection.Select(best.Body);
+                return;
+            }
+            var c = PickCatalog(screen, 14f);
+            if (c >= 0)
+                SelectCatalog(c);
             else
                 Selection.Clear();
         }

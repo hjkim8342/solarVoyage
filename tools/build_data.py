@@ -93,6 +93,48 @@ def build_minor():
     print(f"minor planets: {len(recs)} (common epoch JD {common}), named {len(named)}")
 
 
+def build_catalog():
+    """Named minor planets (MPC readable designation "(n) Name"): selectable in game. Orbit + H only;
+    size is estimated from H in game. Curated ones (NAMED) also appear here so picking finds them."""
+    path = os.path.join(RAW, "MPCORB.DAT.gz")
+    rows = []
+    started = False
+    with gzip.open(path, "rt", encoding="latin-1") as f:
+        for line in f:
+            if not started:
+                started = line.startswith("-----")
+                continue
+            if len(line) < 194 or not line[0].strip():
+                continue
+            readable = line[166:194].strip()
+            if not readable.startswith("("):
+                continue
+            name = readable[readable.index(")") + 1:].strip()
+            if not name or name[0].isdigit():  # provisional designation, not a name
+                continue
+            try:
+                num = int(readable[1:readable.index(")")])
+                H = float(line[8:13]) if line[8:13].strip() else 18.0
+                ep = unpack_epoch(line[20:25].strip())
+                M, w, node, inc, e = (float(line[26:35]), float(line[37:46]), float(line[48:57]),
+                                      float(line[59:68]), float(line[70:79]))
+                n, a = float(line[80:91]), float(line[92:103])
+            except ValueError:
+                continue
+            if e >= 1 or a <= 0:
+                continue
+            rows.append((num, name, H, ep, a, e, inc, node, w, M, n))
+    rows.sort(key=lambda r: r[0])
+    with open(os.path.join(OUT, "minor_catalog.bin"), "wb") as out:
+        out.write(b"SVMC")
+        out.write(struct.pack("<i", len(rows)))
+        for num, name, H, ep, a, e, inc, node, w, M, n in rows:
+            nb = name.encode("utf-8")[:255]
+            out.write(struct.pack("<if8dB", num, H, ep, a, e, inc, node, w, M, n, len(nb)))
+            out.write(nb)
+    print(f"named minor planets (selectable catalog): {len(rows)}")
+
+
 # ---------------------------------------------------------------- satellites
 KO = {"Moon": "달", "Phobos": "포보스", "Deimos": "데이모스", "Io": "이오", "Europa": "유로파", "Ganymede": "가니메데",
       "Callisto": "칼리스토", "Amalthea": "아말테아", "Himalia": "히말리아", "Thebe": "테베", "Metis": "메티스",
@@ -184,6 +226,10 @@ def build_stars():
 
 
 if __name__ == "__main__":
-    build_sats()
-    build_stars()
-    build_minor()
+    if sys.argv[1:] == ["catalog"]:
+        build_catalog()
+    else:
+        build_sats()
+        build_stars()
+        build_minor()
+        build_catalog()

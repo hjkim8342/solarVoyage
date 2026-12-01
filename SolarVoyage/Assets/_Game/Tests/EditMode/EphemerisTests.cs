@@ -135,5 +135,34 @@ namespace SolarVoyage.Tests
             Assert.AreEqual(11.19e3, BodyFacts.EscapeSpeed(e), 30);
             Assert.AreEqual("1.90×10²⁷", BodyFacts.Sci(1.898e27));
         }
+
+        [Test]
+        public void MinorCatalog_NamedOnly_Materializes()
+        {
+            var dir = System.IO.Path.Combine(UnityEngine.Application.streamingAssetsPath, "data");
+            var cat = MinorCatalog.Load(System.IO.Path.Combine(dir, "minor_catalog.bin"));
+            Assert.Greater(cat.Count, 20000, "이름 있는 소천체 2만 개 이상");
+            var sys = SolarSystem.Build(System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "satellites.json")),
+                System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "minor_named.json")));
+            sys.Update(0);
+            int ceres = -1, nysa = -1;
+            for (var i = 0; i < cat.Count; i++)
+            {
+                if (cat.Number(i) == 1) ceres = i;
+                if (cat.Number(i) == 44) nysa = i;
+            }
+            Assert.AreEqual("Ceres", cat.Name(ceres));
+            // 이미 있는 천체(세레스)는 그대로 돌려준다
+            Assert.AreSame(sys.Find("mp_1"), sys.Materialize(cat, ceres));
+            // 새 천체: 이름, 궤도, 크기 추정
+            var n = sys.Materialize(cat, nysa);
+            Assert.AreEqual("Nysa", n.Name);
+            Assert.IsTrue(n.SizeEstimated && n.MassEstimated);
+            Assert.AreEqual(2.42, n.Orbit.SemiMajorAxis / Units.AU, 0.02);
+            Assert.AreEqual(n.Orbit.SemiMajorAxis, (n.Position - sys.Sun.Position).Magnitude, n.Orbit.SemiMajorAxis * 0.3);
+            Assert.AreSame(n, sys.Materialize(cat, nysa), "두 번 넣지 않는다");
+            // H로 지름 추정: 세레스(H 3.3)면 수백 km
+            Assert.That(MinorCatalog.DiameterFromH(cat.H(ceres)), Is.InRange(600, 1200));
+        }
     }
 }

@@ -581,11 +581,13 @@ namespace SolarVoyage.Client.Ui
                 _cardKind.text = Fmt.Kind(b);
                 _cardName.text = b.Name;
                 _cardEn.text = b.English != b.Name ? b.English : "";
+                if (b.Id.StartsWith("mp_"))
+                    _cardEn.text = (_cardEn.text.Length > 0 ? _cardEn.text + "  ·  " : "") + $"소행성 번호 {b.Id.Substring(3)}";
                 var d = (b.Position - ship.Position).Magnitude - b.Radius;
                 _cardDist.text = Fmt.Distance(d);
                 _cardLight.text = Fmt.LightTime(d);
                 var t = g.Clock.Seconds;
-                var est = b.SizeEstimated ? "  (추정)" : "";
+                var est = b.SizeEstimated ? (b.Id.StartsWith("mp_") ? "  (밝기로 추정)" : "  (추정)") : "";
                 var moons = b.Children.Count(c => c.Kind == BodyKind.Moon);
                 if (moons > 0)
                     _cardEn.text = (_cardEn.text.Length > 0 ? _cardEn.text + "  ·  " : "") + $"위성 {moons}개";

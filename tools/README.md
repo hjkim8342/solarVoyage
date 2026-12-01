@@ -17,6 +17,7 @@ python3 tools/build_data.py
 만드는 것:
 - `minor_planets.bin` — 소천체 약 159만 개 (a, e, i, Ω, ω, M0, H; 공통 기원으로 맞춤)
 - `minor_named.json` — 이름 있는 소천체 22개 (세레스, 명왕성 등; 크기 · 자전은 스크립트 안 표)
+- `minor_catalog.bin` — 이름 있는 소천체 약 2.6만 개 (번호, 이름, H, 궤도 요소). 게임에서 클릭해 고를 수 있는 것은 이것뿐이다 (`python3 tools/build_data.py catalog`로 이것만 만들 수 있다)
 - `satellites.json` — 위성 461개
 - `stars.bin` — 별 약 11.8만 개
 
