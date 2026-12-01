@@ -288,7 +288,7 @@ namespace SolarVoyage.Client
                 return 0.7f;
             if (Ship.Autopilot != AutopilotMode.None)
                 return Mathf.Max(Mathf.Abs(Ship.Throttle), 0.15f); // 자동 이동이 쓰는 추력 그대로
-            var moving = Ship.Speed > 0.5 || global::System.Math.Abs(Ship.StrafeSpeed) > 0.5;
+            var moving = Ship.Speed > 0.5;
             return Mathf.Max(Mathf.Abs(Ship.Throttle), moving ? 0.35f : 0f);
         }
 
@@ -336,8 +336,6 @@ namespace SolarVoyage.Client
             input.ThrottleDown = kb.eKey.isPressed;
             input.Stop = kb.xKey.wasPressedThisFrame;
             input.Boost = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-            var ctrlDown = Application.platform is RuntimePlatform.OSXEditor or RuntimePlatform.OSXPlayer ? kb.ctrlKey.isPressed : kb.ctrlKey.isPressed && !kb.vKey.isPressed;
-            input.Strafe = (kb.spaceKey.isPressed ? 1 : 0) - (ctrlDown ? 1 : 0);
             input.Level = kb.rKey.isPressed;
 
             if (mouse != null)

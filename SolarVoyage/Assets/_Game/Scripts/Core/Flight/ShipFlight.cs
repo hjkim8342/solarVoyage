@@ -37,8 +37,6 @@ namespace SolarVoyage.Core.Flight
         public Quaternion Rotation { get; private set; } = Quaternion.identity;
         /// <summary>기수 방향 속도 (m/s, 기준 좌표 기준). 음수 = 후진.</summary>
         public double Speed { get; private set; }
-        /// <summary>위아래 평행 이동 속도 (m/s).</summary>
-        public double StrafeSpeed { get; private set; }
         /// <summary>
         /// 스로틀 -0.25 ~ 1 = 추력 (3g의 몇 %). 자동 이동 중에는 자동 이동이 쓰는 추력 (−1 ~ 1, 감속은 −). 속도 상한은 없다: 밀고 있는 동안 계속 빨라지고 (광속의 99%까지),
         /// 0이면 엔진을 끄고 그 속도로 관성 비행한다 (2026-12-01, 사용자 결정: 기술로 제한하는 것은 가속도뿐).
@@ -93,7 +91,7 @@ namespace SolarVoyage.Core.Flight
         public Vec3d Forward => Vec3d.Rotate(Rotation, new Vec3d(0, 0, 1));
         public Vec3d Up => Vec3d.Rotate(Rotation, new Vec3d(0, 1, 0));
         /// <summary>기준 좌표에 대한 속도 벡터.</summary>
-        public Vec3d RelativeVelocity => Forward * Speed + Up * StrafeSpeed;
+        public Vec3d RelativeVelocity => Forward * Speed;
         /// <summary>태양계 기준 속도.</summary>
         public Vec3d Velocity => RelativeVelocity + (_frame != null ? _frame.Velocity : Vec3d.Zero);
         public Body Frame => _frame;
@@ -204,7 +202,7 @@ namespace SolarVoyage.Core.Flight
             SetFrame(null);
             Throttle = 0;
             Boosting = false;
-            FastStopping = Speed != 0 || StrafeSpeed != 0;
+            FastStopping = Speed != 0;
             Notice?.Invoke("정지 — 제자리에 섭니다");
         }
 
@@ -254,7 +252,6 @@ namespace SolarVoyage.Core.Flight
                 Orbiting = false;
                 // 선회를 풀면 그 자리에서 멈춘다. 기본은 그 천체 기준 (선회 중 T로 껐으면 태양계 기준).
                 Speed = 0;
-                StrafeSpeed = 0;
                 if (_followBeforeOrbit && Target != null)
                 {
                     SetFrame(Target);
@@ -361,7 +358,8 @@ namespace SolarVoyage.Core.Flight
             Boosting = false;
             if (Autopilot == AutopilotMode.Approach || Autopilot == AutopilotMode.Orbit)
             {
-                _cruise = System.Math.Min(_cruise, SpeedLimit);
+                // 현재 기술: 192 km/s로 낮춘다. 성간 추진으로 돌아오면 출발할 때처럼 광속의 99%까지.
+                _cruise = p == Propulsion.PresentDay ? System.Math.Min(_cruise, SpeedLimit) : SpeedLimit;
                 if (Speed > SpeedLimit)
                     _brake = System.Math.Max(_brake, FlightTuning.BoostAccel);
             }
@@ -482,9 +480,6 @@ namespace SolarVoyage.Core.Flight
                     Speed = System.Math.Clamp(Speed + Throttle * FlightTuning.ThrottleAccel * dt, -SpeedLimit, SpeedLimit);
                 }
             }
-
-            var strafeTarget = input.Strafe * FlightTuning.StrafeSpeed;
-            StrafeSpeed = MoveTowards(StrafeSpeed, FastStopping ? 0 : strafeTarget, FlightTuning.StrafeAccel * dt);
         }
 
         private static double MoveTowards(double v, double target, double maxDelta)
@@ -570,7 +565,6 @@ namespace SolarVoyage.Core.Flight
             {
                 Position = goal;
                 Speed = 0;
-                StrafeSpeed = 0;
                 if (Autopilot == AutopilotMode.Orbit)
                 {
                     StartOrbit();
@@ -590,7 +584,6 @@ namespace SolarVoyage.Core.Flight
                 return;
             }
             Speed = v;
-            StrafeSpeed = 0;
             Move(dir * travel, system, goal);
         }
 
@@ -896,7 +889,6 @@ namespace SolarVoyage.Core.Flight
             if (Autopilot != AutopilotMode.None)
                 CancelAutopilot();
             Speed = 0;
-            StrafeSpeed = 0;
             Throttle = 0;
             Boosting = false;
             Notice?.Invoke("태양계 끝 (태양에서 100 AU) — 더 바깥으로는 갈 수 없습니다");
@@ -908,7 +900,6 @@ namespace SolarVoyage.Core.Flight
             Position = position;
             Rotation = rotation;
             Speed = 0;
-            StrafeSpeed = 0;
             if (_frame != null)
                 _offset = position - _frame.Position;
         }

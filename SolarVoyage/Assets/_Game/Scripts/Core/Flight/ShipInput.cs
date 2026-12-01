@@ -11,14 +11,12 @@ namespace SolarVoyage.Core.Flight
         public bool Boost;
         /// <summary>X를 이번 프레임에 누름 (빠른 정지).</summary>
         public bool Stop;
-        /// <summary>Space(+1) / Ctrl(-1).</summary>
-        public float Strafe;
         /// <summary>R을 누르고 있음 (수평 맞추기).</summary>
         public bool Level;
 
         /// <summary>직접 조종 키를 하나라도 눌렀는지 (자동 이동 · 선회를 푼다).</summary>
         public ShipInput WithoutBoost() { var c = this; c.Boost = false; return c; }
 
-        public bool AnyManual => Pitch != 0 || Yaw != 0 || Roll != 0 || ThrottleUp || ThrottleDown || Boost || Stop || Strafe != 0;
+        public bool AnyManual => Pitch != 0 || Yaw != 0 || Roll != 0 || ThrottleUp || ThrottleDown || Boost || Stop;
     }
 }

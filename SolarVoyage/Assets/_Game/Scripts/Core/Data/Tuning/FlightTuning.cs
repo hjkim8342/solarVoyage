@@ -26,9 +26,6 @@ namespace SolarVoyage.Core.Data.Tuning
         public const double BoostSeconds = 10.0;
         public const double BoostAccel = MaxSpeed / BoostSeconds;
 
-        /// <summary>위 · 아래 평행 이동 속도 (m/s). 우주선 진행 속도에 더해진다.</summary>
-        public const double StrafeSpeed = 200.0;
-        public const double StrafeAccel = 3 * Units.G0;
 
         /// <summary>회전 최대 각속도 (도/초) · 각가속도 (도/초²).</summary>
         public const float PitchRate = 40f, YawRate = 40f, RollRate = 70f;

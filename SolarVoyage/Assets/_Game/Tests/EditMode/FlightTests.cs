@@ -131,6 +131,25 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void Propulsion_BackToInterstellar_DuringApproach_CruisesAboveLimitAgain()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var ship = NewShip();
+            ship.ToggleApproach(s.Find("neptune"), null);
+            const double maxWarp = 365.25 * 86400 / 60;
+            ship.Step(default, 1f / 60, maxWarp / 60, s);
+            ship.SetPropulsion(Propulsion.PresentDay);
+            ship.Step(default, 1f / 60, maxWarp / 60, s);
+            Assert.AreEqual(FlightTuning.PresentDayMaxSpeed, ship.Speed, 1);
+            ship.SetPropulsion(Propulsion.Interstellar);
+            for (var i = 0; i < 10; i++)
+                ship.Step(default, 1f / 60, maxWarp / 60, s);
+            Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot);
+            Assert.Greater(ship.Speed, 10 * FlightTuning.PresentDayMaxSpeed, "B를 두 번 눌러 돌아오면 다시 3g로 가속한다 (192 km/s에 묶이지 않음)");
+        }
+
+        [Test]
         public void Approach_LongTrip_AcceleratesHalfwayThenBrakes()
         {
             var s = TestData.System;
