@@ -31,3 +31,6 @@
 
 # Unity 테스트 실행이 남기는 임시 장면
 /SolarVoyage/Assets/InitTestScene*
+
+# 실행 파일 (GitHub Releases에 올린다)
+/Builds/

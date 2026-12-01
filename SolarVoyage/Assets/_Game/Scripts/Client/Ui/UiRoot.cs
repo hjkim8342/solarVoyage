@@ -69,6 +69,8 @@ namespace SolarVoyage.Client.Ui
             Panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
             Panel.match = 0.5f;
             Panel.clearColor = false;
+            // 실행 파일에서는 테마가 없으면 기본 컨트롤(목록 스크롤 등)이 그려지지 않는다.
+            Panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("UI/RuntimeTheme");
             gameObject.SetActive(false);
             _doc = gameObject.AddComponent<UIDocument>();
             _doc.panelSettings = Panel;

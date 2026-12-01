@@ -1,0 +1,27 @@
+# solarVoyage
+
+실제 크기의 태양계를 날아다니는 여행 · 탐험 게임 (Unity 6, URP).
+
+## 실행 파일 받기
+
+[Releases](https://github.com/hjkim8342/solarVoyage/releases)에서 최신 버전의 zip을 받는다.
+
+| 파일 | 실행 |
+|---|---|
+| `SolarVoyage-macOS.zip` | 압축을 풀고 `SolarVoyage.app`을 **오른쪽 클릭 → 열기** (서명이 없어 처음 한 번은 이렇게 열어야 한다). Apple Silicon · Intel 모두 |
+| `SolarVoyage-Windows.zip` | 압축을 풀고 `SolarVoyage.exe` 실행 (64비트). "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행** |
+
+실행 파일은 용량이 커서(각 약 350 MB) 저장소가 아니라 Releases에 붙인다.
+
+## 직접 빌드
+
+```
+Unity -batchmode -quit -projectPath SolarVoyage -executeMethod SolarVoyage.EditorTools.BuildPlayers.Mac -buildOut Builds
+Unity -batchmode -quit -projectPath SolarVoyage -executeMethod SolarVoyage.EditorTools.BuildPlayers.Windows -buildOut Builds
+```
+
+에디터 메뉴 **SolarVoyage → Build**로도 만들 수 있다.
+
+## 문서
+
+`docs/`의 HTML (기획, 조작법, 구현 등). 데이터 만들기는 `tools/README.md`.
