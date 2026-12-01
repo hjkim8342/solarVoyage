@@ -133,6 +133,16 @@ namespace SolarVoyage.Tests
             _g.Rig.Zoom = 3.5f;
             _g.Rig.Orbit = new Vector2(14, 135);
             yield return Shot("23_ship_boost");
+
+            // 선택 시점: 고른 천체 둘레를 돈다
+            var jupiter = _g.System.Find("jupiter");
+            Selection.Select(jupiter);
+            _g.Rig.SetMode(ViewMode.Selected, _g.Ship.Rotation, _g.Ship.Position, jupiter);
+            yield return Settle("24_view_selected_jupiter");
+            _g.Rig.Orbit = new Vector2(20, _g.Rig.Orbit.y + 120);
+            _g.Rig.PivotZoom = 0.6f;
+            yield return Settle("24b_view_selected_jupiter_turned");
+            _g.Rig.SetMode(ViewMode.Chase, _g.Ship.Rotation, _g.Ship.Position, jupiter);
         }
 
         /// <summary>천체 근처 (반지름 × k), 태양 쪽에서 sunSide 비율, 카메라 기울기 · 방위 오프셋.</summary>

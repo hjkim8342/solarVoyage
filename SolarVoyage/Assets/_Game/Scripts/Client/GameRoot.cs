@@ -166,7 +166,7 @@ namespace SolarVoyage.Client
         /// <summary>자유 시점 카메라가 이 천체 쪽을 보게.</summary>
         public void LookAt(Body b)
         {
-            if (Rig.ChaseView)
+            if (Rig.Mode != ViewMode.Free)
                 return;
             var d = (b.Position - Ship.Position).Normalized;
             Rig.Orbit = new Vector2(Mathf.Clamp(-(float)(global::System.Math.Asin(d.y) * Units.RadToDeg) + 8f, -85f, 85f),
@@ -205,8 +205,10 @@ namespace SolarVoyage.Client
 
         public void CmdChaseView()
         {
-            Rig.ToggleChase(Ship.Rotation);
-            Notices.Show(Rig.ChaseView ? "고정 시점" : "자유 시점");
+            var wanted = Rig.Mode == ViewMode.Free;
+            Rig.NextMode(Ship.Rotation, Ship.Position, Selection.Body);
+            Notices.Show(Rig.Mode == ViewMode.Selected ? $"선택 시점 — {Selection.Body.Name} 둘레"
+                : wanted ? "고정 시점 (선택 시점은 천체를 고른 뒤에)" : Rig.ModeName);
         }
 
         // ── 프레임 ─────────────────────────────────────────
@@ -229,7 +231,7 @@ namespace SolarVoyage.Client
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
             Ship.Step(input, realDt, gameDt, System);
-            Rig.Update(Ship.Position, Ship.Rotation, realDt);
+            Rig.Update(Ship.Position, Ship.Rotation, Selection.Body, realDt);
             Render(realDt);
         }
 
@@ -239,7 +241,7 @@ namespace SolarVoyage.Client
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
             Ship.Step(input, realDt, gameDt, System);
-            Rig.Update(Ship.Position, Ship.Rotation, 10f);
+            Rig.Update(Ship.Position, Ship.Rotation, Selection.Body, 10f);
             Render(realDt);
         }
 

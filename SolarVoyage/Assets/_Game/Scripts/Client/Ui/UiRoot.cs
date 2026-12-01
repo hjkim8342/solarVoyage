@@ -375,7 +375,7 @@ namespace SolarVoyage.Client.Ui
             {
                 (new[] { "드래그" }, "시점 회전"),
                 (new[] { "휠" }, "거리 — 끝까지 빼면 태양계 전체"),
-                (new[] { "V" }, "고정 시점 / 자유 시점"),
+                (new[] { "V" }, "시점: 고정 → 자유 → 선택(고른 천체 둘레)"),
                 (new[] { "⌘V" }, "궤도선 · 이름표 켜기 / 끄기"),
             }),
         };
@@ -618,7 +618,7 @@ namespace SolarVoyage.Client.Ui
             var f = s.Rotation * Vector3.forward;
             var heading = Mathf.Repeat(Mathf.Atan2(f.z, f.x) * Mathf.Rad2Deg, 360f);
             var pitch = Mathf.Asin(Mathf.Clamp(f.y, -1, 1)) * Mathf.Rad2Deg;
-            _where2.text = $"방위 {heading:0}°  ·  기수 {pitch:+0;-0;0}°  ·  {(g.Rig.ChaseView ? "고정 시점" : "자유 시점")}";
+            _where2.text = $"방위 {heading:0}°  ·  기수 {pitch:+0;-0;0}°  ·  {g.Rig.ModeName}";
         }
 
         // ── 천체 이름표 ─────────────────────────────────────
