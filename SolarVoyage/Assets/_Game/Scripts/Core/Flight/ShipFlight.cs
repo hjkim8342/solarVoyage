@@ -19,7 +19,7 @@ namespace SolarVoyage.Core.Flight
     /// 우주선 비행 (06 문서).
     /// - 속도: 스로틀은 추력 (지금 기술 수준 3g, 속도 상한 없음 — 관성 비행), Shift 부스트는 10초 안에 광속의 99%까지, 떼면 그 속도 유지.
     ///   X는 10초 안에 멈춘다. 진행 방향은 기수 방향을 바로 따른다 (중력 없음, 직선 비행).
-    /// - 기준 좌표: 따라가기(T)나 선회 중이면 그 천체 기준, 아니면 태양계 기준. 속도는 기준 좌표에 대한 값.
+    /// - 기준 좌표: F로 도착해 따라가거나 선회 중이면 그 천체 기준, 아니면 태양계 기준. 속도는 기준 좌표에 대한 값.
     /// - 회전 · 스로틀 조작은 현실 시간, 속도 · 위치는 게임 시간으로 움직인다 (배속을 걸어도 조종감은 같다).
     /// </summary>
     /// <summary>추진 방식 (B로 바꾼다).</summary>
@@ -78,9 +78,6 @@ namespace SolarVoyage.Core.Flight
         private double _cruise; // 자동 이동 순항 속도 (기본 = 상한 없음(광속의 99%), 부스트를 떼면 그 속도)
         private bool _throttleDetent;
         private double _brake;  // 자동 이동 감속 (기본 3g, 부스트로 얻은 속도는 부스트 빠르기로)
-        private bool _followBeforeOrbit;
-        /// <summary>선회를 풀면 그 천체를 따라갈지 (선회 중 T로 바꾼다).</summary>
-        public bool FollowAfterOrbit => _followBeforeOrbit;
 
         public ShipFlight(Vec3d position, Quaternion rotation)
         {
@@ -98,32 +95,10 @@ namespace SolarVoyage.Core.Flight
 
         // ── 명령 ───────────────────────────────────────────
 
-        // 명령은 서로 바로 바뀐다: F · G · T · X 중 무엇을 누르든 하던 일을 멈추고 바로 새 명령을 한다.
+        // 명령은 서로 바로 바뀐다: F · G · X 중 무엇을 누르든 하던 일을 멈추고 바로 새 명령을 한다.
         // 같은 명령을 같은 대상에 다시 누르면 끈다.
 
-        /// <summary>
-        /// T: 따라가기. 하던 자동 이동 · 선회는 바로 멈추고 이 천체를 따라간다.
-        /// 선회 거리(반지름 3배)보다 멀면 거기까지 가서 붙는다 (true 반환). 가까우면 그 자리에서 붙는다.
-        /// </summary>
-        public bool Follow(Body body)
-        {
-            if (body == null)
-                return false;
-            var approachingIt = Autopilot == AutopilotMode.Approach && Target == body;
-            if (!approachingIt)
-                CancelAutopilot();
-            FollowBody = body;
-            var far = (Position - body.Position).Magnitude > StopDistance(body) * 1.05;
-            if (approachingIt)
-                return true;
-            if (far)
-                StartApproach(body, null);
-            else
-                SetFrame(body);
-            return far;
-        }
-
-        /// <summary>T를 다시: 따라가기 끄기. 그 천체로 가는 중이었으면 그것도 멈춘다. 그 자리(태양계 기준)에 남는다.</summary>
+        /// <summary>따라가기 끄기. 그 천체로 가는 중이었으면 그것도 멈춘다. 그 자리(태양계 기준)에 남는다.</summary>
         public void Unfollow()
         {
             var b = FollowBody;
@@ -182,7 +157,6 @@ namespace SolarVoyage.Core.Flight
             if (body == null)
                 return;
             CancelAutopilot();
-            _followBeforeOrbit = true; // 선회를 풀면 그 천체를 따라간다 (선회 중 T로 끌 수 있다)
             Autopilot = AutopilotMode.Orbit;
             Target = body;
             OrbitRadius = ChooseOrbitRadius(body);
@@ -191,7 +165,7 @@ namespace SolarVoyage.Core.Flight
         }
 
         /// <summary>
-        /// X: 제자리 정지. F · G 자동 이동, 선회, T 따라가기를 모두 멈추고 그 자리(태양계 기준)에 선다 (2026-12-01).
+        /// X: 제자리 정지. F · G 자동 이동, 선회, 따라가기를 모두 멈추고 그 자리(태양계 기준)에 선다 (2026-12-01).
         /// 배속을 올리면 천체는 제 궤도를 따라 떠나간다.
         /// </summary>
         public void StopHere(SolarSystem system)
@@ -250,9 +224,9 @@ namespace SolarVoyage.Core.Flight
             if (wasOrbit)
             {
                 Orbiting = false;
-                // 선회를 풀면 그 자리에서 멈춘다. 기본은 그 천체 기준 (선회 중 T로 껐으면 태양계 기준).
+                // 선회를 풀면 그 자리에서 멈춘다. 그 천체 기준으로 따라간다.
                 Speed = 0;
-                if (_followBeforeOrbit && Target != null)
+                if (Target != null)
                 {
                     SetFrame(Target);
                     FollowBody = Target;
@@ -573,7 +547,7 @@ namespace SolarVoyage.Core.Flight
                 {
                     var arrived = Target;
                     var belt = TargetBelt;
-                    // 도착하면 그 천체를 따라간다 (안 그러면 배속을 올릴 때 천체가 떠나 버린다). T로 끌 수 있다.
+                    // 도착하면 그 천체를 따라간다 (안 그러면 배속을 올릴 때 천체가 떠나 버린다).
                     if (arrived != null)
                         FollowBody = arrived;
                     CancelAutopilot();

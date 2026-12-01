@@ -1,6 +1,6 @@
 namespace SolarVoyage.Core.Data.Tuning
 {
-    /// <summary>자동 이동(F) · 선회(G) · 따라가기(T) 수치 (06 문서 1 · 2번). 모두 임시값.</summary>
+    /// <summary>자동 이동(F) · 선회(G) 수치 (06 문서 1 · 2번). 모두 임시값.</summary>
     public static class NavigationTuning
     {
         /// <summary>멈추는 거리 · 선회 반지름 = 천체 중심에서 반지름의 3배.</summary>

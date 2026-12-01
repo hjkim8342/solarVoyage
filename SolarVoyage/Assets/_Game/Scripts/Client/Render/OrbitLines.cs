@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 
 namespace SolarVoyage.Client.Render
 {
-    /// <summary>궤도선 · 진행 방향 선 (전술 오버레이에 포함, Cmd/Ctrl+V로 켜고 끔).</summary>
+    /// <summary>궤도선 · 진행 방향 선 (전술 오버레이에 포함, T로 켜고 끔).</summary>
     public sealed class OrbitLines
     {
         private const int Samples = 384;

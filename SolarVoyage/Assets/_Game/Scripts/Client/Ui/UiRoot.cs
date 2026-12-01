@@ -34,7 +34,7 @@ namespace SolarVoyage.Client.Ui
         private VisualElement _card, _cardRows;
         private Label _cardKind, _cardName, _cardEn, _cardDist, _cardLight;
         // 이동 · 시점 패널 (카드 아래)
-        private VisualElement _nav, _actApproach, _actOrbit, _actFollow;
+        private VisualElement _nav, _actApproach, _actOrbit;
         private Label _navTrip;
         private readonly Dictionary<ViewMode, VisualElement> _viewSeg = new();
         private VisualElement _segOverlayOn, _segOverlayOff;
@@ -219,7 +219,6 @@ namespace SolarVoyage.Client.Ui
             var actions = Box(_nav, "actions");
             _actApproach = Action(actions, "F", "가기", () => GameRoot.Instance.CmdApproach());
             _actOrbit = Action(actions, "G", "선회", () => GameRoot.Instance.CmdOrbit());
-            _actFollow = Action(actions, "T", "따라가기", () => GameRoot.Instance.CmdFollow());
             var vh = Box(_nav, "nav-head", "nav-head-view", "row");
             Text(vh, "caps", "시점");
             Key(vh, "V");
@@ -232,7 +231,7 @@ namespace SolarVoyage.Client.Ui
             }
             var oh = Box(_nav, "nav-head", "nav-head-view", "row");
             Text(oh, "caps", "표시");
-            Key(oh, Application.platform is RuntimePlatform.OSXEditor or RuntimePlatform.OSXPlayer ? "⌘V" : "Ctrl+V");
+            Key(oh, "T");
             var oseg = Box(_nav, "seg");
             _segOverlayOn = Text(oseg, "seg-item", "궤도선 · 이름표");
             _segOverlayOn.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdToggleOverlay(true));
@@ -498,7 +497,6 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "M" }, "천체 목록 — 누르면 선택, 두 번 누르면 가기"),
                 (new[] { "F" }, "고른 천체로 가기 — 지금 기술 속도, Shift로 부스트. 도착하면 따라가기. 다른 천체를 고르고 누르면 바로 그쪽으로"),
                 (new[] { "G" }, "고른 천체를 위성처럼 선회 (하던 일은 바로 멈춘다)"),
-                (new[] { "T" }, "천체 따라가기 — 하던 일을 멈추고 바로 따라간다. 멀면 선회 거리까지 가서 붙는다 / 다시 누르면 끄기"),
                 (new[] { "클릭" }, "천체 고르기 · 빈 곳은 해제"),
             }),
             ("시간", new[]
@@ -526,7 +524,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "드래그" }, "시점 회전"),
                 (new[] { "휠" }, "거리 — 끝까지 빼면 태양계 전체"),
                 (new[] { "V" }, "시점: 고정 → 자유 → 선택(고른 천체 둘레)"),
-                (new[] { "⌘V" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 이름표 · 표시용 점 없음)"),
+                (new[] { "T" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 이름표 · 표시용 점 없음)"),
             }),
         };
 
@@ -779,11 +777,8 @@ namespace SolarVoyage.Client.Ui
             var selIsTarget = Selection.Body != null ? ship.Target == Selection.Body : Selection.Belt != null && ship.TargetBelt == Selection.Belt;
             _actApproach.EnableInClassList("on", ship.Autopilot == AutopilotMode.Approach && selIsTarget);
             _actOrbit.EnableInClassList("on", ship.Autopilot == AutopilotMode.Orbit && selIsTarget);
-            _actFollow.EnableInClassList("on", ship.FollowBody != null && ship.FollowBody == Selection.Body && ship.Autopilot != AutopilotMode.Orbit);
             _actOrbit.EnableInClassList("pulse", pulse && ship.Autopilot == AutopilotMode.None);
-            _actFollow.EnableInClassList("pulse", pulse && ship.FollowBody == null);
             _actOrbit.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
-            _actFollow.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
             _nav.EnableInClassList("no-sel", !Selection.Has);
             var d = Selection.Body != null ? (Selection.Body.Position - ship.Position).Magnitude - Selection.Body.Radius
                 : Selection.Belt != null ? (Selection.Belt.NearestPoint(ship.Position) - ship.Position).Magnitude : -1;

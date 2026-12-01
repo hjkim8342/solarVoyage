@@ -35,7 +35,7 @@ namespace SolarVoyage.Client
         public CometCatalog Comets { get; private set; }
         /// <summary>
         /// 표시 켬: 궤도선 · 이름표 · 표시용 점(작은 천체도 몇 픽셀로 보이게). 끔 = 실제 크기: 선 · 이름표 · 점 없이
-        /// 천체를 실제 크기로만 그린다 (멀리서는 행성도 거의 안 보이고, 위성 · 소행성은 사라진다). Cmd/Ctrl+V.
+        /// 천체를 실제 크기로만 그린다 (멀리서는 행성도 거의 안 보이고, 위성 · 소행성은 사라진다). T.
         /// </summary>
         public bool Overlay { get; set; } = true;
 
@@ -47,7 +47,7 @@ namespace SolarVoyage.Client
         public bool ListOpen { get; set; }
         public bool HelpOpen { get; set; }
         public bool MenuOpen { get; set; }
-        /// <summary>F로 도착한 뒤 선회 · 따라가기를 밝게 보여 주는 끝 시각 (현실 시간).</summary>
+        /// <summary>F로 도착한 뒤 선회를 밝게 보여 주는 끝 시각 (현실 시간).</summary>
         public float ArrivalHighlightUntil { get; private set; }
         public float Fps { get; private set; }
         public bool Ready { get; private set; }
@@ -199,22 +199,6 @@ namespace SolarVoyage.Client
         /// <summary>X 버튼: 제자리 정지.</summary>
         public void CmdStop() => Ship.StopHere(System);
 
-        public void CmdFollow()
-        {
-            var b = Selection.Body;
-            var orbitMode = Ship.Orbiting || Ship.Autopilot == AutopilotMode.Orbit;
-            if (!orbitMode && Ship.FollowBody != null && (b == null || b == Ship.FollowBody))
-            {
-                Notices.Show($"{Ship.FollowBody.Name} 따라가기 끔");
-                Ship.Unfollow();
-                return;
-            }
-            if (b == null)
-                return;
-            var far = Ship.Follow(b);
-            Notices.Show(far ? $"{b.Name} 따라가기 — 선회 거리까지 가서 붙습니다" : $"{b.Name} 따라가기 켬");
-        }
-
         public void CmdChaseView()
         {
             var wanted = Rig.Mode == ViewMode.Free;
@@ -315,19 +299,13 @@ namespace SolarVoyage.Client
             if (kb.mKey.wasPressedThisFrame)
                 ListOpen = !ListOpen;
 
-            var cmd = Application.platform is RuntimePlatform.OSXEditor or RuntimePlatform.OSXPlayer
-                ? kb.leftCommandKey.isPressed || kb.rightCommandKey.isPressed
-                : kb.ctrlKey.isPressed;
-            if (kb.vKey.wasPressedThisFrame && cmd)
-                CmdToggleOverlay();
-            else if (kb.vKey.wasPressedThisFrame)
-                CmdChaseView();
+            if (kb.vKey.wasPressedThisFrame) CmdChaseView();
+            if (kb.tKey.wasPressedThisFrame) CmdToggleOverlay();
             if (kb.bKey.wasPressedThisFrame) CmdPropulsion();
             if (Ship.Propulsion == Propulsion.PresentDay && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame))
                 Notices.Show("현재 기술에는 부스트가 없습니다 — B로 성간 추진");
             if (kb.fKey.wasPressedThisFrame) CmdApproach();
             if (kb.gKey.wasPressedThisFrame) CmdOrbit();
-            if (kb.tKey.wasPressedThisFrame) CmdFollow();
             if (kb.periodKey.wasPressedThisFrame) Clock.WarpUp();
             if (kb.commaKey.wasPressedThisFrame) Clock.WarpDown();
             if (kb.slashKey.wasPressedThisFrame) Clock.WarpReset();
