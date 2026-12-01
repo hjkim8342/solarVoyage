@@ -31,7 +31,7 @@ namespace SolarVoyage.Core.Flight
         /// <summary>위아래 평행 이동 속도 (m/s).</summary>
         public double StrafeSpeed { get; private set; }
         /// <summary>
-        /// 스로틀 -0.25 ~ 1 = 추력 (3g의 몇 %). 속도 상한은 없다: 밀고 있는 동안 계속 빨라지고 (광속의 99%까지),
+        /// 스로틀 -0.25 ~ 1 = 추력 (3g의 몇 %). 자동 이동 중에는 자동 이동이 쓰는 추력 (−1 ~ 1, 감속은 −). 속도 상한은 없다: 밀고 있는 동안 계속 빨라지고 (광속의 99%까지),
         /// 0이면 엔진을 끄고 그 속도로 관성 비행한다 (2026-12-01, 사용자 결정: 기술로 제한하는 것은 가속도뿐).
         /// </summary>
         public float Throttle { get; private set; }
@@ -521,6 +521,9 @@ namespace SolarVoyage.Core.Flight
             var vWanted = System.Math.Min(_cruise, System.Math.Sqrt(2 * _brake * d));
             var accel = vWanted >= speed ? (Boosting ? FlightTuning.BoostAccel : a) : _brake;
             var v = MoveTowards(speed, vWanted, accel * dt);
+            // 스로틀 표시 = 지금 쓰는 추력 (3g = 100%, 감속은 −, 순항은 0). 짧은 거리는 3g보다 약하게 민다.
+            if (dt > 0)
+                Throttle = (float)System.Math.Clamp((v - speed) / dt / FlightTuning.ThrottleAccel, -1, 1);
             // 남은 시간 (게임 초, 대략).
             EtaSeconds = EtaFrom(d, speed, _cruise, a, _brake);
 

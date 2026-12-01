@@ -266,7 +266,7 @@ namespace SolarVoyage.Client
             if (Ship.FastStopping && Ship.Speed > 0)
                 return 0.7f;
             if (Ship.Autopilot != AutopilotMode.None)
-                return Ship.Speed > 1 ? 0.7f : 0.3f;
+                return Mathf.Max(Mathf.Abs(Ship.Throttle), 0.15f); // 자동 이동이 쓰는 추력 그대로
             var moving = Ship.Speed > 0.5 || global::System.Math.Abs(Ship.StrafeSpeed) > 0.5;
             return Mathf.Max(Mathf.Abs(Ship.Throttle), moving ? 0.35f : 0f);
         }

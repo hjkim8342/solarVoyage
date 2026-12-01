@@ -95,14 +95,21 @@ namespace SolarVoyage.Tests
             var d = (neptune.Position - ship.Position).Magnitude;
             var t = 0.0;
             var peak = 0.0;
+            float throttleUp = 0, throttleDown = 0;
             for (var i = 0; i < 200000 && ship.Autopilot != AutopilotMode.None; i++)
             {
                 t += 60;
                 s.Update(t);
+                var before = ship.Speed;
                 ship.Step(default, 0.02f, 60, s);
                 peak = System.Math.Max(peak, ship.Speed);
+                if (ship.Autopilot != AutopilotMode.None && i == 10) throttleUp = ship.Throttle;
+                if (ship.Autopilot != AutopilotMode.None && ship.Speed < before && ship.Speed > peak * 0.5) throttleDown = ship.Throttle;
             }
             Assert.AreEqual(AutopilotMode.None, ship.Autopilot, "도착");
+            Assert.AreEqual(1f, throttleUp, 1e-3, "가속하는 동안 스로틀 100%");
+            Assert.AreEqual(-1f, throttleDown, 1e-3, "감속하는 동안 스로틀 −100%");
+            Assert.AreEqual(0f, ship.Throttle, "도착하면 0");
             // 3g로 절반 가속 · 절반 감속: 시간 ≈ 2√(d/a), 최고 속도 ≈ √(a·d)
             var a = FlightTuning.ThrottleAccel;
             Assert.AreEqual(2 * System.Math.Sqrt(d / a), t, 0.1 * t);
