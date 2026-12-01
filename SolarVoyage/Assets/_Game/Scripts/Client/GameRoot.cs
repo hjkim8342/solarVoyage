@@ -159,7 +159,7 @@ namespace SolarVoyage.Client
             Ship.Arrived += _ => ArrivalHighlightUntil = Time.unscaledTime + 12f;
             Selection.Select(earth);
             Ship.StartOrbitAt(earth);
-            Ship.Step(default, 0f, 0, 1, System);
+            Ship.Step(default, 0f, 0, System);
             LookAt(earth);
         }
 
@@ -226,10 +226,9 @@ namespace SolarVoyage.Client
             }
 
             var input = InputDisabled ? default : ReadInput();
-            Clock.WarpCap = Ship.WarpCap;
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
-            Ship.Step(input, realDt, gameDt, Clock.Warp, System);
+            Ship.Step(input, realDt, gameDt, System);
             Rig.Update(Ship.Position, Ship.Rotation, realDt);
             Render(realDt);
         }
@@ -237,10 +236,9 @@ namespace SolarVoyage.Client
         /// <summary>테스트용: 프레임을 기다리지 않고 한 단계 진행 + 그리기 준비.</summary>
         public void StepForCapture(ShipInput input, float realDt)
         {
-            Clock.WarpCap = Ship.WarpCap;
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
-            Ship.Step(input, realDt, gameDt, Clock.Warp, System);
+            Ship.Step(input, realDt, gameDt, System);
             Rig.Update(Ship.Position, Ship.Rotation, 10f);
             Render(realDt);
         }

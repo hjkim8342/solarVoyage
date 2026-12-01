@@ -61,7 +61,6 @@
     background-color: rgba(255, 255, 255, 0.14);
 }
 .warp-tick.on { background-color: var(--accent); }
-.warp-tick.capped { background-color: var(--warm); }
 .warp-label { font-size: 13px; letter-spacing: 1px; }
 .epoch { margin-top: 8px; font-size: 11px; letter-spacing: 2px; }
 .epoch-dot { width: 6px; height: 6px; border-radius: 3px; margin-right: 7px; background-color: var(--good); }

@@ -13,9 +13,6 @@ namespace SolarVoyage.Core.Time
         public double Seconds { get; private set; }
         public int WarpIndex { get; private set; }
         public double Warp => WorldTuning.WarpSteps[WarpIndex];
-        /// <summary>자동 이동 · 선회가 정한 배속 상한 (없으면 무한).</summary>
-        public double WarpCap { get; set; } = double.PositiveInfinity;
-        public double EffectiveWarp => System.Math.Min(Warp, WarpCap);
 
         public double JulianDate => Units.J2000Jd + Seconds / Units.Day;
         public double CenturiesSinceJ2000 => Seconds / Units.JulianCentury;
@@ -34,7 +31,7 @@ namespace SolarVoyage.Core.Time
         /// <summary>현실 dt초만큼 흐르게 하고 게임 dt(초)를 돌려준다. 끝(±100만 년)에서 멈춘다.</summary>
         public double Advance(double realDt)
         {
-            var dt = realDt * EffectiveWarp;
+            var dt = realDt * Warp;
             var max = WorldTuning.MaxYearsFromJ2000 * Units.Year;
             var next = System.Math.Min(Seconds + dt, max);
             dt = next - Seconds;

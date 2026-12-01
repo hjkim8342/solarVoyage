@@ -366,7 +366,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "A", "D" }, "왼쪽 / 오른쪽"),
                 (new[] { "Z", "C" }, "좌 / 우 롤"),
                 (new[] { "Q", "E" }, "스로틀 (3g, 최고 192 km/s)"),
-                (new[] { "Shift" }, "부스트 — 현실 10초에 광속의 99%, 떼면 유지"),
+                (new[] { "Shift" }, "부스트 — 10초(게임 시간, 배속 따름)에 광속의 99%, 떼면 유지"),
                 (new[] { "X" }, "제자리 정지 — F · G · 선회 · 따라가기를 모두 멈추고 그 자리에 선다"),
                 (new[] { "R" }, "수평 맞추기"),
                 (new[] { "Space", "Ctrl" }, "위 / 아래 평행 이동"),
@@ -491,14 +491,9 @@ namespace SolarVoyage.Client.Ui
             var c = g.Clock;
             _date.text = Fmt.Date(c.JulianDate);
             _clock.text = Fmt.Clock(c.JulianDate);
-            var capped = c.EffectiveWarp < c.Warp;
             for (var i = 0; i < _warpTicks.Count; i++)
-            {
-                _warpTicks[i].EnableInClassList("on", i <= c.WarpIndex && !capped);
-                _warpTicks[i].EnableInClassList("capped", i <= c.WarpIndex && capped);
-            }
-            _warpLabel.text = capped ? $"{Fmt.Warp(c.Warp)}  →  자동 {Fmt.Warp(System.Math.Round(c.EffectiveWarp))}" : Fmt.Warp(c.Warp);
-            _warpLabel.EnableInClassList("warm", capped);
+                _warpTicks[i].EnableInClassList("on", i <= c.WarpIndex);
+            _warpLabel.text = Fmt.Warp(c.Warp);
             _epochDot.EnableInClassList("estimated", !c.IsRealPosition);
             _epochLabel.text = c.IsRealPosition ? "실제 위치" : "추정 위치";
         }
