@@ -66,12 +66,20 @@ namespace SolarVoyage.Client
         }
 
         /// <summary>선택 시점의 중심을 이 천체로. 우주선 쪽에서 천체를 바라보는 방향으로 시작한다.</summary>
-        public void SetPivot(Body body, Vec3d shipPos)
+        /// <param name="keepDistance">선택 시점에서 다른 천체로 옮길 때: 카메라와 중심 사이 거리(m)를 그대로 둔다
+        /// (새 천체 표면 아래로 들어가거나 최대 거리를 넘으면 그 끝까지만).</param>
+        public void SetPivot(Body body, Vec3d shipPos, bool keepDistance = false)
         {
+            var oldDistance = Pivot != null ? PivotBaseDistance(Pivot) * PivotZoom : 0.0;
             Pivot = body;
             PivotZoom = _smoothPivotZoom = 1f;
             if (body == null)
                 return;
+            if (keepDistance && oldDistance > 0)
+            {
+                var (min, max) = PivotZoomRange(body);
+                PivotZoom = _smoothPivotZoom = Mathf.Clamp((float)(oldDistance / PivotBaseDistance(body)), min, max);
+            }
             var d = body.Position - shipPos;
             if (d.SqrMagnitude < 1)
                 return;
@@ -115,15 +123,21 @@ namespace SolarVoyage.Client
             // 예전에는 입력이 들어온 프레임마다 한 단계씩 바꿔서, 트랙패드로 한 번 쓸면 최대까지 튀었다.
             if (Mode == ViewMode.Selected && Pivot != null)
             {
-                // 표면 바로 위(반지름 1.05배)부터 태양계 전체까지.
-                var baseDist = PivotBaseDistance(Pivot);
-                var min = (float)(Pivot.Radius * 1.05 / baseDist);
-                var max = (float)(BaseDistance * (double)MaxZoom / baseDist);
-                PivotZoom = Mathf.Clamp(PivotZoom * Mathf.Pow(1.12f, -notches), min, Mathf.Max(min, max));
+                var (min, max) = PivotZoomRange(Pivot);
+                PivotZoom = Mathf.Clamp(PivotZoom * Mathf.Pow(1.12f, -notches), min, max);
                 return;
             }
             var step = Zoom < 40f ? 1.075f : 1.2f;
             Zoom = Mathf.Clamp(Zoom * Mathf.Pow(step, -notches), MinZoom, MaxZoom);
+        }
+
+        /// <summary>선택 시점 거리 배수 범위: 표면 바로 위(반지름 1.05배)부터 태양계 전체까지.</summary>
+        private static (float min, float max) PivotZoomRange(Body b)
+        {
+            var baseDist = PivotBaseDistance(b);
+            var min = (float)(b.Radius * 1.05 / baseDist);
+            var max = (float)(BaseDistance * (double)MaxZoom / baseDist);
+            return (min, Mathf.Max(min, max));
         }
 
         /// <summary>선택 시점 기본 거리: 천체 반지름의 3배 (선회 거리와 같다). 아주 작은 천체는 최소 우주선 크기 정도.</summary>
@@ -141,7 +155,7 @@ namespace SolarVoyage.Client
                     Orbit = _shipOrbit;
                 }
                 else
-                    SetPivot(selected, shipPos);
+                    SetPivot(selected, shipPos, keepDistance: true);
             }
             _follow = Quaternion.Slerp(_follow, shipRot, 1f - Mathf.Exp(-10f * dt));
             var k = 1f - Mathf.Exp(-12f * dt);

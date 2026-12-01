@@ -182,7 +182,13 @@ namespace SolarVoyage.Tests
                 }
             }
             Debug.Log($"[Capture] clicked near {target}, selected {Selection.Name}");
+            var beforeDist = CameraRig.PivotBaseDistance(vesta) * 2e4;
             yield return Settle("26b_belt_picked");
+            // 선택 시점에서 다른 천체를 골라도 줌(카메라 ~ 중심 거리)은 그대로
+            var afterDist = CameraRig.PivotBaseDistance(_g.Rig.Pivot) * _g.Rig.PivotZoom;
+            Debug.Log($"[Capture] pivot distance before {beforeDist:E3} m, after {afterDist:E3} m ({_g.Rig.Pivot?.Name})");
+            Assert.AreNotEqual(vesta, _g.Rig.Pivot);
+            Assert.AreEqual(1.0, afterDist / beforeDist, 1e-3);
 
             // 27. 목록 묶음: 접힌 상태 → 카이퍼 벨트(명왕성 위성까지) → 혜성 (핼리 고름)
             var ui = SolarVoyage.Client.Ui.UiRoot.Instance;
