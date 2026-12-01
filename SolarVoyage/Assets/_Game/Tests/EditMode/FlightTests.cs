@@ -65,6 +65,51 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void Throttle_IsThrust_NoSpeedCap_ZeroCoasts()
+        {
+            var ship = NewShip(new Vec3d(30 * Units.AU, 0, 0));
+            Run(ship, new ShipInput { ThrottleUp = true }, FlightTuning.ThrottleChangeSeconds + 0.1);
+            // 100% 추력으로 게임 2시간: 3g × 7200초 ≈ 212 km/s (예전 상한 192 km/s를 넘는다)
+            Run(ship, default, 7200, null, 10);
+            Assert.Greater(ship.Speed, 200_000);
+            // 스로틀 0: 엔진을 끄면 그 속도로 관성 비행
+            Run(ship, new ShipInput { ThrottleDown = true }, FlightTuning.ThrottleChangeSeconds + 1);
+            Assert.AreEqual(0f, ship.Throttle, "0에서 멈춘다 (계속 눌러도 후진으로 넘어가지 않음)");
+            ship.Step(default, 0.02f, 0.02, null);
+            var v = ship.Speed;
+            Run(ship, default, 3600, null, 10);
+            Assert.AreEqual(v, ship.Speed, 1e-6);
+            // 떼고 다시 누르면 후진 추력
+            Run(ship, new ShipInput { ThrottleDown = true }, 1.0);
+            Assert.Less(ship.Throttle, 0f);
+        }
+
+        [Test]
+        public void Approach_LongTrip_AcceleratesHalfwayThenBrakes()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var neptune = s.Find("neptune");
+            var ship = NewShip();
+            ship.ToggleApproach(neptune, null);
+            var d = (neptune.Position - ship.Position).Magnitude;
+            var t = 0.0;
+            var peak = 0.0;
+            for (var i = 0; i < 200000 && ship.Autopilot != AutopilotMode.None; i++)
+            {
+                t += 60;
+                s.Update(t);
+                ship.Step(default, 0.02f, 60, s);
+                peak = System.Math.Max(peak, ship.Speed);
+            }
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot, "도착");
+            // 3g로 절반 가속 · 절반 감속: 시간 ≈ 2√(d/a), 최고 속도 ≈ √(a·d)
+            var a = FlightTuning.ThrottleAccel;
+            Assert.AreEqual(2 * System.Math.Sqrt(d / a), t, 0.1 * t);
+            Assert.AreEqual(System.Math.Sqrt(a * d), peak, 0.1 * peak);
+        }
+
+        [Test]
         public void Approach_StopsAtThreeRadii()
         {
             var s = TestData.System;
@@ -90,11 +135,11 @@ namespace SolarVoyage.Tests
             for (var i = 0; i < 500; i++)
                 ship.Step(default, 0.02f, 0.02, s);
             Assert.AreEqual(3 * Units.G0 * 10, ship.Speed, 2.0);
-            // 오래 가도 192 km/s를 넘지 않는다
+            // 속도 상한은 없다: 가는 길 절반까지 3g로 계속 빨라진다 (2만 초면 약 590 km/s)
             for (var i = 0; i < 2000; i++)
                 ship.Step(default, 0.02f, 10, s);
             Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot);
-            Assert.AreEqual(FlightTuning.ThrottleMaxSpeed, ship.Speed, 1.0);
+            Assert.AreEqual(3 * Units.G0 * 20010, ship.Speed, 3 * Units.G0 * 200);
         }
 
         [Test]
@@ -138,7 +183,7 @@ namespace SolarVoyage.Tests
             Assert.AreEqual(AutopilotMode.None, ship.Autopilot, "도착");
             Assert.GreaterOrEqual(t, NavigationTuning.MinTripSeconds - 0.05);
             // 1000 km를 3g로 가속 · 감속: 2√(d/a) ≈ 369초
-            Assert.AreEqual(ShipFlight.TripTime(1_000_000, FlightTuning.ThrottleAccel, FlightTuning.ThrottleMaxSpeed), t, 15);
+            Assert.AreEqual(ShipFlight.TripTime(1_000_000, FlightTuning.ThrottleAccel, FlightTuning.MaxSpeed), t, 15);
         }
 
         [Test]

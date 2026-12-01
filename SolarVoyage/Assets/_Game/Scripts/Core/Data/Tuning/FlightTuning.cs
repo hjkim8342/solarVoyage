@@ -9,11 +9,9 @@ namespace SolarVoyage.Core.Data.Tuning
         public const double MaxSpeedFractionOfC = 0.99;
         public const double MaxSpeed = MaxSpeedFractionOfC * Units.C;
 
-        /// <summary>스로틀 100%의 속도: 파커 태양 탐사선 최고 속도 (약 192 km/s, 2024년 12월 근일점).</summary>
-        public const double ThrottleMaxSpeed = 192_000.0;
-        /// <summary>후진 최대 = 스로틀 최고 속도의 25%.</summary>
+        /// <summary>후진 추력 최대 = 앞 추력의 25%.</summary>
         public const double ReverseFraction = 0.25;
-        /// <summary>스로틀 가속 · 감속 최대 (지금 기술 수준): 3g.</summary>
+        /// <summary>스로틀 100% 추력 (지금 기술 수준): 3g. 기술로 제한하는 것은 가속도뿐, 속도 상한은 광속의 99%만 (2026-12-01).</summary>
         public const double ThrottleAccel = 3 * Units.G0;
         /// <summary>Q/E를 누르고 있을 때 스로틀이 0 → 100% 되는 시간 (초, 현실 시간).</summary>
         public const float ThrottleChangeSeconds = 2.5f;

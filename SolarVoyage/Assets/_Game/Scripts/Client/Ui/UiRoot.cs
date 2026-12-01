@@ -390,7 +390,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "W", "S" }, "기수 위 / 아래"),
                 (new[] { "A", "D" }, "왼쪽 / 오른쪽"),
                 (new[] { "Z", "C" }, "좌 / 우 롤"),
-                (new[] { "Q", "E" }, "스로틀 (3g, 최고 192 km/s)"),
+                (new[] { "Q", "E" }, "스로틀 = 추력 (최대 3g, 속도는 계속 올라감 · 0이면 관성 비행)"),
                 (new[] { "Shift" }, "부스트 — 10초(게임 시간, 배속 따름)에 광속의 99%, 떼면 유지"),
                 (new[] { "X" }, "제자리 정지 — F · G · 선회 · 따라가기를 모두 멈추고 그 자리에 선다"),
                 (new[] { "R" }, "수평 맞추기"),
@@ -554,7 +554,7 @@ namespace SolarVoyage.Client.Ui
             }
             else if (s.Boosting) { mode = "부스트  ·  광속의 99%까지"; cls = "warm"; }
             else if (s.FastStopping) { mode = "정지 중"; cls = "dim"; }
-            else if (s.HoldSpeed > 0) mode = "속도 유지";
+            else if (s.Throttle == 0 && s.Speed != 0) mode = "관성 비행 (엔진 끔)";
             else if (s.FollowBody != null) mode = $"⊙  {s.FollowBody.Name} 따라가는 중";
             else { mode = "자유 비행"; cls = "dim"; }
             if (s.Orbiting || s.Autopilot != AutopilotMode.None || (s.FollowBody != null && s.Speed != 0))
@@ -658,7 +658,7 @@ namespace SolarVoyage.Client.Ui
             var d = Selection.Body != null ? (Selection.Body.Position - ship.Position).Magnitude - Selection.Body.Radius
                 : Selection.Belt != null ? (Selection.Belt.NearestPoint(ship.Position) - ship.Position).Magnitude : -1;
             _navTrip.text = d >= 0
-                ? $"F {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.ThrottleAccel, FlightTuning.ThrottleMaxSpeed))}  ·  부스트 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel, FlightTuning.MaxSpeed))}"
+                ? $"F {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.ThrottleAccel, FlightTuning.MaxSpeed))}  ·  부스트 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel, FlightTuning.MaxSpeed))}"
                 : "천체를 고르세요";
             foreach (var kv in _viewSeg)
             {
