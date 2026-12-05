@@ -33,9 +33,53 @@ namespace SolarVoyage.EditorTools
                 options = BuildOptions.None,
             });
             var s = report.summary;
+            if (s.result == BuildResult.Succeeded && target == BuildTarget.StandaloneOSX)
+                FixMacExecutableName(path);
             Debug.Log($"[Build] {target} {s.result} → {path}  ({s.totalSize / 1048576} MB, {s.totalTime})");
             if (Application.isBatchMode)
                 EditorApplication.Exit(s.result == BuildResult.Succeeded ? 0 : 1);
+        }
+
+        /// <summary>
+        /// macOS 앱 안 실행 파일 이름은 Unity가 제품 이름(해님네 산책)으로 짓는다. 런처 · 스크립트가 찾는 이름은
+        /// SolarVoyage라 실행 파일만 그 이름으로 바꾸고 Info.plist를 맞춘 뒤 다시 서명한다 (메뉴 · 창 제목은 한글 그대로).
+        /// </summary>
+        private static void FixMacExecutableName(string app)
+        {
+            var plist = Path.Combine(app, "Contents", "Info.plist");
+            var macos = Path.Combine(app, "Contents", "MacOS");
+            // MacOS 폴더에는 실행 파일 하나뿐 (프로세스 출력으로 읽으면 한글 이름이 깨져서 폴더에서 바로 읽는다)
+            var files = Directory.GetFiles(macos);
+            if (files.Length != 1)
+            {
+                Debug.LogError($"[Build] {macos}에 실행 파일이 {files.Length}개");
+                return;
+            }
+            var current = Path.GetFileName(files[0]);
+            const string wanted = "SolarVoyage";
+            if (current.Length == 0 || current == wanted)
+                return;
+            File.Move(Path.Combine(macos, current), Path.Combine(macos, wanted));
+            Run("/usr/libexec/PlistBuddy", "-c", $"Set CFBundleExecutable {wanted}", plist);
+            Run("/usr/bin/codesign", "--force", "--deep", "--sign", "-", app);
+            Debug.Log($"[Build] macOS 실행 파일 이름: {current} → {wanted}");
+        }
+
+        private static string Run(string exe, params string[] args)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(exe)
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8,
+            };
+            foreach (var a in args)
+                psi.ArgumentList.Add(a);
+            using var p = System.Diagnostics.Process.Start(psi);
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            if (p.ExitCode != 0)
+                Debug.LogError($"[Build] {exe} 실패: {p.StandardError.ReadToEnd()}");
+            return output;
         }
 
         private static string Arg(string name)
