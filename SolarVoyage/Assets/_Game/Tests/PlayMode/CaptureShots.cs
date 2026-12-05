@@ -153,6 +153,20 @@ namespace SolarVoyage.Tests
             Selection.Select(jupiter);
             _g.Rig.SetMode(ViewMode.Selected, _g.Ship.Rotation, _g.Ship.Position, jupiter);
             yield return Settle("24_view_selected_jupiter");
+            // 런처 배경: UI · 궤도선 · 이름표 없이 목성만 (태양 쪽에서 비스듬히)
+            {
+                _g.UiHidden = true; _g.Overlay = false; _g.Labels = false;
+                var o0 = _g.Rig.Orbit;
+                _g.Rig.PivotZoom = 0.95f;
+                _g.Rig.Orbit = new Vector2(6, o0.y + 40);
+                yield return Settle("90_launcher_bg_a");
+                _g.Rig.Orbit = new Vector2(6, o0.y - 40);
+                yield return Settle("90_launcher_bg_b");
+                _g.Rig.Orbit = new Vector2(10, o0.y + 20);
+                yield return Settle("90_launcher_bg_c");
+                _g.Rig.Orbit = o0; _g.Rig.PivotZoom = 1f;
+                _g.UiHidden = false; _g.Overlay = true; _g.Labels = true;
+            }
             _g.Rig.Orbit = new Vector2(20, _g.Rig.Orbit.y + 120);
             _g.Rig.PivotZoom = 0.6f;
             yield return Settle("24b_view_selected_jupiter_turned");
