@@ -25,8 +25,8 @@ for t in Mac Windows; do
     -executeMethod SolarVoyage.EditorTools.BuildPlayers.$t -buildOut $B -logFile $VERIFY/logs/solar/build_$t.log
 done
 rm -rf $B/Windows/*_BurstDebugInformation_DoNotShip(N)   # 디버그 정보: 배포에는 필요 없다
-(cd $B && ditto -c -k --keepParent macOS/SolarVoyage.app SolarVoyage-macOS.zip)
-(cd $B/Windows && ditto -c -k --keepParent . ../SolarVoyage-Windows.zip)
+(cd $B && ditto -c -k --norsrc --noextattr --keepParent macOS/SolarVoyage.app SolarVoyage-macOS.zip)
+(cd $B/Windows && ditto -c -k --norsrc --noextattr --keepParent . ../SolarVoyage-Windows.zip)
 ls -l $B/*.zip
 
 BODY=$(sed 's/^/- /' $NOTES)
