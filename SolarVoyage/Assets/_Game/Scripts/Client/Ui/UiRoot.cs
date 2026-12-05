@@ -581,7 +581,7 @@ namespace SolarVoyage.Client.Ui
             _menu = Box(top, "sheet-backdrop");
             var sheet = Box(_menu, "sheet", "glass");
             sheet.style.alignItems = Align.Center;
-            Text(sheet, "sheet-title light", "해님네 산책");
+            Text(sheet, "sheet-title light", "태양계 산책");
             Text(sheet, "caps", "실제 크기의 태양계");
             MenuItem(sheet, "계속", () => GameRoot.Instance.MenuOpen = false);
             MenuItem(sheet, "시점 처음으로", () =>
