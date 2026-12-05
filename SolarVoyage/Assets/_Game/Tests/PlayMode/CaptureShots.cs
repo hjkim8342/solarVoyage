@@ -40,6 +40,8 @@ namespace SolarVoyage.Tests
             _g.Rig.Zoom = 4e5f;
             _g.Rig.Orbit = new Vector2(35, _g.Rig.Orbit.y);
             yield return Settle("01b_orbit_path");
+            _g.Rig.Zoom = 2e7f; // 지구 · 달 궤도가 한 화면에 (점 · 이름표 겹침 확인)
+            yield return Settle("01c_earth_moon_far");
             _g.Rig.Zoom = 1f;
 
             var s = _g.System;
@@ -48,6 +50,19 @@ namespace SolarVoyage.Tests
 
             // 2. 지구 가까이 (우주선이 크게)
             yield return Near(earth, 2.2, 0.85, 40, -60, 1.2f, "02_earth_close");
+            // 2b. 조종석 시점 (Y): 기수를 지구 위쪽으로 두고 우주선 안에서 본다
+            {
+                _g.Ship.CancelAutopilot();
+                var toEarth = (earth.Position - _g.Ship.Position).Normalized.ToVector3();
+                _g.Ship.Teleport(_g.Ship.Position, Quaternion.LookRotation(toEarth, Vector3.up) * Quaternion.Euler(-22, 0, 0));
+                _g.CmdCockpit();
+                Assert.IsTrue(_g.Rig.Cockpit);
+                yield return Settle("02b_cockpit_earth");
+                _g.Rig.Orbit = new Vector2(-5, 60);
+                yield return Settle("02c_cockpit_look_right");
+                _g.CmdCockpit();
+                Assert.IsFalse(_g.Rig.Cockpit, "Y를 다시 누르면 하던 시점으로");
+            }
             // 3. 지구 밤 쪽 (도시 불빛 · 해질녘)
             yield return Near(earth, 2.0, -0.6, 10, 180, 1f, "03_earth_night");
             // 4. 달

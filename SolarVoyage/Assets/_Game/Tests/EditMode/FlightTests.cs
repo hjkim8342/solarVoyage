@@ -529,6 +529,42 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void Roll_DuringApproachAndOrbit_KeepsAutopilot()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var ship = NewShip();
+            var jupiter = s.Find("jupiter");
+            ship.ToggleApproach(jupiter, null);
+            var up0 = ship.Rotation * UnityEngine.Vector3.up;
+            for (var i = 0; i < 100; i++)
+                ship.Step(new ShipInput { Roll = 1 }, 0.02f, 0.02, s);
+            Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot, "Z/C 롤은 F를 풀지 않는다");
+            Assert.Greater(UnityEngine.Vector3.Angle(up0, ship.Rotation * UnityEngine.Vector3.up), 10f, "롤은 된다");
+
+            ship.StartOrbitAt(jupiter);
+            ship.Step(default, 0.02f, 0.02, s);
+            var fwd0 = ship.Rotation * UnityEngine.Vector3.forward;
+            var orbitUp0 = ship.Rotation * UnityEngine.Vector3.up;
+            for (var i = 0; i < 100; i++)
+                ship.Step(new ShipInput { Roll = -1 }, 0.02f, 0.02, s);
+            Assert.IsTrue(ship.Orbiting, "Z/C 롤은 선회를 풀지 않는다");
+            Assert.Less(UnityEngine.Vector3.Angle(fwd0, ship.Rotation * UnityEngine.Vector3.forward), 1f, "기수는 그대로");
+            Assert.Greater(UnityEngine.Vector3.Angle(orbitUp0, ship.Rotation * UnityEngine.Vector3.up), 10f, "선회 중에도 롤은 된다");
+        }
+
+        [Test]
+        public void Boundary_CoversFarthestAphelion()
+        {
+            Assert.AreEqual(WorldTuning.BoundaryRadius, WorldTuning.BoundaryFor(50 * Units.AU));
+            Assert.AreEqual(342_783 * Units.AU * 1.05, WorldTuning.BoundaryFor(342_783 * Units.AU), 1);
+            var ship = NewShip(new Vec3d(150 * Units.AU, 0, 0));
+            ship.BoundaryRadius = WorldTuning.BoundaryFor(1000 * Units.AU);
+            ship.Step(default, 0.02f, 0.02, TestData.System);
+            Assert.AreEqual(150 * Units.AU, ship.Position.Magnitude, 1, "100 AU 밖 천체도 갈 수 있다");
+        }
+
+        [Test]
         public void Follow_MovesWithBody()
         {
             var s = TestData.System;

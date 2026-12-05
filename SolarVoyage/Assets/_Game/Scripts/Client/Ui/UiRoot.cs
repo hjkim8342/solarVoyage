@@ -223,8 +223,9 @@ namespace SolarVoyage.Client.Ui
             var vh = Box(_nav, "nav-head", "nav-head-view", "row");
             Text(vh, "caps", "시점");
             Key(vh, "V");
+            Key(vh, "Y");
             var seg = Box(_nav, "seg");
-            foreach (var (mode, label) in new[] { (ViewMode.Chase, "고정"), (ViewMode.Free, "자유"), (ViewMode.Selected, "선택") })
+            foreach (var (mode, label) in new[] { (ViewMode.Chase, "고정"), (ViewMode.Free, "자유"), (ViewMode.Selected, "선택"), (ViewMode.Cockpit, "조종석") })
             {
                 var item = Text(seg, "seg-item", label);
                 item.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdSetView(mode));
@@ -240,6 +241,7 @@ namespace SolarVoyage.Client.Ui
             _segOverlayOff.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdToggleOverlay(false));
             var lh = Box(_nav, "nav-head", "nav-head-view", "row");
             Text(lh, "caps", "이름표");
+            Key(lh, "N");
             var lseg = Box(_nav, "seg");
             _segLabelsOn = Text(lseg, "seg-item", "켬");
             _segLabelsOn.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdToggleLabels(true));
@@ -534,7 +536,7 @@ namespace SolarVoyage.Client.Ui
             {
                 (new[] { "W", "S" }, "기수 위 / 아래"),
                 (new[] { "A", "D" }, "왼쪽 / 오른쪽"),
-                (new[] { "Z", "C" }, "좌 / 우 롤"),
+                (new[] { "Z", "C" }, "좌 / 우 롤 (F · G로 가는 중 · 선회 중에도 멈추지 않고 돈다)"),
                 (new[] { "Q", "E" }, "스로틀 = 추력 (최대 3g, 속도는 계속 올라감 · 0이면 관성 비행)"),
                 (new[] { "B" }, "추진 방식: 성간 추진 (광속의 99%, 부스트) / 현재 기술 (최고 192 km/s, 부스트 없음)"),
                 (new[] { "Shift" }, "부스트 — 10초(게임 시간, 배속 따름)에 광속의 99%, 떼면 유지"),
@@ -546,8 +548,10 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "드래그" }, "시점 회전"),
                 (new[] { "휠" }, "거리 — 끝까지 빼면 태양계 전체"),
                 (new[] { "V" }, "시점: 고정 → 자유 → 선택(고른 천체 둘레)"),
+                (new[] { "Y" }, "조종석 시점 — 우주선 안에서 앞을 본다 (드래그로 둘러보기). 다시 누르면 하던 시점으로"),
+                (new[] { "T" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 표시용 점 없음)"),
+                (new[] { "N" }, "이름표 켜기 / 끄기"),
                 (new[] { "F12" }, "화면 UI 모두 숨기기 / 보이기 (Esc · F1도 다시 보이게)"),
-                (new[] { "T" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 표시용 점 없음). 이름표는 이동 창에서 따로 켜고 끈다"),
             }),
         };
 
@@ -581,7 +585,7 @@ namespace SolarVoyage.Client.Ui
             _menu = Box(top, "sheet-backdrop");
             var sheet = Box(_menu, "sheet", "glass");
             sheet.style.alignItems = Align.Center;
-            Text(sheet, "sheet-title light", "태양계 산책");
+            Text(sheet, "sheet-title light", "태양계 둘러보기");
             Text(sheet, "caps", "실제 크기의 태양계");
             MenuItem(sheet, "계속", () => GameRoot.Instance.MenuOpen = false);
             MenuItem(sheet, "시점 처음으로", () =>
@@ -842,15 +846,18 @@ namespace SolarVoyage.Client.Ui
             {
                 ViewMode.Chase => "고정 시점  ·  우주선 뒤",
                 ViewMode.Selected when pivot != null => $"선택 시점  ·  {pivot.Name} 둘레",
+                ViewMode.Cockpit => "조종석 시점  ·  우주선 안",
                 _ => "자유 시점  ·  우주선 둘레",
             };
             var dist = pivot != null ? (rig.Position - pivot.Position).Magnitude : rig.DistanceToShip;
-            _viewDist.text = pivot != null
+            _viewDist.text = rig.Cockpit ? "—" : pivot != null
                 && dist / pivot.Radius < 1000 ? $"{Fmt.Distance(dist)}  ·  반지름의 {dist / pivot.Radius:0.#}배"
                 : Fmt.Distance(dist);
             // Orbit.x = 아래로 내려다보는 각도(+면 위에서 봄), Orbit.y = 방위. 고정 시점은 우주선 기준, 나머지는 태양계(황도면) 기준.
             var o = rig.Orbit;
-            _viewAngle.text = $"높이 {o.x:+0;-0;0}°  ·  방위 {Mathf.Repeat(o.y, 360f):0}°  ·  {(rig.ChaseView ? "우주선 기준" : "황도면 기준")}";
+            _viewAngle.text = rig.Cockpit
+                ? $"고개 {(-o.x):+0;-0;0}°  ·  {(Mathf.Abs(Mathf.DeltaAngle(0, o.y)) < 0.5f ? "정면" : $"{(o.y > 0 ? "오른쪽" : "왼쪽")} {Mathf.Abs(Mathf.DeltaAngle(0, o.y)):0}°")}  ·  우주선 기준"
+                : $"높이 {o.x:+0;-0;0}°  ·  방위 {Mathf.Repeat(o.y, 360f):0}°  ·  {(rig.ChaseView ? "우주선 기준" : "황도면 기준")}";
         }
 
         // ── 천체 이름표 ─────────────────────────────────────

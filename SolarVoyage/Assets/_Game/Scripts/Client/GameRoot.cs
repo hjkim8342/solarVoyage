@@ -50,10 +50,18 @@ namespace SolarVoyage.Client
             Notices.Show(Overlay ? "표시 켬 — 궤도선 · 점" : "실제 크기 — 궤도선 · 표시용 점 없음");
         }
 
+        /// <summary>N · 이름표 버튼.</summary>
         public void CmdToggleLabels(bool? on = null)
         {
             Labels = on ?? !Labels;
             Notices.Show(Labels ? "이름표 켬" : "이름표 끔");
+        }
+
+        /// <summary>Y: 조종석 시점 (우주선 안에서 앞을 본다) ↔ 하던 시점.</summary>
+        public void CmdCockpit()
+        {
+            Rig.ToggleCockpit(Ship.Rotation, Ship.Position, Selection.Body);
+            Notices.Show(Rig.Cockpit ? "조종석 시점 — 드래그로 둘러보기, Y로 돌아가기" : Rig.ModeName);
         }
         /// <summary>F12: 화면 UI를 모두 숨긴다 (우주만 전체 화면으로). Esc · F1을 누르면 다시 보인다.</summary>
         public bool UiHidden { get; set; }
@@ -120,6 +128,8 @@ namespace SolarVoyage.Client
             _sunLight.shadows = LightShadows.None;
 
             SpawnAtEarth();
+            // 갈 수 있는 끝: 목록의 어떤 천체 · 혜성이든 언제 가도 닿게 (가장 먼 원일점까지)
+            Ship.BoundaryRadius = WorldTuning.BoundaryFor(global::System.Math.Max(Catalog.FarthestAphelion(), Comets.FarthestAphelion()));
             if (FindFirstObjectByType<UiRoot>() == null)
                 new GameObject("UI").AddComponent<UiRoot>();
             Ready = true;
@@ -318,6 +328,8 @@ namespace SolarVoyage.Client
 
             if (kb.vKey.wasPressedThisFrame) CmdChaseView();
             if (kb.tKey.wasPressedThisFrame) CmdToggleOverlay();
+            if (kb.nKey.wasPressedThisFrame) CmdToggleLabels();
+            if (kb.yKey.wasPressedThisFrame) CmdCockpit();
             if (kb.bKey.wasPressedThisFrame) CmdPropulsion();
             if (Ship.Propulsion == Propulsion.PresentDay && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame))
                 Notices.Show("현재 기술에는 부스트가 없습니다 — B로 성간 추진");
@@ -473,6 +485,7 @@ namespace SolarVoyage.Client
 
             _shipView.Root.SetPositionAndRotation((Ship.Position - camPos).ToVector3(), Ship.Rotation);
             _shipView.Root.gameObject.SetActive(Rig.DistanceToShip < 2e6);
+            _shipView.SetCockpit(Rig.Cockpit);
             _shipView.SetThrust(EngineLevel(), Ship.Boosting, realDt);
             var sunToShip = (Ship.Position - System.Sun.Position).Normalized.ToVector3();
             _sunLight.transform.rotation = Quaternion.LookRotation(sunToShip);
@@ -511,7 +524,7 @@ namespace SolarVoyage.Client
                     _orbits.AddCircle(oc, e1, e2, orad, oang, camPos, new Color(0.5f, 1f, 0.65f, 0.6f));
                 // 진행 방향: 우주선 앞쪽으로 짧게, 끝으로 갈수록 흐려진다 (선회 중에는 경로가 대신한다).
                 var vel = Ship.RelativeVelocity;
-                if (vel.SqrMagnitude > 1 && !Ship.Orbiting)
+                if (vel.SqrMagnitude > 1 && !Ship.Orbiting && !Rig.Cockpit)
                 {
                     var dir = vel.Normalized.ToVector3();
                     var shipAt = (Ship.Position - camPos).ToVector3();

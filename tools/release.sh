@@ -38,7 +38,7 @@ macOS: SolarVoyage-macOS.zip / Windows: SolarVoyage-Windows.zip" $B/SolarVoyage-
 PUB=hjkim8342/solarVoyage-launcher
 TAG=game-v$VERSION
 git -C $LAUNCHER_REPO pull -q --rebase origin main
-gh release create $TAG --repo $PUB --target main --title "태양계 산책 v$VERSION" \
+gh release create $TAG --repo $PUB --target main --title "태양계 둘러보기 v$VERSION" \
   --notes "$BODY
 
 런처를 쓰면 자동으로 설치 · 업데이트됩니다. 직접 받으려면 아래 zip." $B/SolarVoyage-macOS.zip $B/SolarVoyage-Windows.zip

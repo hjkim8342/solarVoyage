@@ -17,6 +17,9 @@ namespace SolarVoyage.Core.Flight
         /// <summary>직접 조종 키를 하나라도 눌렀는지 (자동 이동 · 선회를 푼다).</summary>
         public ShipInput WithoutBoost() { var c = this; c.Boost = false; return c; }
 
+        /// <summary>롤(Z/C)은 방향을 바꾸지 않으므로 자동 이동 · 선회를 풀지 않는다.</summary>
+        public ShipInput WithoutRoll() { var c = this; c.Roll = 0; return c; }
+
         public bool AnyManual => Pitch != 0 || Yaw != 0 || Roll != 0 || ThrottleUp || ThrottleDown || Boost || Stop;
     }
 }

@@ -41,7 +41,7 @@ namespace SolarVoyage.EditorTools
         }
 
         /// <summary>
-        /// macOS 앱 안 실행 파일 이름은 Unity가 제품 이름(태양계 산책)으로 짓는다. 런처 · 스크립트가 찾는 이름은
+        /// macOS 앱 안 실행 파일 이름은 Unity가 제품 이름(태양계 둘러보기)으로 짓는다. 런처 · 스크립트가 찾는 이름은
         /// SolarVoyage라 실행 파일만 그 이름으로 바꾸고 Info.plist를 맞춘 뒤 다시 서명한다 (메뉴 · 창 제목은 한글 그대로).
         /// </summary>
         private static void FixMacExecutableName(string app)

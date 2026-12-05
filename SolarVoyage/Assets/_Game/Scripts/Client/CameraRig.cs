@@ -5,14 +5,15 @@ using UnityEngine;
 
 namespace SolarVoyage.Client
 {
-    public enum ViewMode { Chase, Free, Selected }
+    public enum ViewMode { Chase, Free, Selected, Cockpit }
 
     /// <summary>
     /// 3인칭 카메라. V로 고정 → 자유 → 선택 → 고정 … 차례로 바꾼다.
     /// - 고정 시점: 우주선 뒤에 붙어 회전을 따라간다.
     /// - 자유 시점(기본): 우주선 둘레, 태양계(황도면) 기준으로 고정, 드래그로만 바뀐다.
     /// - 선택 시점: 고른 천체 둘레를 자유 시점처럼 돈다 (드래그 회전, 휠 거리). 고른 천체가 없으면 건너뛴다.
-    /// - 휠: 거리. 멀리 빼면 태양계 전체를 내려다볼 수 있다.
+    /// - 조종석 시점(Y): 우주선 안 조종석에서 앞 유리 너머를 본다. 드래그로 고개를 돌린다. Y를 다시 누르면 하던 시점으로.
+    /// - 휠: 거리. 멀리 빼면 태양계 전체를 내려다볼 수 있다 (조종석에서는 쓰지 않는다).
     /// </summary>
     public sealed class CameraRig
     {
@@ -26,7 +27,14 @@ namespace SolarVoyage.Client
         public Vector2 Orbit { get; set; } = new(DefaultPitch, 0);
         public ViewMode Mode { get; private set; } = ViewMode.Free;
         public bool ChaseView => Mode == ViewMode.Chase;
-        public string ModeName => Mode switch { ViewMode.Chase => "고정 시점", ViewMode.Selected => "선택 시점", _ => "자유 시점" };
+        public bool Cockpit => Mode == ViewMode.Cockpit;
+        public string ModeName => Mode switch
+        {
+            ViewMode.Chase => "고정 시점", ViewMode.Selected => "선택 시점", ViewMode.Cockpit => "조종석 시점", _ => "자유 시점",
+        };
+
+        /// <summary>조종석 눈 위치 (우주선 기준, m): 유리 덮개 안, 기수가 앞 아래로 보이는 곳.</summary>
+        public static readonly Vec3d CockpitEye = new(0, 2.25, 8.0);
         /// <summary>선택 시점의 중심 천체.</summary>
         public Body Pivot { get; private set; }
         /// <summary>선택 시점 거리 배수 (1 = 천체 반지름의 3배).</summary>
@@ -39,6 +47,10 @@ namespace SolarVoyage.Client
         private float _smoothPivotZoom = 1f;
         private Vector2 _shipOrbit = new(DefaultPitch, 0); // 선택 시점에 들어가기 전 우주선 둘레 각도
         private Quaternion _follow = Quaternion.identity;
+        // 조종석에 들어가기 전 시점 (Y로 나오면 되돌린다)
+        private ViewMode _beforeCockpit = ViewMode.Free;
+        private Vector2 _orbitBeforeCockpit;
+        private Body _pivotBeforeCockpit;
 
         public static float BaseDistance => FlightTuning.ShipLength * 1.7f;
 
@@ -51,8 +63,30 @@ namespace SolarVoyage.Client
             SetMode(next, shipRotation, shipPos, selected);
         }
 
+        /// <summary>Y: 조종석 시점 ↔ 들어가기 전 시점.</summary>
+        public void ToggleCockpit(Quaternion shipRotation, Vec3d shipPos, Body selected)
+        {
+            if (Cockpit)
+            {
+                Mode = _beforeCockpit;
+                Orbit = _orbitBeforeCockpit;
+                Pivot = Mode == ViewMode.Selected ? _pivotBeforeCockpit : null;
+                if (Mode == ViewMode.Selected && Pivot == null)
+                    SetMode(ViewMode.Free, shipRotation, shipPos, selected);
+                _follow = shipRotation;
+                return;
+            }
+            SetMode(ViewMode.Cockpit, shipRotation, shipPos, selected);
+        }
+
         public void SetMode(ViewMode mode, Quaternion shipRotation, Vec3d shipPos, Body selected)
         {
+            if (mode == ViewMode.Cockpit && !Cockpit)
+            {
+                _beforeCockpit = Mode;
+                _orbitBeforeCockpit = Orbit;
+                _pivotBeforeCockpit = Pivot;
+            }
             if (Mode == ViewMode.Free && mode == ViewMode.Selected)
                 _shipOrbit = Orbit;
             Mode = mode;
@@ -97,6 +131,11 @@ namespace SolarVoyage.Client
                 PivotZoom = 1f;
                 return;
             }
+            if (Cockpit)
+            {
+                Orbit = Vector2.zero; // 정면
+                return;
+            }
             if (ChaseView)
             {
                 Orbit = new Vector2(DefaultPitch, 0);
@@ -118,7 +157,7 @@ namespace SolarVoyage.Client
 
         public void Scroll(float notches)
         {
-            if (Mathf.Abs(notches) < 0.01f)
+            if (Mathf.Abs(notches) < 0.01f || Cockpit)
                 return;
             // 휠 한 칸에: 우주선 가까이 7.5%, 그보다 멀면 20% (행성 · 태양계 크기에서도 세밀하게).
             // 예전에는 입력이 들어온 프레임마다 한 단계씩 바꿔서, 트랙패드로 한 번 쓸면 최대까지 튀었다.
@@ -163,6 +202,14 @@ namespace SolarVoyage.Client
             _smoothZoom = Mathf.Exp(Mathf.Lerp(Mathf.Log(_smoothZoom), Mathf.Log(Zoom), k));
             _smoothPivotZoom = Mathf.Exp(Mathf.Lerp(Mathf.Log(_smoothPivotZoom), Mathf.Log(PivotZoom), k));
             var orbit = Quaternion.Euler(Orbit.x, Orbit.y, 0);
+            if (Cockpit)
+            {
+                // 우주선에 붙은 눈: 우주선 회전 그대로 (Orbit = 고개 돌림)
+                Rotation = shipRot * orbit;
+                Position = shipPos + Vec3d.Rotate(shipRot, CockpitEye);
+                DistanceToShip = 0;
+                return;
+            }
             Rotation = ChaseView ? _follow * orbit : orbit;
             var fwd = Vec3d.Rotate(Rotation, new Vec3d(0, 0, 1));
             if (Mode == ViewMode.Selected && Pivot != null)
@@ -180,7 +227,7 @@ namespace SolarVoyage.Client
         {
             var near = System.Math.Min(distanceToShip * 0.05, System.Math.Max(nearestSurface * 0.2, 0.05));
             cam.nearClipPlane = (float)System.Math.Clamp(near, 0.05, 1e7);
-            cam.farClipPlane = 1e14f;
+            cam.farClipPlane = 1e17f; // 약 67만 AU: 갈 수 있는 끝(약 36만 AU) 반대편 끝까지
         }
     }
 }

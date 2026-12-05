@@ -183,6 +183,8 @@ namespace SolarVoyage.Core.Bodies
 
         /// <summary>궤도 요소의 이심률 (분류용).</summary>
         public double Eccentricity => _e;
+        /// <summary>원일점: 태양에서 가장 멀어지는 거리 (m).</summary>
+        public double Aphelion => _a * (1 + _e);
         public double Period { get; }
         public double SemiMajorAxis { get; }
 

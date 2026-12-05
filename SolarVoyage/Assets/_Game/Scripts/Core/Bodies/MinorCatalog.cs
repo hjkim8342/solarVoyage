@@ -49,6 +49,15 @@ namespace SolarVoyage.Core.Bodies
             return c;
         }
 
+        /// <summary>목록에서 가장 먼 원일점 (m). 갈 수 있는 끝을 정할 때 쓴다.</summary>
+        public double FarthestAphelion()
+        {
+            var max = 0.0;
+            foreach (var o in _orbits)
+                max = System.Math.Max(max, o.Aphelion);
+            return max;
+        }
+
         public int Number(int i) => _number[i];
         public string Name(int i) => _name[i];
         public float H(int i) => _h[i];

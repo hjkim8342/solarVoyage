@@ -68,6 +68,10 @@ namespace SolarVoyage.Core.Flight
         public event Action<Body> Arrived;
 
         private Vector3 _angularVelocity; // 로컬, 도/초
+        private float _orbitRoll; // 선회 중 Z/C로 돌린 롤 (도)
+
+        /// <summary>갈 수 있는 끝 (태양에서, m). 기본 100 AU, 게임은 가장 먼 천체가 가는 곳까지 넓힌다 (WorldTuning.BoundaryFor).</summary>
+        public double BoundaryRadius { get; set; } = WorldTuning.BoundaryRadius;
         private Vec3d _offset; // 기준 천체에서의 위치 (따라가기 · 선회 중)
         private Body _frame; // 지금 기준 천체 (null = 태양계)
         // 지난 프레임에 이미 선회 거리(3R) 안에 있던 천체 (F로 들어간 경우 등). 이 천체들은 표면까지만 밀어낸다.
@@ -343,10 +347,11 @@ namespace SolarVoyage.Core.Flight
         {
             if (Propulsion == Propulsion.PresentDay)
                 input.Boost = false; // 현재 기술에는 부스트가 없다
-            // 자동 이동 중 Shift는 부스트 (취소하지 않는다). 선회 중이거나 다른 조종 키는 자동 이동을 푼다.
+            // 자동 이동 중 Shift는 부스트 (취소하지 않는다). 롤(Z/C)은 기수 방향을 바꾸지 않아 그대로 둔다.
+            // 선회 중이거나 다른 조종 키는 자동 이동을 푼다.
             if (input.Stop)
                 StopHere(system);
-            var manual = Orbiting ? input.AnyManual : input.WithoutBoost().AnyManual;
+            var manual = (Orbiting ? input : input.WithoutBoost()).WithoutRoll().AnyManual;
             if (manual && Autopilot != AutopilotMode.None)
                 CancelAutopilot();
 
@@ -378,10 +383,20 @@ namespace SolarVoyage.Core.Flight
 
         private void Rotate(ShipInput input, float dt)
         {
-            if (Autopilot != AutopilotMode.None)
-                return;
-            var target = new Vector3(input.Pitch * FlightTuning.PitchRate, input.Yaw * FlightTuning.YawRate, -input.Roll * FlightTuning.RollRate);
             var step = FlightTuning.AngularAccel * dt;
+            if (Autopilot != AutopilotMode.None)
+            {
+                // 자동 이동 · 선회 중에는 롤만: 기수는 자동 이동이 정하고, 그 축 둘레로만 돌린다.
+                _angularVelocity = Vector3.MoveTowards(new Vector3(0, 0, _angularVelocity.z),
+                    new Vector3(0, 0, -input.Roll * FlightTuning.RollRate), step);
+                var roll = _angularVelocity.z * dt;
+                if (Orbiting)
+                    _orbitRoll = Mathf.Repeat(_orbitRoll + roll + 180f, 360f) - 180f; // 선회는 매 단계 방향을 다시 정하므로 따로 쌓는다
+                else
+                    Rotation = Normalize(Rotation * Quaternion.Euler(0, 0, roll)); // 기수 맞추기가 지금 위쪽을 쓰므로 그대로 남는다
+                return;
+            }
+            var target = new Vector3(input.Pitch * FlightTuning.PitchRate, input.Yaw * FlightTuning.YawRate, -input.Roll * FlightTuning.RollRate);
             _angularVelocity = Vector3.MoveTowards(_angularVelocity, target, step);
             var q = Rotation * Quaternion.Euler(_angularVelocity * dt);
             if (input.Level && input.Pitch == 0 && input.Roll == 0)
@@ -690,6 +705,7 @@ namespace SolarVoyage.Core.Flight
         private void StartOrbit()
         {
             Orbiting = true;
+            _orbitRoll = 0;
             SetFrame(Target);
             FollowBody = null;
             OrbitBasis(Target, out var e1, out var e2);
@@ -746,7 +762,7 @@ namespace SolarVoyage.Core.Flight
             var tangent = e2 * System.Math.Cos(_orbitAngle) - e1 * System.Math.Sin(_orbitAngle);
             Position = Target.Position + radial * OrbitRadius;
             Speed = Kepler.CircularSpeed(Target.Gm, OrbitRadius);
-            Rotation = Quaternion.LookRotation(tangent.ToVector3(), radial.ToVector3());
+            Rotation = Quaternion.LookRotation(tangent.ToVector3(), radial.ToVector3()) * Quaternion.Euler(0, 0, _orbitRoll);
             _offset = Position - Target.Position;
         }
 
@@ -852,9 +868,9 @@ namespace SolarVoyage.Core.Flight
         private void EnforceBoundary()
         {
             var r = Position.Magnitude;
-            if (r <= WorldTuning.BoundaryRadius)
+            if (r <= BoundaryRadius)
                 return;
-            Position = Position * (WorldTuning.BoundaryRadius / r);
+            Position = Position * (BoundaryRadius / r);
             if (_frame != null)
             {
                 SetFrame(null);
@@ -865,7 +881,7 @@ namespace SolarVoyage.Core.Flight
             Speed = 0;
             Throttle = 0;
             Boosting = false;
-            Notice?.Invoke("태양계 끝 (태양에서 100 AU) — 더 바깥으로는 갈 수 없습니다");
+            Notice?.Invoke($"태양계 끝 (태양에서 {FormatDistance(BoundaryRadius)}) — 더 바깥으로는 갈 수 없습니다");
         }
 
         /// <summary>테스트 · 시작용: 위치를 직접 정한다.</summary>
