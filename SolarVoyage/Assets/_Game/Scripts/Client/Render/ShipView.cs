@@ -19,7 +19,6 @@ namespace SolarVoyage.Client.Render
         private readonly Material _strobe;
         private float _nozzleRadius;
         private float _level, _boost;
-        private readonly Renderer _canopy;
 
         private static readonly Color EngineColor = new(0.35f, 0.65f, 1f);
 
@@ -46,7 +45,7 @@ namespace SolarVoyage.Client.Render
             _engine = new Material(Resources.Load<Material>("Materials/ShipEngine"));
 
             Part("Fuselage", ShipMeshes.Fuselage(), hull);
-            _canopy = Part("Canopy", ShipMeshes.Canopy(), glass);
+            Part("Canopy", ShipMeshes.Canopy(), glass);
             Part("Spine", ShipMeshes.Spine(), dark);
             Part("WingL", ShipMeshes.Wing(-1), dark);
             Part("WingR", ShipMeshes.Wing(1), dark);
@@ -94,9 +93,6 @@ namespace SolarVoyage.Client.Render
             NavLight(new Vector3(15.7f, -1.25f, -14f), new Color(0.1f, 2.0f, 0.4f));
             _strobe = NavLight(new Vector3(0, 2.2f, -17.2f), Color.white);
         }
-
-        /// <summary>조종석 시점: 눈이 유리 덮개 안에 있으니 덮개는 그리지 않는다 (안쪽 면 · 반사가 시야를 가린다).</summary>
-        public void SetCockpit(bool on) => _canopy.enabled = !on;
 
         private Renderer Part(string name, Mesh mesh, Material mat)
         {

@@ -50,7 +50,7 @@ namespace SolarVoyage.Tests
 
             // 2. 지구 가까이 (우주선이 크게)
             yield return Near(earth, 2.2, 0.85, 40, -60, 1.2f, "02_earth_close");
-            // 2b. 조종석 시점 (Y): 기수를 지구 위쪽으로 두고 우주선 안에서 본다
+            // 2b. 조종석 시점 (Y): 기수를 지구 위쪽으로 두고 기수 끝에서 본다 (우주선은 숨김)
             {
                 _g.Ship.CancelAutopilot();
                 var toEarth = (earth.Position - _g.Ship.Position).Normalized.ToVector3();
@@ -58,10 +58,24 @@ namespace SolarVoyage.Tests
                 _g.CmdCockpit();
                 Assert.IsTrue(_g.Rig.Cockpit);
                 yield return Settle("02b_cockpit_earth");
+                Assert.IsFalse(_g.ShipVisible, "조종석에서는 우주선을 숨긴다");
                 _g.Rig.Orbit = new Vector2(-5, 60);
                 yield return Settle("02c_cockpit_look_right");
                 _g.CmdCockpit();
                 Assert.IsFalse(_g.Rig.Cockpit, "Y를 다시 누르면 하던 시점으로");
+                yield return null;
+                yield return null;
+                Assert.IsTrue(_g.ShipVisible, "조종석에서 나오면 우주선이 다시 보인다");
+                // 조종석에서 다른 시점 버튼으로 바로 바꿔도 다시 보인다
+                _g.CmdCockpit();
+                yield return null;
+                yield return null;
+                Assert.IsFalse(_g.ShipVisible);
+                _g.CmdSetView(ViewMode.Chase);
+                yield return null;
+                yield return null;
+                Assert.IsFalse(_g.Rig.Cockpit);
+                Assert.IsTrue(_g.ShipVisible, "조종석에서 고정 시점으로 바꾸면 우주선이 다시 보인다");
             }
             // 3. 지구 밤 쪽 (도시 불빛 · 해질녘)
             yield return Near(earth, 2.0, -0.6, 10, 180, 1f, "03_earth_night");

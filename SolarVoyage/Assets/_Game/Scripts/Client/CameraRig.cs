@@ -12,7 +12,7 @@ namespace SolarVoyage.Client
     /// - 고정 시점: 우주선 뒤에 붙어 회전을 따라간다.
     /// - 자유 시점(기본): 우주선 둘레, 태양계(황도면) 기준으로 고정, 드래그로만 바뀐다.
     /// - 선택 시점: 고른 천체 둘레를 자유 시점처럼 돈다 (드래그 회전, 휠 거리). 고른 천체가 없으면 건너뛴다.
-    /// - 조종석 시점(Y): 우주선 안 조종석에서 앞 유리 너머를 본다. 드래그로 고개를 돌린다. Y를 다시 누르면 하던 시점으로.
+    /// - 조종석 시점(Y): 우주선 기수 끝에서 정면을 본다. 우주선은 그리지 않아 화면 전체가 바깥이다 (2026-12-06). 드래그로 고개를 돌린다. Y를 다시 누르면 하던 시점으로.
     /// - 휠: 거리. 멀리 빼면 태양계 전체를 내려다볼 수 있다 (조종석에서는 쓰지 않는다).
     /// </summary>
     public sealed class CameraRig
@@ -33,8 +33,8 @@ namespace SolarVoyage.Client
             ViewMode.Chase => "고정 시점", ViewMode.Selected => "선택 시점", ViewMode.Cockpit => "조종석 시점", _ => "자유 시점",
         };
 
-        /// <summary>조종석 눈 위치 (우주선 기준, m): 유리 덮개 안, 기수가 앞 아래로 보이는 곳.</summary>
-        public static readonly Vec3d CockpitEye = new(0, 2.25, 8.0);
+        /// <summary>조종석 눈 위치 (우주선 기준, m): 기수 끝 (ShipMeshes.Fuselage 앞끝 z 21) 조금 앞. 우주선은 숨긴다.</summary>
+        public static readonly Vec3d CockpitEye = new(0, 0, 21.5);
         /// <summary>선택 시점의 중심 천체.</summary>
         public Body Pivot { get; private set; }
         /// <summary>선택 시점 거리 배수 (1 = 천체 반지름의 3배).</summary>

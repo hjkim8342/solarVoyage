@@ -57,7 +57,7 @@ namespace SolarVoyage.Client
             Notices.Show(Labels ? "이름표 켬" : "이름표 끔");
         }
 
-        /// <summary>Y: 조종석 시점 (우주선 안에서 앞을 본다) ↔ 하던 시점.</summary>
+        /// <summary>Y: 조종석 시점 (기수 끝에서 정면, 우주선은 숨김) ↔ 하던 시점.</summary>
         public void CmdCockpit()
         {
             Rig.ToggleCockpit(Ship.Rotation, Ship.Position, Selection.Body);
@@ -81,6 +81,9 @@ namespace SolarVoyage.Client
         private DotsView _dots;
         private OrbitLines _orbits;
         private ShipView _shipView;
+
+        /// <summary>우주선이 화면에 그려지는지 (조종석 시점에서는 숨긴다).</summary>
+        public bool ShipVisible => _shipView != null && _shipView.Root.gameObject.activeSelf;
         private Light _sunLight;
         private Transform _world;
         private Vector2 _pressPos;
@@ -475,7 +478,8 @@ namespace SolarVoyage.Client
                 v.Sync(camPos, pixelsPerRadian, t);
                 nearest = global::System.Math.Min(nearest, v.Distance - v.Body.EquatorialRadius);
             }
-            CameraRig.SetClipPlanes(Cam, Rig.DistanceToShip, nearest);
+            // 조종석에서는 우주선을 그리지 않으니 가까운 앞면을 우주선에 맞출 필요가 없다 (깊이 정밀도를 아낀다).
+            CameraRig.SetClipPlanes(Cam, Rig.Cockpit ? double.MaxValue : Rig.DistanceToShip, nearest);
 
             var sunRel = (System.Sun.Position - camPos).ToVector3();
             Shader.SetGlobalVector("_SV_SunPos", sunRel);
@@ -484,8 +488,8 @@ namespace SolarVoyage.Client
             Shader.SetGlobalFloat("_SV_Exposure", 1f);
 
             _shipView.Root.SetPositionAndRotation((Ship.Position - camPos).ToVector3(), Ship.Rotation);
-            _shipView.Root.gameObject.SetActive(Rig.DistanceToShip < 2e6);
-            _shipView.SetCockpit(Rig.Cockpit);
+            // 조종석 시점: 우주선 전체(선체 · 불꽃 · 항해등 · 엔진 빛)를 숨긴다. 매 프레임 시점으로 정하므로 나오면 바로 다시 보인다.
+            _shipView.Root.gameObject.SetActive(!Rig.Cockpit && Rig.DistanceToShip < 2e6);
             _shipView.SetThrust(EngineLevel(), Ship.Boosting, realDt);
             var sunToShip = (Ship.Position - System.Sun.Position).Normalized.ToVector3();
             _sunLight.transform.rotation = Quaternion.LookRotation(sunToShip);

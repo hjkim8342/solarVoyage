@@ -548,7 +548,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "드래그" }, "시점 회전"),
                 (new[] { "휠" }, "거리 — 끝까지 빼면 태양계 전체"),
                 (new[] { "V" }, "시점: 고정 → 자유 → 선택(고른 천체 둘레)"),
-                (new[] { "Y" }, "조종석 시점 — 우주선 안에서 앞을 본다 (드래그로 둘러보기). 다시 누르면 하던 시점으로"),
+                (new[] { "Y" }, "조종석 시점 — 기수 끝에서 정면을 본다. 우주선은 숨겨 화면 전체가 바깥 (드래그로 둘러보기). 다시 누르면 하던 시점으로"),
                 (new[] { "T" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 표시용 점 없음)"),
                 (new[] { "N" }, "이름표 켜기 / 끄기"),
                 (new[] { "F12" }, "화면 UI 모두 숨기기 / 보이기 (Esc · F1도 다시 보이게)"),
@@ -846,7 +846,7 @@ namespace SolarVoyage.Client.Ui
             {
                 ViewMode.Chase => "고정 시점  ·  우주선 뒤",
                 ViewMode.Selected when pivot != null => $"선택 시점  ·  {pivot.Name} 둘레",
-                ViewMode.Cockpit => "조종석 시점  ·  우주선 안",
+                ViewMode.Cockpit => "조종석 시점  ·  기수 앞, 우주선 숨김",
                 _ => "자유 시점  ·  우주선 둘레",
             };
             var dist = pivot != null ? (rig.Position - pivot.Position).Magnitude : rig.DistanceToShip;
