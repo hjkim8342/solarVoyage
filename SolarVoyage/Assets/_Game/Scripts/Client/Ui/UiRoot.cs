@@ -907,11 +907,11 @@ namespace SolarVoyage.Client.Ui
                     _tagPool.Add(NewTag());
                 var (tag, text) = _tagPool[used++];
                 tag.style.display = DisplayStyle.Flex;
-                tag.style.left = x - 3 + (v.PixelRadius > 4 ? off : 0);
-                tag.style.top = y - 9 + shifted;
+                // 점은 천체 쪽(DotsView)이 그린다. 이름표는 글자만, 세로 가운데를 천체 높이에 맞춘다 (USS translate -50%).
+                tag.style.left = x + 8 + (v.PixelRadius > 4 ? off : 0);
+                tag.style.top = y + shifted;
                 text.text = v.Body.Name;
                 tag.EnableInClassList("minor", v.Body.Kind != BodyKind.Planet && v.Body.Kind != BodyKind.Star);
-                tag[0].style.visibility = v.PixelRadius > 4 || shifted > 0 ? Visibility.Hidden : Visibility.Visible;
                 _tagBody[tag] = v.Body;
             }
             for (var i = used; i < _tagPool.Count; i++)
@@ -948,7 +948,6 @@ namespace SolarVoyage.Client.Ui
         private (VisualElement, Label) NewTag()
         {
             var tag = Box(_labels, "tag");
-            Box(tag, "tag-dot");
             var text = Text(tag, "tag-text", "");
             tag.RegisterCallback<ClickEvent>(_ =>
             {

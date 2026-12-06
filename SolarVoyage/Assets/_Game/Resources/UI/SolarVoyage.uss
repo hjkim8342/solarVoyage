@@ -270,11 +270,9 @@
 
 /* ── 3D 이름표 ───────────────────────────── */
 .labels { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.tag { position: absolute; flex-direction: row; align-items: center; }
-.tag-dot { width: 5px; height: 5px; border-radius: 3px; background-color: rgba(233, 241, 255, 0.7); margin-right: 6px; }
-.tag-text { font-size: 12px; letter-spacing: 1px; color: rgba(233, 241, 255, 0.82); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.tag { position: absolute; flex-direction: row; align-items: center; translate: 0 -50%; }
+.tag-text { margin: 0; padding: 0; font-size: 12px; letter-spacing: 1px; color: rgba(233, 241, 255, 0.82); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 .tag.minor .tag-text { font-size: 11px; color: rgba(200, 212, 228, 0.7); }
-.tag.minor .tag-dot { width: 3px; height: 3px; }
 .reticle {
     position: absolute;
     border-width: 1px; border-color: rgba(127, 212, 255, 0.85);
