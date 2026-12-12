@@ -48,4 +48,8 @@ python3 $LAUNCHER_REPO/tools/manifest.py game $VERSION $B/SolarVoyage-macOS.zip 
 git -C $LAUNCHER_REPO add manifest.json
 git -C $LAUNCHER_REPO commit -q -m "Game v$VERSION"
 git -C $LAUNCHER_REPO push -q origin main
+# 4) itch.io (https://denzel8342.itch.io/solar-voyage). 로그인은 butler login 으로 한 번 해 둔다
+BUTLER=/Volumes/samsungSsd/dev/tools/butler/butler
+$BUTLER push $B/SolarVoyage-Windows.zip denzel8342/solar-voyage:windows --userversion $VERSION
+$BUTLER push $B/macOS/SolarVoyage.app denzel8342/solar-voyage:osx --userversion $VERSION
 echo "릴리스 완료: v$VERSION"

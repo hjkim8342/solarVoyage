@@ -518,6 +518,65 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void SwitchingApproachAndOrbit_KeepsSpeed()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            var ship = NewShip();
+            var mars = s.Find("mars");
+            var jupiter = s.Find("jupiter");
+            void Boost()
+            {
+                for (var i = 0; i < 50; i++)
+                    ship.Step(new ShipInput { Boost = true }, 0.02f, 0.02, s);
+            }
+            void AssertKeeps(System.Action command, string what)
+            {
+                Boost();
+                var v = ship.Speed;
+                Assert.Greater(v, 1e6);
+                command();
+                Assert.AreEqual(v, ship.Speed, v * 1e-9, what);
+                ship.Step(default, 0.02f, 0.02, s);
+                Assert.Greater(ship.Speed, v * 0.9, what + " (다음 단계)");
+            }
+            ship.ToggleApproach(jupiter, null);
+            AssertKeeps(() => ship.ToggleOrbit(jupiter), "F → G");
+            AssertKeeps(() => ship.ToggleApproach(jupiter, null), "G → F");
+            AssertKeeps(() => ship.ToggleOrbit(mars), "F → 다른 천체 G");
+            AssertKeeps(() => ship.ToggleOrbit(jupiter), "G → 다른 천체 G");
+            AssertKeeps(() => ship.ToggleApproach(mars, null), "G → 다른 천체 F");
+
+            // 가는 중에 같은 키를 다시 누르면 꺼지고 속도는 그대로
+            AssertKeeps(() => ship.ToggleApproach(mars, null), "F 끄기");
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+            ship.ToggleOrbit(jupiter);
+            AssertKeeps(() => ship.ToggleOrbit(jupiter), "G 끄기");
+            Assert.AreEqual(AutopilotMode.None, ship.Autopilot);
+
+            // 선회 중에 G 끄기: 선회 속도 그대로 나아간다
+            var leaver = NewShip();
+            leaver.StartOrbitAt(jupiter);
+            leaver.Step(default, 0.02f, 0.02, s);
+            var v0 = leaver.Speed;
+            leaver.ToggleOrbit(jupiter);
+            Assert.IsFalse(leaver.Orbiting);
+            leaver.Step(default, 0.02f, 0.02, s);
+            Assert.AreEqual(v0, leaver.Speed, 1e-6);
+
+            // 선회하던 중에 F: 선회 속도에서 이어서 가속한다
+            var orbiter = NewShip();
+            orbiter.StartOrbitAt(jupiter);
+            orbiter.Step(default, 0.02f, 0.02, s);
+            var vOrbit = orbiter.Speed;
+            Assert.Greater(vOrbit, 1000);
+            orbiter.ToggleApproach(mars, null);
+            Assert.AreEqual(vOrbit, orbiter.Speed, 1e-6);
+            orbiter.Step(default, 0.02f, 0.02, s);
+            Assert.GreaterOrEqual(orbiter.Speed, vOrbit);
+        }
+
+        [Test]
         public void ManualKey_CancelsAutopilot()
         {
             var s = TestData.System;

@@ -76,6 +76,7 @@ namespace SolarVoyage.Tests
                 yield return null;
                 Assert.IsFalse(_g.Rig.Cockpit);
                 Assert.IsTrue(_g.ShipVisible, "조종석에서 고정 시점으로 바꾸면 우주선이 다시 보인다");
+                _g.CmdSetView(ViewMode.Free); // 다음 장면들은 자유 시점 기준
             }
             // 3. 지구 밤 쪽 (도시 불빛 · 해질녘)
             yield return Near(earth, 2.0, -0.6, 10, 180, 1f, "03_earth_night");

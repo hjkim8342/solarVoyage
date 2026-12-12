@@ -212,35 +212,24 @@ namespace SolarVoyage.Core.Flight
             StartOrbit();
         }
 
+        /// <summary>자동 이동 · 선회 끄기. 멈추지 않는다: 그때 속도 그대로 관성 비행한다 (2026-12-13). 멈추는 것은 X.</summary>
         public void CancelAutopilot()
         {
             if (Autopilot == AutopilotMode.None)
                 return;
-            var wasOrbit = Autopilot == AutopilotMode.Orbit;
             Autopilot = AutopilotMode.None;
             RemainingDistance = 0;
             EtaSeconds = 0;
             Boosting = false;
-            // 가는 도중에 풀면 엔진을 끄고 그때 속도로 관성 비행한다.
+            // 엔진을 끄고 그때 속도로 관성 비행한다 (가는 중이든 선회 중이든 같다).
             Throttle = 0f;
-            if (!wasOrbit)
-                SetFrame(FollowBody); // 도착 · 취소 뒤에는 원래 기준 (따라가기 중이던 천체, 아니면 태양계)
-            if (wasOrbit)
+            if (Orbiting)
             {
+                // 선회하던 천체 기준으로, 선회하던 방향과 속도 그대로.
                 Orbiting = false;
-                // 선회를 풀면 그 자리에서 멈춘다. 그 천체 기준으로 따라간다.
-                Speed = 0;
-                if (Target != null)
-                {
-                    SetFrame(Target);
-                    FollowBody = Target;
-                }
-                else
-                {
-                    SetFrame(null);
-                    FollowBody = null;
-                }
+                FollowBody = Target;
             }
+            SetFrame(FollowBody); // 원래 기준 (따라가기 중이던 천체, 아니면 태양계)
             Target = null;
             TargetBelt = null;
         }
