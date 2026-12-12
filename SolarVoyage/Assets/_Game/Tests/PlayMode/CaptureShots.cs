@@ -294,6 +294,25 @@ namespace SolarVoyage.Tests
             Assert.AreEqual(beforeOrbit.x, _g.Rig.Orbit.x, 1e-3); // 보는 각도도 그대로
             Assert.AreEqual(beforeOrbit.y, _g.Rig.Orbit.y, 1e-3);
 
+            // 26c. 작은 소행성을 선택 시점으로 (점이 두 번 찍히지 않는지): 목록의 소행성은 점 목록에서 빠진다
+            Debug.Log($"[Capture] hidden dots before {_g.Asteroids.HiddenCount}");
+            var tested = 0;
+            var egerIdx = -1;
+            for (var i = 0; i < cat.Count; i++)
+            {
+                if (cat.Number(i) == 3103) egerIdx = i;
+                if (i % 2600 != 7 || _g.System.Find(cat.Id(i)) != null) continue;
+                var n0 = _g.Asteroids.HiddenCount;
+                _g.SelectCatalog(i);
+                Assert.AreEqual(n0 + 1, _g.Asteroids.HiddenCount, cat.Name(i));
+                tested++;
+            }
+            Assert.Greater(tested, 5);
+            var eger = _g.SelectCatalog(egerIdx);
+            _g.Rig.SetMode(ViewMode.Selected, _g.Ship.Rotation, _g.Ship.Position, eger);
+            _g.Rig.PivotZoom = (float)(1.218e6 / CameraRig.PivotBaseDistance(eger));
+            yield return Settle("26c_small_asteroid");
+
             // 27. 목록 묶음: 접힌 상태 → 카이퍼 벨트(명왕성 위성까지) → 혜성 (핼리 고름)
             var ui = SolarVoyage.Client.Ui.UiRoot.Instance;
             var groups = (System.Collections.Generic.HashSet<string>)typeof(SolarVoyage.Client.Ui.UiRoot)

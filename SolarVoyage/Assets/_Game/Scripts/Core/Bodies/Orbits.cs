@@ -183,6 +183,10 @@ namespace SolarVoyage.Core.Bodies
 
         /// <summary>궤도 요소의 이심률 (분류용).</summary>
         public double Eccentricity => _e;
+        /// <summary>같은 천체의 궤도인지: 소천체 점 목록(float)의 긴반지름 · 이심률 · 기울기와 비교한다.</summary>
+        public bool Matches(float aAu, float e, float iRad)
+            => System.Math.Abs(aAu * Units.AU - _a) < _a * 3e-7 && System.Math.Abs(e - _e) < 3e-7 && System.Math.Abs(iRad - _i) < 1e-6;
+
         /// <summary>원일점: 태양에서 가장 멀어지는 거리 (m).</summary>
         public double Aphelion => _a * (1 + _e);
         public double Period { get; }

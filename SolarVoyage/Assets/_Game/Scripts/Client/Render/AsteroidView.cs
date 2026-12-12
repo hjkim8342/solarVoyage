@@ -1,4 +1,5 @@
 using System.IO;
+using SolarVoyage.Core.Bodies;
 using SolarVoyage.Core.Math;
 using UnityEngine;
 
@@ -15,7 +16,10 @@ namespace SolarVoyage.Client.Render
         private readonly Material _mat;
         private readonly int _count, _kernel;
         private readonly double _epochSeconds;
+        private readonly float[] _floats; // 점 하나에 7개: a, e, i, Ω, ω, M0, H
         public int Count => _count;
+        /// <summary>천체로 따로 그려서 점을 뺀 개수.</summary>
+        public int HiddenCount { get; private set; }
 
         public AsteroidView(string dataDir)
         {
@@ -30,7 +34,7 @@ namespace SolarVoyage.Client.Render
             var epochJd = r.ReadDouble();
             _epochSeconds = (epochJd - Units.J2000Jd) * Units.Day;
             var bytes = r.ReadBytes(_count * 7 * 4);
-            var floats = new float[_count * 7];
+            var floats = _floats = new float[_count * 7];
             System.Buffer.BlockCopy(bytes, 0, floats, 0, bytes.Length);
             _elements = new ComputeBuffer(floats.Length, 4);
             _elements.SetData(floats);
@@ -42,6 +46,25 @@ namespace SolarVoyage.Client.Render
             _mat = RenderAssets.Material("Asteroids");
             _mat.SetBuffer("_Positions", _positions);
             _mat.SetFloat("_Intensity", 1f);
+        }
+
+        /// <summary>
+        /// 천체로 따로 그리는 소천체는 점 목록에서 뺀다. 점 위치는 float로 대략 계산해서 (태양 거리 1 AU에서 수십 km 오차)
+        /// 가까이서 보면 진짜 천체 옆에 점이 하나 더 찍힌다.
+        /// </summary>
+        public void Hide(Body body)
+        {
+            if (_count == 0 || body.Orbit is not HeliocentricOrbit orbit)
+                return;
+            for (var o = 0; o < _floats.Length; o += 7)
+            {
+                if (!orbit.Matches(_floats[o], _floats[o + 1], _floats[o + 2]))
+                    continue;
+                _floats[o + 6] = 99f; // 절대 등급 99 = 너무 어두워 셰이더가 버린다
+                _elements.SetData(_floats, o + 6, o + 6, 1);
+                HiddenCount++;
+                return;
+            }
         }
 
         public void Draw(double time, Vec3d cameraPos)

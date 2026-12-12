@@ -125,6 +125,9 @@ namespace SolarVoyage.Client
             Comets = CometCatalog.Load(Path.Combine(dataDir, "comet_catalog.bin"));
             _sky = new SkyView(dataDir);
             Asteroids = new AsteroidView(dataDir);
+            foreach (var b in System.Bodies)
+                if (b.IsMinor)
+                    Asteroids.Hide(b);
             _dots = new DotsView();
             _orbits = new OrbitLines();
             _shipView = new ShipView(_world);
@@ -397,6 +400,8 @@ namespace SolarVoyage.Client
             var v = new BodyView(b, _world);
             Views.Add(v);
             _viewOf[b] = v;
+            if (b.IsMinor)
+                Asteroids?.Hide(b); // 같은 천체가 점으로 한 번 더 찍히지 않게
         }
 
         /// <summary>이름 있는 소천체 하나를 천체로 만들어 고른다 (목록 · 검색에서도 쓴다).</summary>
