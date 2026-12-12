@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>08. 궤도 계산 · 실제 탐사선 재현</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#2f5fd0;--code:#f5f5f7;--quote:#f3f6fd}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#e8e8ed;--muted:#9a9aa2;--line:#2c2c31;--accent:#7aa2ff;--code:#1e1e22;--quote:#1a1f2b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all}
+.wrap{display:flex;max-width:1200px;margin:0 auto}
+nav{width:230px;flex-shrink:0;padding:32px 20px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);font-size:14px}
+nav h2{font-size:13px;color:var(--muted);margin:0 0 12px;text-transform:uppercase;letter-spacing:.05em}
+nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav a:hover{background:var(--code)}
+nav a.cur{background:var(--quote);color:var(--accent);font-weight:600}
+main{flex:1;min-width:0;padding:32px 48px 80px;max-width:1000px}
+main img{width:100%;border-radius:6px;display:block;margin-bottom:4px}
+h1{font-size:28px;margin:0 0 20px;line-height:1.3}
+h2{font-size:21px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--accent)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+blockquote{margin:16px 0;padding:12px 18px;background:var(--quote);border-left:3px solid var(--accent);border-radius:0 6px 6px 0}
+blockquote p{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--code);font-weight:600;white-space:nowrap}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.45}
+pre code{background:none;padding:0;font-family:ui-monospace,"SF Mono",Menlo,"D2Coding",monospace}
+ul,ol{padding-left:24px}
+li{margin:3px 0}
+@media (max-width:800px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><h2>태양계 둘러보기 기획</h2>
+<a href="00-기획.html">태양계 둘러보기 — 기획 초안</a>
+<a href="01-리소스-엔진.html">01. 리소스 예상 · 엔진 검토</a>
+<a href="02-근접관찰-데이터.html">02. 위성 · 소행성까지 근접 관찰 — 가능한가, 데이터는 얼마나</a>
+<a href="03-데이터갱신-하늘배경.html">03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</a>
+<a href="04-UI-천체목록.html">04. UI — 천체 목록 (트리)</a>
+<a href="05-속도-시간배속.html">05. 속도 · 시간 배속</a>
+<a href="06-조작법.html">06. 조작법</a>
+<a href="07-구현.html">07. 구현 — 첫 번째 플레이 가능한 버전</a>
+<a href="08-궤도계산-탐사선.html" class=cur>08. 궤도 계산 · 실제 탐사선 재현</a>
+</nav>
+<main>
+<h1>08. 궤도 계산 · 실제 탐사선 재현</h1>
+<blockquote>
+<p>📝 <strong>기획 단계 (2026-12-13). 아직 구현하지 않았다.</strong></p>
+<ul>
+<li>정한 것 (사용자 결정): 궤도 계산, 자동 비행, 중력 비행, 실제 탐사선 재현을 <strong>모두 넣는다</strong>.</li>
+<li>나머지 세부 내용은 모두 제안이다 (💡).</li>
+</ul>
+</blockquote>
+<hr />
+<h2>1. 궤도 계산</h2>
+<p>게임 시점의 행성 위치에서 출발하면 어떤 길로, 얼마나 빨리, 며칠 만에 가는지 계산해 비교한다.</p>
+<ol>
+<li>목적지를 고르고 「궤도 계산」을 누른다.</li>
+<li>출발일을 정한다. 기본은 지금(게임 시점)이다.</li>
+<li>경로들이 표로 나온다. 하나를 고르면 우주에 선으로 그려진다.</li>
+<li>「출발」을 누르면 자동 비행을 시작한다 (2번).</li>
+</ol>
+<h3>비교할 경로</h3>
+<table>
+<thead>
+<tr><th>경로</th><th>가는 방법</th><th>특징</th></tr>
+</thead>
+<tbody>
+<tr><td>직선</td><td>계속 가속하다가 중간부터 감속</td><td>가장 빠르다. 지금 고른 추진 방식(성간 추진 · 현재 기술)의 가속도와 최고 속도로 계산한다</td></tr>
+<tr><td>연료 절약 궤도</td><td>출발할 때와 도착할 때만 분사하고, 그 사이는 태양을 돌며 관성으로 간다</td><td>실제 탐사선 방식. 화성까지 보통 7~9개월</td></tr>
+<tr><td>달 스윙바이</td><td>달 옆을 지나며 달 중력으로 방향과 속도를 바꾼다</td><td>얻는 속도는 작다. 달 위치가 맞는 날에만 된다</td></tr>
+<tr><td>행성 스윙바이</td><td>금성 · 지구 · 목성 등을 거쳐 간다</td><td>목성 바깥처럼 먼 곳에 갈 때 특히 유용하다</td></tr>
+</tbody>
+</table>
+<h3>경로마다 보여 줄 것</h3>
+<ul>
+<li>출발 속도, 최고 속도, 도착 속도</li>
+<li>걸리는 시간, 도착 날짜</li>
+<li>필요한 속도 변화량 (Δv: 분사로 바꿔야 하는 속도의 합. 작을수록 연료가 적게 든다)</li>
+<li>스윙바이하는 천체, 날짜, 가장 가까운 거리, 얻는 속도</li>
+<li><strong>더 좋은 출발일:</strong> 지금 출발하는 것이 불리하면 알려준다. 지구 → 화성의 좋은 시기는 약 2년 2개월마다 온다</li>
+<li>지금 갈 수 없는 경로는 숨기지 않고, 이유와 가능한 날짜를 적는다</li>
+</ul>
+<h3>계산 방법</h3>
+<ul>
+<li>출발 위치, 도착 위치, 걸리는 시간을 정하면 두 점을 잇는 궤도가 나온다 (람베르트 문제). 날짜를 바꿔 가며 가장 좋은 것을 찾는다.</li>
+<li>스윙바이는 행성에 다가가는 속도와 떠나는 속도의 크기가 같고, 표면에 부딪히지 않는 경우만 쓴다.</li>
+<li>계산은 배경에서 해서 화면이 멈추지 않게 한다.</li>
+</ul>
+<h2>2. 자동 비행</h2>
+<ul>
+<li>고른 경로를 우주선이 그대로 따라간다. 배속을 걸 수 있다.</li>
+<li>경로 위에 분사, 스윙바이, 도착 지점과 남은 시간을 표시한다.</li>
+<li>조종 키나 X를 누르면 자동 비행이 풀린다. F · G처럼 속도는 유지하고, X만 멈춘다.</li>
+<li>도착하면 그 천체를 선회한다.</li>
+<li>높은 배속에서도 경로를 벗어나지 않게, 위치는 계산된 궤도에서 시각으로 바로 구한다.</li>
+</ul>
+<h2>3. 중력 비행</h2>
+<ul>
+<li>켜고 끄는 방식이고 <strong>기본은 꺼짐</strong>이다. 꺼져 있으면 지금 조종과 똑같다.</li>
+<li>켜면 태양, 행성, 큰 위성의 중력을 받는다. 엔진을 꺼도 길이 휘고, 속도가 변한다.</li>
+<li>기수 방향과 실제로 나아가는 방향이 달라진다. 그래서 진행 방향 표시를 따로 보여 준다.</li>
+<li>앞으로 갈 예상 경로를 선으로 그린다. 가장 가까이 지나는 곳과 충돌 지점도 표시한다.</li>
+<li>스윙바이를 직접 조종해서 할 수 있다.</li>
+<li>켜져 있는 동안 F · G를 누르면 자동 이동이 우선하고, 풀리면 다시 중력을 받는다.</li>
+</ul>
+<h2>4. 실제 탐사선 재현</h2>
+<p>발사 당시로 시간을 돌려, 탐사선이 실제로 움직인 길을 처음부터 끝까지 따라간다.</p>
+<ol>
+<li>탐사선 목록에서 하나를 고른다.</li>
+<li>게임 시각이 발사 시점으로 바뀌고, 카메라가 탐사선을 따라간다. 시점 회전과 줌은 평소와 같다.</li>
+<li>재생, 멈춤, 배속을 조절한다. 타임라인에서 발사 · 스윙바이 · 도착 같은 순간으로 바로 건너뛴다.</li>
+<li>끝내면 원래 시각과 우주선 위치로 돌아온다.</li>
+</ol>
+<h3>화면에 보여 줄 것</h3>
+<ul>
+<li>지나온 길과 갈 길 (다른 색)</li>
+<li>그때의 날짜, 태양 기준 속도, 태양 · 지구 · 가까운 천체까지의 거리</li>
+<li>스윙바이 전후의 속도 변화</li>
+<li>사건 설명 (예: 「1979년 3월 5일 — 목성에 가장 가까이 지나감」)</li>
+<li>탐사선 3D 모양. NASA 공개 모델을 쓰고, 없으면 직접 만든다</li>
+</ul>
+<h3>첫 목록과 위치 기록</h3>
+<p>JPL Horizons(NASA 공개 위치 기록)에서 기록의 시작과 끝을 확인했다 (2026-12-13).</p>
+<table>
+<thead>
+<tr><th>탐사선</th><th>기록 시작</th><th>기록 끝</th><th>볼거리</th></tr>
+</thead>
+<tbody>
+<tr><td>보이저 1호</td><td>1977-09-05</td><td>2100-01-01</td><td>목성 · 토성 스윙바이, 태양계 밖으로</td></tr>
+<tr><td>보이저 2호</td><td>1977-08-20</td><td>2100-01-01</td><td>목성 · 토성 · 천왕성 · 해왕성</td></tr>
+<tr><td>파이어니어 10호</td><td>1972-03-03</td><td>2050-01-01</td><td>첫 목성 통과</td></tr>
+<tr><td>파이어니어 11호</td><td>1973-04-06</td><td>2050-01-01</td><td>목성 스윙바이, 첫 토성 통과</td></tr>
+<tr><td>갈릴레오</td><td>1989-10-19</td><td>2003-09-30</td><td>금성 · 지구 · 지구 스윙바이, 목성 선회</td></tr>
+<tr><td>카시니</td><td>1997-10-15</td><td>2017-09-15</td><td>금성 · 금성 · 지구 · 목성 스윙바이, 토성 선회, 마지막 돌입</td></tr>
+<tr><td>뉴허라이즌스</td><td>2006-01-19</td><td>2050-01-01</td><td>목성 스윙바이, 명왕성 · 아로코스 통과</td></tr>
+<tr><td>주노</td><td>2011-08-05</td><td>2028-09-02</td><td>지구 스윙바이, 목성 극궤도</td></tr>
+<tr><td>파커 태양 탐사선</td><td>2018-08-12</td><td>2033-01-01</td><td>금성 스윙바이 7번, 태양 최근접</td></tr>
+<tr><td>로제타</td><td>2004-03-02</td><td>2016-10-05</td><td>지구 · 화성 스윙바이, 67P 혜성 동행</td></tr>
+<tr><td>다누리</td><td>2022-08-04</td><td>2027-07-01</td><td>태양 쪽으로 멀리 돌아 달에 도착한 길</td></tr>
+<tr><td>아폴로 11호</td><td>1969-07-16</td><td>1969-07-28</td><td>⚠️ 기록은 <strong>로켓 3단(S-IVB)</strong>뿐이다. 사람이 탄 우주선은 아래 참고</td></tr>
+</tbody>
+</table>
+<ul>
+<li>기록은 발사 몇 분 ~ 몇 시간 뒤, 로켓에서 떨어진 무렵부터 있다. <strong>발사대에서 우주까지는 기록이 없다.</strong></li>
+<li>오늘 이후 구간은 예측이다. 화면에 「예측」으로 표시한다.</li>
+<li><strong>아폴로 11호 우주선:</strong> 달 궤도 진입, 착륙, 귀환 시각은 알려져 있다. 💡 그 시각에 맞춰 궤도를 계산하고 「추정」으로 표시한다.</li>
+<li>파이어니어 10 · 11호 기록은 JPL이 「역사를 보는 용도」라고 적었다. 정밀도가 낮을 수 있다.</li>
+</ul>
+<h2>5. 먼저 해야 할 일 — 천체 위치 정밀화</h2>
+<ul>
+<li>지금 행성은 JPL 근사 궤도 요소로, 위성은 평균 궤도 요소로 계산한다. 멀리서 볼 때는 충분하지만, 실제 기록을 그대로 얹으면 탐사선이 행성을 스치는 장면이 어긋난다.</li>
+<li>💡 탐사선을 재현하는 기간은 행성과 스윙바이에 나오는 위성을 JPL 정밀 위치로 바꾼다. 나머지 기간은 지금 방식을 쓰고, 경계에서 튀지 않게 부드럽게 잇는다.</li>
+<li>탐사선 위치는 먼 길은 드문드문, 스윙바이 근처는 촘촘히 저장하고 사이를 부드럽게 잇는다.</li>
+<li>데이터는 빌드에 넣는다. 게임 중에 인터넷이 필요 없다.</li>
+</ul>
+<h2>6. 기존 문서와 달라지는 점</h2>
+<table>
+<thead>
+<tr><th>문서</th><th>지금</th><th>바뀌는 것</th></tr>
+</thead>
+<tbody>
+<tr><td>05</td><td>스윙바이는 나중에 생각한다. 우주선은 중력에 휘지 않는다</td><td>자동 비행과 중력 비행에서 지원한다. 기본 조종은 그대로 중력 없음</td></tr>
+<tr><td>05</td><td>과거로 가는 기능은 추후 개발</td><td>탐사선 재현에서 과거로 간다. 끝내면 원래 시각으로 돌아온다</td></tr>
+<tr><td>06</td><td>진행 방향은 기수 방향을 바로 따른다</td><td>중력 비행을 켰을 때만 둘이 달라진다</td></tr>
+</tbody>
+</table>
+<h2>7. 만드는 순서</h2>
+<p>단계가 끝날 때마다 배포한다.</p>
+<table>
+<thead>
+<tr><th>단계</th><th>내용</th><th>끝났다고 보는 기준</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>천체 위치 정밀화</td><td>JPL 위치와 비교한 오차를 테스트로 확인</td></tr>
+<tr><td>2</td><td>실제 탐사선 재현</td><td>스윙바이 날짜와 최근접 거리가 실제 기록과 맞음</td></tr>
+<tr><td>3</td><td>궤도 계산 · 경로 표시</td><td>알려진 지구 → 화성 값(날짜, 속도)과 맞음</td></tr>
+<tr><td>4</td><td>자동 비행</td><td>어떤 배속에서도 목적지에 도착</td></tr>
+<tr><td>5</td><td>중력 비행</td><td>엔진을 끄고 선회 궤도가 유지되고, 스윙바이 속도 변화가 계산과 맞음</td></tr>
+</tbody>
+</table>
+</main>
+</div>
+</body>
+</html>
