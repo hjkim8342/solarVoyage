@@ -317,3 +317,17 @@
     transition-duration: 0.15s;
 }
 .menu-item:hover { background-color: rgba(127, 212, 255, 0.16); border-color: rgba(127, 212, 255, 0.5); }
+
+/* 설정: 소리 크기 막대 */
+.vol-row { flex-direction: row; align-items: center; width: 400px; height: 34px; margin-top: 10px; }
+.vol-name { width: 64px; font-size: 14px; }
+.vol-hit { flex-grow: 1; height: 30px; justify-content: center; }
+.vol-track { height: 4px; border-radius: 2px; background-color: rgba(255, 255, 255, 0.14); }
+.vol-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background-color: var(--accent); }
+.vol-knob {
+    position: absolute; top: -6px; width: 16px; height: 16px; margin-left: -8px;
+    border-radius: 8px; background-color: rgb(233, 241, 255);
+    transition-property: scale; transition-duration: 0.12s;
+}
+.vol-hit:hover .vol-knob { scale: 1.2 1.2; }
+.vol-value { width: 48px; font-size: 14px; color: var(--dim); -unity-text-align: middle-right; }

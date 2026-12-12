@@ -10,3 +10,4 @@
 | 소천체 궤도 | IAU Minor Planet Center, MPCORB | 공개 |
 | 자전 모델 | IAU WGCCRE 2015 (Archinal et al. 2018) | 공개 |
 | 글꼴 | Pretendard (https://github.com/orioncactus/pretendard) | SIL Open Font License 1.1 |
+| 배경음 · 우주선 · 천체 소리 | 직접 만듦: 코드로 합성 (tools/make_sounds.py). 남의 녹음 · 샘플을 쓰지 않음 | 제약 없음 |

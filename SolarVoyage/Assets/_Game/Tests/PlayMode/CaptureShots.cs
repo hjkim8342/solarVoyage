@@ -2,6 +2,7 @@ using System.Collections;
 using System.IO;
 using NUnit.Framework;
 using SolarVoyage.Client;
+using SolarVoyage.Client.Audio;
 using SolarVoyage.Core.Bodies;
 using SolarVoyage.Core.Flight;
 using SolarVoyage.Core.Math;
@@ -137,6 +138,54 @@ namespace SolarVoyage.Tests
             _g.HelpOpen = true;
             yield return Settle("19_ui_help");
             _g.HelpOpen = false;
+            _g.MenuOpen = true;
+            yield return Settle("19b_ui_menu");
+            _g.SettingsOpen = true;
+            yield return Settle("19c_ui_settings");
+            {
+                // 막대 가운데를 누르면 50
+                var before = SoundSettings.Get(SoundGroup.Music);
+                var root = Object.FindFirstObjectByType<UnityEngine.UIElements.UIDocument>().rootVisualElement;
+                var bar = UnityEngine.UIElements.UQueryExtensions.Q(root, null, "vol-hit");
+                var at = bar.worldBound.center;
+                using (var e = UnityEngine.UIElements.PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, button = 0, mousePosition = at }))
+                {
+                    e.target = bar;
+                    bar.SendEvent(e);
+                }
+                using (var e = UnityEngine.UIElements.PointerUpEvent.GetPooled(new Event { type = EventType.MouseUp, button = 0, mousePosition = at }))
+                {
+                    e.target = bar;
+                    bar.SendEvent(e);
+                }
+                yield return null;
+                var after = SoundSettings.Get(SoundGroup.Music);
+                SoundSettings.Set(SoundGroup.Music, before);
+                SoundSettings.Save();
+                Assert.AreEqual(0.5f, after, 0.02f, "소리 막대를 누르면 그 자리 값으로");
+            }
+            _g.MenuOpen = false;
+            yield return null;
+            Assert.IsFalse(_g.SettingsOpen, "메뉴를 닫으면 설정도 닫힌다");
+            // 소리: 목성 곁이면 목성 소리, 멀리 있는 천체도 선택 시점으로 가까이 보면 그 소리 (우주선 소리는 안 들린다)
+            var jup = s.Find("jupiter");
+            var saturn = s.Find("saturn");
+            for (var i = 0; i < 40; i++) { _g.StepForCapture(default, 0.1f); yield return null; }
+            Assert.Greater(_g.Sound.LevelOf(jup), 0.5f, "가까운 천체 소리");
+            Assert.Greater(_g.Sound.ShipLevel, 0.9f);
+            Selection.Select(saturn);
+            _g.CmdSetView(ViewMode.Selected);
+            _g.Rig.PivotZoom = 1f;
+            for (var i = 0; i < 60; i++) { _g.StepForCapture(default, 0.1f); yield return null; }
+            Assert.Greater(_g.Sound.LevelOf(saturn), 0.9f, "선택 시점으로 가까이 본 천체 소리");
+            Assert.AreEqual(0, _g.Sound.LevelOf(jup), 1e-4);
+            Assert.AreEqual(0, _g.Sound.ShipLevel, 1e-4);
+            var playing = 0;
+            foreach (var src in Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None))
+                if (src.isPlaying && src.clip != null) playing++;
+            Debug.Log($"[Capture] audio sources playing: {playing}");
+            Assert.GreaterOrEqual(playing, 5);
+            _g.CmdSetView(ViewMode.Free);
             // 20. 진행 방향 선 (스로틀로 날아가는 중)
             _g.Ship.CancelAutopilot();
             if (_g.Ship.FollowBody != null)

@@ -577,6 +577,23 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void Sounds_EveryBodyHasAClip_AndFadesWithDistance()
+        {
+            var s = TestData.System;
+            s.Update(0);
+            foreach (var b in s.Bodies)
+                Assert.IsNotNull(Resources.Load<AudioClip>("Audio/" + SoundTuning.ClipFor(b)), $"{b.Name}: {SoundTuning.ClipFor(b)}");
+            var mars = s.Find("mars");
+            Assert.AreEqual(1, SoundTuning.Nearness(mars, mars.Radius * 3), 1e-9);
+            Assert.AreEqual(0, SoundTuning.Nearness(mars, mars.Radius * 50), 1e-9);
+            Assert.Greater(SoundTuning.Nearness(mars, mars.Radius * 8), SoundTuning.Nearness(mars, mars.Radius * 20));
+            Assert.AreEqual("body_rocky", SoundTuning.ClipFor(s.Find("sat_301")));
+            Assert.AreEqual("body_rocky", SoundTuning.ClipFor(s.Find("mp_1")));
+            Assert.AreEqual("body_ice", SoundTuning.ClipFor(s.Find("mp_134340")));
+            Assert.AreEqual("body_ice", SoundTuning.ClipFor(s.Bodies.Find(b => b.English == "Europa")));
+        }
+
+        [Test]
         public void ManualKey_CancelsAutopilot()
         {
             var s = TestData.System;

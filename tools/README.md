@@ -24,3 +24,7 @@ python3 tools/build_data.py
 - `stars.bin` — 별 약 11.8만 개
 
 텍스처는 `SolarVoyage/Assets/_Game/Resources/Textures/` (출처: `Credits.md`).
+
+# 소리 만들기
+
+`SolarVoyage/Assets/_Game/Resources/Audio/`의 소리는 전부 `tools/make_sounds.py`가 합성한다 (numpy, ffmpeg 필요). 쓰는 법은 파일 맨 위 설명.

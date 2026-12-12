@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using SolarVoyage.Client.Render;
+using SolarVoyage.Client.Audio;
 using SolarVoyage.Core.Bodies;
 using SolarVoyage.Core.Data.Tuning;
 using SolarVoyage.Core.Flight;
@@ -53,7 +54,7 @@ namespace SolarVoyage.Client.Ui
         private readonly List<(VisualElement tag, Label text)> _tagPool = new();
         private readonly Dictionary<VisualElement, Body> _tagBody = new();
         // 안내 · 창
-        private VisualElement _toasts, _help, _menu;
+        private VisualElement _toasts, _help, _menu, _menuMain, _settings;
 
         private sealed class TreeItem
         {
@@ -583,19 +584,20 @@ namespace SolarVoyage.Client.Ui
         private void BuildMenu(VisualElement top)
         {
             _menu = Box(top, "sheet-backdrop");
-            var sheet = Box(_menu, "sheet", "glass");
-            sheet.style.alignItems = Align.Center;
-            Text(sheet, "sheet-title light", "태양계 둘러보기");
-            Text(sheet, "caps", "실제 크기의 태양계");
-            MenuItem(sheet, "계속", () => GameRoot.Instance.MenuOpen = false);
-            MenuItem(sheet, "시점 처음으로", () =>
+            _menuMain = Box(_menu, "sheet", "glass");
+            _menuMain.style.alignItems = Align.Center;
+            Text(_menuMain, "sheet-title light", "태양계 둘러보기");
+            Text(_menuMain, "caps", "실제 크기의 태양계");
+            MenuItem(_menuMain, "계속", () => GameRoot.Instance.MenuOpen = false);
+            MenuItem(_menuMain, "시점 처음으로", () =>
             {
                 var g = GameRoot.Instance;
                 g.Rig.Zoom = 1f;
                 g.Rig.Reset(g.Ship.Rotation);
                 g.MenuOpen = false;
             });
-            MenuItem(sheet, "끝내기", () =>
+            MenuItem(_menuMain, "설정", () => GameRoot.Instance.SettingsOpen = true);
+            MenuItem(_menuMain, "끝내기", () =>
             {
 #if UNITY_EDITOR
                 UnityEditor.EditorApplication.isPlaying = false;
@@ -603,6 +605,63 @@ namespace SolarVoyage.Client.Ui
                 Application.Quit();
 #endif
             });
+
+            _settings = Box(_menu, "sheet", "glass");
+            _settings.style.alignItems = Align.Center;
+            Text(_settings, "sheet-title light", "설정");
+            Text(_settings, "caps", "소리 크기");
+            VolumeRow(_settings, "배경음", SoundGroup.Music);
+            VolumeRow(_settings, "우주선", SoundGroup.Ship);
+            VolumeRow(_settings, "천체", SoundGroup.Bodies);
+            MenuItem(_settings, "뒤로", () => GameRoot.Instance.SettingsOpen = false);
+        }
+
+        /// <summary>이름 · 막대 · 숫자. 막대를 누르거나 끌면 바로 바뀐다.</summary>
+        private static void VolumeRow(VisualElement parent, string name, SoundGroup group)
+        {
+            var row = Box(parent, "vol-row");
+            Text(row, "vol-name", name);
+            var hit = Box(row, "vol-hit"); // 얇은 막대보다 넓게 잡히는 자리
+            var track = Box(hit, "vol-track");
+            track.pickingMode = PickingMode.Ignore;
+            var fill = Box(track, "vol-fill");
+            fill.pickingMode = PickingMode.Ignore;
+            var knob = Box(track, "vol-knob");
+            knob.pickingMode = PickingMode.Ignore;
+            var value = Text(row, "vol-value", "");
+
+            void Show()
+            {
+                var v = SoundSettings.Get(group);
+                fill.style.width = Length.Percent(v * 100);
+                knob.style.left = Length.Percent(v * 100);
+                value.text = $"{v * 100:0}";
+            }
+            void SetFrom(float x)
+            {
+                var w = hit.layout.width;
+                if (float.IsNaN(w) || w <= 0)
+                    return;
+                SoundSettings.Set(group, Mathf.Round(Mathf.Clamp01(x / w) * 100) / 100);
+                Show();
+            }
+            hit.RegisterCallback<PointerDownEvent>(e =>
+            {
+                hit.CapturePointer(e.pointerId);
+                SetFrom(e.localPosition.x);
+            });
+            hit.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (hit.HasPointerCapture(e.pointerId))
+                    SetFrom(e.localPosition.x);
+            });
+            hit.RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (hit.HasPointerCapture(e.pointerId))
+                    hit.ReleasePointer(e.pointerId);
+                SoundSettings.Save();
+            });
+            Show();
         }
 
         private static void MenuItem(VisualElement parent, string text, System.Action act)
@@ -664,7 +723,11 @@ namespace SolarVoyage.Client.Ui
                 _tree.RefreshItems();
             }
             _help.style.display = g.HelpOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!g.MenuOpen)
+                g.SettingsOpen = false; // 다음에 열면 메뉴부터
             _menu.style.display = g.MenuOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            _menuMain.style.display = g.SettingsOpen ? DisplayStyle.None : DisplayStyle.Flex;
+            _settings.style.display = g.SettingsOpen ? DisplayStyle.Flex : DisplayStyle.None;
             UpdateLabels(g);
         }
 

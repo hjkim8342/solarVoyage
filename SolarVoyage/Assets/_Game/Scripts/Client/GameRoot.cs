@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using SolarVoyage.Client.Audio;
 using SolarVoyage.Client.Render;
 using SolarVoyage.Client.Ui;
 using SolarVoyage.Core.Bodies;
@@ -68,6 +69,9 @@ namespace SolarVoyage.Client
         public bool ListOpen { get; set; }
         public bool HelpOpen { get; set; }
         public bool MenuOpen { get; set; }
+        /// <summary>메뉴 안의 설정 화면 (소리 크기).</summary>
+        public bool SettingsOpen { get; set; }
+        public GameAudio Sound { get; private set; }
         /// <summary>F로 도착한 뒤 선회를 밝게 보여 주는 끝 시각 (현실 시간).</summary>
         public float ArrivalHighlightUntil { get; private set; }
         public float Fps { get; private set; }
@@ -124,6 +128,7 @@ namespace SolarVoyage.Client
             _dots = new DotsView();
             _orbits = new OrbitLines();
             _shipView = new ShipView(_world);
+            Sound = new GameAudio(Cam);
             _sunLight = FindFirstObjectByType<Light>();
             if (_sunLight == null)
                 _sunLight = new GameObject("Sun Light").AddComponent<Light>();
@@ -320,6 +325,7 @@ namespace SolarVoyage.Client
             else if (kb.escapeKey.wasPressedThisFrame)
             {
                 if (HelpOpen) HelpOpen = false;
+                else if (MenuOpen && SettingsOpen) SettingsOpen = false; // 설정 → 메뉴로
                 else MenuOpen = !MenuOpen;
             }
             else if (kb.f1Key.wasPressedThisFrame)
@@ -491,6 +497,7 @@ namespace SolarVoyage.Client
             // 조종석 시점: 우주선 전체(선체 · 불꽃 · 항해등 · 엔진 빛)를 숨긴다. 매 프레임 시점으로 정하므로 나오면 바로 다시 보인다.
             _shipView.Root.gameObject.SetActive(!Rig.Cockpit && Rig.DistanceToShip < 2e6);
             _shipView.SetThrust(EngineLevel(), Ship.Boosting, realDt);
+            Sound.Update(Views, Rig.Rotation, (Ship.Position - camPos).Magnitude, EngineLevel(), Ship.Boosting, realDt);
             var sunToShip = (Ship.Position - System.Sun.Position).Normalized.ToVector3();
             _sunLight.transform.rotation = Quaternion.LookRotation(sunToShip);
             var au = (float)((Ship.Position - System.Sun.Position).Magnitude / Units.AU);
