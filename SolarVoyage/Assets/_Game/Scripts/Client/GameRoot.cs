@@ -61,7 +61,7 @@ namespace SolarVoyage.Client
         /// <summary>Y: 조종석 시점 (기수 끝에서 정면, 우주선은 숨김) ↔ 하던 시점.</summary>
         public void CmdCockpit()
         {
-            Rig.ToggleCockpit(Ship.Rotation, Ship.Position, Selection.Body);
+            Rig.ToggleCockpit(FocusRotation, FocusPosition, Selection.Body);
             Notices.Show(Rig.Cockpit ? "조종석 시점 — 드래그로 둘러보기, Y로 돌아가기" : Rig.ModeName);
         }
         /// <summary>F12: 화면 UI를 모두 숨긴다 (우주만 전체 화면으로). Esc · F1을 누르면 다시 보인다.</summary>
@@ -72,6 +72,62 @@ namespace SolarVoyage.Client
         /// <summary>메뉴 안의 설정 화면 (소리 크기).</summary>
         public bool SettingsOpen { get; set; }
         public GameAudio Sound { get; private set; }
+        public ProbeCatalog Probes { get; private set; }
+        /// <summary>실제 탐사선 재현 중이면 그것, 아니면 null.</summary>
+        public ProbeReplay Replay { get; private set; }
+        /// <summary>탐사선 목록 (재현 중에는 사건 목록) 창. P.</summary>
+        public bool ProbesOpen { get; set; }
+        /// <summary>궤도 계산 (O).</summary>
+        public FlightPlan Plan { get; private set; }
+        public bool PlanOpen { get; set; }
+        public Transform World => _world;
+        /// <summary>화면의 중심: 내 우주선, 재현 중에는 탐사선.</summary>
+        public Vec3d FocusPosition => Replay?.Position ?? Ship.Position;
+        public Quaternion FocusRotation => Replay?.Rotation ?? Ship.Rotation;
+
+        /// <summary>탐사선 재현 시작 (다른 탐사선을 보던 중이면 바로 바꾼다).</summary>
+        public void StartReplay(Probe p)
+        {
+            EndReplay();
+            Replay = new ProbeReplay(this, p);
+            ProbesOpen = true;
+            ListOpen = PlanOpen = false;
+        }
+
+        public void ExitReplay()
+        {
+            if (Replay == null)
+                return;
+            EndReplay();
+            Notices.Show("재현 끝 — 원래 시각으로 돌아왔습니다");
+        }
+
+        private void EndReplay()
+        {
+            var r = Replay;
+            if (r == null)
+                return;
+            Replay = null;
+            r.Exit();
+            Ship.Step(default, 0f, 0, System);
+        }
+
+        /// <summary>id로 천체를 찾는다. 목록에만 있는 소행성 · 혜성이면 천체로 만든다.</summary>
+        public Body FindOrAdd(string id)
+        {
+            var b = System.Find(id);
+            if (b != null)
+                return b;
+            for (var i = 0; id.StartsWith("mp_") && i < Catalog.Count; i++)
+                if (Catalog.Id(i) == id)
+                    b = System.Materialize(Catalog, i);
+            for (var i = 0; id.StartsWith("comet_") && i < Comets.Count; i++)
+                if (Comets.Id(i) == id)
+                    b = System.MaterializeComet(Comets, i);
+            if (b != null)
+                AddView(b);
+            return b;
+        }
         /// <summary>F로 도착한 뒤 선회를 밝게 보여 주는 끝 시각 (현실 시간).</summary>
         public float ArrivalHighlightUntil { get; private set; }
         public float Fps { get; private set; }
@@ -114,7 +170,8 @@ namespace SolarVoyage.Client
 
             var dataDir = Path.Combine(Application.streamingAssetsPath, "data");
             System = SolarSystem.Build(File.ReadAllText(Path.Combine(dataDir, "satellites.json")),
-                File.ReadAllText(Path.Combine(dataDir, "minor_named.json")));
+                File.ReadAllText(Path.Combine(dataDir, "minor_named.json")),
+                PreciseEphemeris.Load(Path.Combine(dataDir, "ephemeris.bin")));
             Clock = GameClock.Now();
             System.Update(Clock.Seconds);
 
@@ -122,6 +179,7 @@ namespace SolarVoyage.Client
             foreach (var b in System.Bodies)
                 AddView(b);
             Catalog = MinorCatalog.Load(Path.Combine(dataDir, "minor_catalog.bin"));
+            Probes = ProbeCatalog.Load(dataDir);
             Comets = CometCatalog.Load(Path.Combine(dataDir, "comet_catalog.bin"));
             _sky = new SkyView(dataDir);
             Asteroids = new AsteroidView(dataDir);
@@ -138,6 +196,7 @@ namespace SolarVoyage.Client
             _sunLight.type = LightType.Directional;
             _sunLight.shadows = LightShadows.None;
 
+            Plan = new FlightPlan(this);
             SpawnAtEarth();
             // 갈 수 있는 끝: 목록의 어떤 천체 · 혜성이든 언제 가도 닿게 (가장 먼 원일점까지)
             Ship.BoundaryRadius = WorldTuning.BoundaryFor(global::System.Math.Max(Catalog.FarthestAphelion(), Comets.FarthestAphelion()));
@@ -236,9 +295,61 @@ namespace SolarVoyage.Client
         public void CmdChaseView()
         {
             var wanted = Rig.Mode == ViewMode.Free;
-            Rig.NextMode(Ship.Rotation, Ship.Position, Selection.Body);
+            Rig.NextMode(FocusRotation, FocusPosition, Selection.Body);
             Notices.Show(Rig.Mode == ViewMode.Selected ? $"선택 시점 — {Selection.Body.Name} 둘레"
                 : wanted ? "고정 시점 (선택 시점은 천체를 고른 뒤에)" : Rig.ModeName);
+        }
+
+        /// <summary>M: 천체 목록. 탐사선 창과 같은 자리라 하나만 연다.</summary>
+        public void CmdList()
+        {
+            ListOpen = !ListOpen;
+            if (ListOpen) ProbesOpen = PlanOpen = false;
+        }
+
+        /// <summary>P: 탐사선 목록 · 사건 목록.</summary>
+        public void CmdProbes()
+        {
+            ProbesOpen = !ProbesOpen;
+            if (ProbesOpen) ListOpen = PlanOpen = false;
+        }
+
+        /// <summary>O: 궤도 계산 창. 왼쪽 창은 하나만 연다.</summary>
+        public void CmdPlan()
+        {
+            if (Replay != null)
+                return;
+            PlanOpen = !PlanOpen;
+            if (!PlanOpen)
+                return;
+            ListOpen = ProbesOpen = false;
+            if (Selection.Body == null)
+                Notices.Show("갈 천체를 고르면 길을 계산합니다");
+        }
+
+        /// <summary>J: 중력 비행 켜기 / 끄기.</summary>
+        public void CmdGravity()
+        {
+            if (Replay != null)
+                return;
+            Ship.SetGravity(!Ship.Gravity, System);
+            Notices.Show(!Ship.Gravity ? "중력 비행 끔 — 곧게 날아간다"
+                : Ship.Autopilot != AutopilotMode.None ? "중력 비행 켬 — 자동 이동 · 선회를 풀면 중력을 받는다"
+                : Ship.FollowBody != null ? "중력 비행 켬 — 조종을 시작하면 중력을 받는다" : "중력 비행 켬");
+        }
+
+        /// <summary>Space: 재현 멈춤 / 재생 (끝에서는 처음부터).</summary>
+        public void CmdPlayPause()
+        {
+            if (Replay == null)
+                return;
+            if (Replay.AtEnd)
+            {
+                Replay.Seek(Replay.Probe.Path.Start);
+                Clock.Paused = false;
+                return;
+            }
+            Clock.Paused = !Clock.Paused;
         }
 
         /// <summary>B: 추진 방식 바꾸기 (성간 추진 ↔ 현재 기술).</summary>
@@ -262,7 +373,7 @@ namespace SolarVoyage.Client
             }
             if (mode == Rig.Mode)
                 return;
-            Rig.SetMode(mode, Ship.Rotation, Ship.Position, Selection.Body);
+            Rig.SetMode(mode, FocusRotation, FocusPosition, Selection.Body);
             Notices.Show(mode == ViewMode.Selected ? $"선택 시점 — {Selection.Body.Name} 둘레" : Rig.ModeName);
         }
 
@@ -285,8 +396,10 @@ namespace SolarVoyage.Client
             var input = InputDisabled ? default : ReadInput();
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
-            Ship.Step(input, realDt, gameDt, System);
-            Rig.Update(Ship.Position, Ship.Rotation, Selection.Body, realDt);
+            StepFocus(input, realDt, gameDt);
+            Plan.Update();
+            Plan.UpdatePrediction();
+            Rig.Update(FocusPosition, FocusRotation, Selection.Body, realDt);
             Render(realDt);
         }
 
@@ -295,21 +408,41 @@ namespace SolarVoyage.Client
         {
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
-            Ship.Step(input, realDt, gameDt, System);
-            Rig.Update(Ship.Position, Ship.Rotation, Selection.Body, 10f);
+            StepFocus(input, realDt, gameDt);
+            Rig.Update(FocusPosition, FocusRotation, Selection.Body, 10f);
             Render(realDt);
+        }
+
+        /// <summary>내 우주선을 한 단계 움직인다. 재현 중에는 탐사선만 움직이고 우주선은 그대로 둔다.</summary>
+        private void StepFocus(ShipInput input, float realDt, double gameDt)
+        {
+            if (Replay == null)
+            {
+                Ship.Step(input, realDt, gameDt, System);
+                return;
+            }
+            Replay.Update();
+            if (Replay.AtEnd && !Clock.Paused)
+            {
+                Clock.Paused = true;
+                Notices.Show($"{Replay.Probe.name} — 기록의 끝");
+            }
         }
 
         /// <summary>엔진 불꽃 세기: 멈춰 있으면 0 (꺼짐), 움직이면 켜진다.</summary>
         private float EngineLevel()
         {
+            if (Ship.Burning)
+                return 1f;
             if (Ship.Orbiting)
                 return 0.25f;
+            if (Ship.Autopilot == AutopilotMode.Route)
+                return 0f; // 분사할 때 말고는 엔진을 끄고 난다
             if (Ship.FastStopping && Ship.Speed > 0)
                 return 0.7f;
             if (Ship.Autopilot != AutopilotMode.None)
                 return Mathf.Max(Mathf.Abs(Ship.Throttle), 0.15f); // 자동 이동이 쓰는 추력 그대로
-            var moving = Ship.Speed > 0.5;
+            var moving = Ship.Speed > 0.5 && !Ship.InGravity;
             return Mathf.Max(Mathf.Abs(Ship.Throttle), moving ? 0.35f : 0f);
         }
 
@@ -336,20 +469,33 @@ namespace SolarVoyage.Client
             if (MenuOpen)
                 return input;
             if (kb.mKey.wasPressedThisFrame)
-                ListOpen = !ListOpen;
+                CmdList();
+            if (kb.pKey.wasPressedThisFrame) CmdProbes();
 
             if (kb.vKey.wasPressedThisFrame) CmdChaseView();
             if (kb.tKey.wasPressedThisFrame) CmdToggleOverlay();
             if (kb.nKey.wasPressedThisFrame) CmdToggleLabels();
             if (kb.yKey.wasPressedThisFrame) CmdCockpit();
-            if (kb.bKey.wasPressedThisFrame) CmdPropulsion();
-            if (Ship.Propulsion == Propulsion.PresentDay && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame))
-                Notices.Show("현재 기술에는 부스트가 없습니다 — B로 성간 추진");
-            if (kb.fKey.wasPressedThisFrame) CmdApproach();
-            if (kb.gKey.wasPressedThisFrame) CmdOrbit();
             if (kb.periodKey.wasPressedThisFrame) Clock.WarpUp();
             if (kb.commaKey.wasPressedThisFrame) Clock.WarpDown();
             if (kb.slashKey.wasPressedThisFrame) Clock.WarpReset();
+            if (Replay != null)
+            {
+                // 재현 중: 우주선 조종 대신 재생 조작
+                if (kb.spaceKey.wasPressedThisFrame) CmdPlayPause();
+                if (kb.leftBracketKey.wasPressedThisFrame) Replay.Step(-1);
+                if (kb.rightBracketKey.wasPressedThisFrame) Replay.Step(1);
+                if (mouse != null)
+                    ReadMouse(mouse);
+                return input;
+            }
+            if (kb.bKey.wasPressedThisFrame) CmdPropulsion();
+            if (Ship.Propulsion == Propulsion.PresentDay && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame))
+                Notices.Show("현재 기술에는 부스트가 없습니다 — B로 성간 추진");
+            if (kb.oKey.wasPressedThisFrame) CmdPlan();
+            if (kb.jKey.wasPressedThisFrame) CmdGravity();
+            if (kb.fKey.wasPressedThisFrame) CmdApproach();
+            if (kb.gKey.wasPressedThisFrame) CmdOrbit();
 
             input.Pitch = (kb.sKey.isPressed ? 1 : 0) - (kb.wKey.isPressed ? 1 : 0);
             input.Yaw = (kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0);
@@ -500,12 +646,12 @@ namespace SolarVoyage.Client
 
             _shipView.Root.SetPositionAndRotation((Ship.Position - camPos).ToVector3(), Ship.Rotation);
             // 조종석 시점: 우주선 전체(선체 · 불꽃 · 항해등 · 엔진 빛)를 숨긴다. 매 프레임 시점으로 정하므로 나오면 바로 다시 보인다.
-            _shipView.Root.gameObject.SetActive(!Rig.Cockpit && Rig.DistanceToShip < 2e6);
+            _shipView.Root.gameObject.SetActive(Replay == null && !Rig.Cockpit && Rig.DistanceToShip < 2e6);
             _shipView.SetThrust(EngineLevel(), Ship.Boosting, realDt);
-            Sound.Update(Views, Rig.Rotation, (Ship.Position - camPos).Magnitude, EngineLevel(), Ship.Boosting, realDt);
-            var sunToShip = (Ship.Position - System.Sun.Position).Normalized.ToVector3();
+            Sound.Update(Views, Rig.Rotation, Replay != null ? 1e12 : (Ship.Position - camPos).Magnitude, EngineLevel(), Ship.Boosting, realDt);
+            var sunToShip = (FocusPosition - System.Sun.Position).Normalized.ToVector3();
             _sunLight.transform.rotation = Quaternion.LookRotation(sunToShip);
-            var au = (float)((Ship.Position - System.Sun.Position).Magnitude / Units.AU);
+            var au = (float)((FocusPosition - System.Sun.Position).Magnitude / Units.AU);
             _sunLight.intensity = 1.6f * Mathf.Clamp(Mathf.Pow(Mathf.Max(au, 0.05f), -0.5f), 0.3f, 2f);
             _sunLight.color = new Color(1f, 0.97f, 0.93f);
 
@@ -520,8 +666,7 @@ namespace SolarVoyage.Client
                 if (Overlay && v.DotRadius > 0)
                     _dots.Add(v.CameraRelative, v.DotRadius, v.DotColor);
             }
-            _dots.Draw();
-
+            Replay?.Render(camPos, pixelsPerRadian, Overlay, _dots);
             _orbits.Begin();
             if (Overlay)
             {
@@ -535,12 +680,15 @@ namespace SolarVoyage.Client
                     else if (b.Kind == BodyKind.Moon && v.ShowMoonOrbit)
                         _orbits.AddOrbit(b, t, camPos, OrbitLines.MoonColor);
                 }
+                Replay?.DrawPath(_orbits, camPos);
+                if (Replay == null)
+                    Plan.Draw(_orbits, _dots, camPos);
                 // 선회 경로 (G로 가는 중에도 미리 보여 준다)
-                if (Ship.OrbitPath(out var oc, out var e1, out var e2, out var orad, out var oang))
+                if (Replay == null && Ship.OrbitPath(out var oc, out var e1, out var e2, out var orad, out var oang))
                     _orbits.AddCircle(oc, e1, e2, orad, oang, camPos, new Color(0.5f, 1f, 0.65f, 0.6f));
                 // 진행 방향: 우주선 앞쪽으로 짧게, 끝으로 갈수록 흐려진다 (선회 중에는 경로가 대신한다).
                 var vel = Ship.RelativeVelocity;
-                if (vel.SqrMagnitude > 1 && !Ship.Orbiting && !Rig.Cockpit)
+                if (Replay == null && vel.SqrMagnitude > 1 && !Ship.Orbiting && Ship.Autopilot != AutopilotMode.Route && !Rig.Cockpit)
                 {
                     var dir = vel.Normalized.ToVector3();
                     var shipAt = (Ship.Position - camPos).ToVector3();
@@ -550,6 +698,9 @@ namespace SolarVoyage.Client
                     _orbits.AddSegment(from, to, new Color(0.5f, 1f, 0.65f, 0.55f), new Color(0.5f, 1f, 0.65f, 0f));
                 }
             }
+            if (Replay != null || !Overlay)
+                Plan.Marks.Clear();
+            _dots.Draw();
             _orbits.Draw();
         }
     }

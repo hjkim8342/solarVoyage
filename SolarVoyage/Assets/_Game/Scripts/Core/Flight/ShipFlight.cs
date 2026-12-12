@@ -13,6 +13,8 @@ namespace SolarVoyage.Core.Flight
         Approach,
         /// <summary>G: 선회 거리까지 날아간 뒤 위성처럼 돈다.</summary>
         Orbit,
+        /// <summary>계산한 궤도(RoutePlanner)를 그대로 따라간다. 위치가 시각으로 정해져 배속과 상관없이 정확하다.</summary>
+        Route,
     }
 
     /// <summary>
@@ -91,11 +93,230 @@ namespace SolarVoyage.Core.Flight
 
         public Vec3d Forward => Vec3d.Rotate(Rotation, new Vec3d(0, 0, 1));
         public Vec3d Up => Vec3d.Rotate(Rotation, new Vec3d(0, 1, 0));
+        // 중력 비행 · 궤도 비행에서는 기수와 다른 쪽으로도 움직인다: 그때의 속도 (기준 좌표에 대한 값)
+        private Vec3d? _velocity;
         /// <summary>기준 좌표에 대한 속도 벡터.</summary>
-        public Vec3d RelativeVelocity => Forward * Speed;
+        public Vec3d RelativeVelocity => _velocity ?? Forward * Speed;
         /// <summary>태양계 기준 속도.</summary>
         public Vec3d Velocity => RelativeVelocity + (_frame != null ? _frame.Velocity : Vec3d.Zero);
         public Body Frame => _frame;
+
+        // ── 궤도 비행 (계산한 길 따라가기) ───────────────────
+
+        public Route Route { get; private set; }
+        private double _time = double.NaN; // 마지막으로 움직인 시각 (J2000 초)
+        private double _burnShow;          // 분사 불꽃을 보여 주는 남은 현실 시간
+        /// <summary>분사 순간 (궤도 비행에서 속도를 바꾸는 곳을 지날 때 잠깐).</summary>
+        public bool Burning => _burnShow > 0;
+        /// <summary>출발할 때를 기다리는 중 (아직 원래 궤도를 돈다).</summary>
+        public bool RouteWaiting => Autopilot == AutopilotMode.Route && _time < Route.Depart;
+        /// <summary>다음에 지날 지점 (분사 · 스윙바이 · 도착).</summary>
+        public RoutePoint NextPoint => Autopilot == AutopilotMode.Route ? Route.Points.Find(p => p.Time > _time) : null;
+
+        /// <summary>궤도 계산에 넣을 지금 상태. depart = 출발 시각.</summary>
+        public RoutePlanner.Start RouteStart(SolarSystem system, double depart)
+        {
+            var o = RoutePlanner.OriginAt(system, Position);
+            var s = new RoutePlanner.Start
+            {
+                Now = system.Time, Depart = System.Math.Max(depart, system.Time), Origin = o, Propulsion = Propulsion, SpeedLimit = SpeedLimit,
+                Position = Position - (o?.Position ?? Vec3d.Zero), Velocity = Velocity - (o?.Velocity ?? Vec3d.Zero),
+            };
+            if (Orbiting && Target == o)
+            {
+                s.Orbiting = true;
+                s.Radius = OrbitRadius;
+                s.Rate = 2 * System.Math.PI / OrbitPeriod;
+                s.Angle = _orbitAngle;
+                Basis(out s.E1, out s.E2);
+            }
+            else
+                s.Depart = s.Now; // 선회 중이 아니면 기다릴 수 없다
+            return s;
+        }
+
+        /// <summary>계산한 궤도로 출발한다.</summary>
+        public void StartRoute(Route route)
+        {
+            if (Autopilot != AutopilotMode.None)
+            {
+                // 도는 중이면 그 궤도가 그대로 이어진다 (길의 첫 구간이 출발을 기다리는 같은 궤도)
+                Autopilot = AutopilotMode.None;
+                Orbiting = false;
+                Target = null;
+                TargetBelt = null;
+            }
+            LeaveGravity();
+            FollowBody = null;
+            FastStopping = Boosting = false;
+            Throttle = 0;
+            Route = route;
+            Autopilot = AutopilotMode.Route;
+        }
+
+        private void StepRoute(float realDt, SolarSystem system)
+        {
+            var t = system.Time;
+            var before = double.IsNaN(_time) ? t : _time;
+            foreach (var p in Route.Points)
+                if (p.Time > before && p.Time <= t)
+                {
+                    if (p.DeltaV > 0.5) _burnShow = 1.6;
+                    Notice?.Invoke(p.Flyby ? $"{p.Label} — 표면에서 {FormatDistance(p.Altitude)}, 속도 {(p.Gain >= 0 ? "+" : "−")}{FormatSpeed(p.Gain)}"
+                        : $"{p.Label} — {FormatSpeed(p.DeltaV)}");
+                }
+            var path = Route.Path;
+            if (t >= path.End)
+            {
+                ArriveRoute(t);
+                return;
+            }
+            var s = path.State(t, out var r, out var v);
+            SetFrame(s.Center.Parent != null ? s.Center : null);
+            Position = s.Center.Position + r;
+            _offset = r;
+            _velocity = v;
+            Speed = v.Magnitude;
+            EtaSeconds = path.End - t;
+            var goal = path.Segments[^1].Center;
+            RemainingDistance = (goal.Position - Position).Magnitude - goal.Radius;
+            if (Speed > 1e-3)
+            {
+                var up = s.Hidden ? r.Normalized : Up;
+                var want = Quaternion.LookRotation(v.ToVector3().normalized, up.ToVector3());
+                // 기수는 진행 방향으로. 배속이 높으면 방향이 빨리 바뀌므로 바로 맞춘다.
+                Rotation = Normalize(Quaternion.Angle(Rotation, want) < 3f || t - before > 30 ? want : Quaternion.Slerp(Rotation, want, 1 - Mathf.Exp(-4f * realDt)));
+            }
+        }
+
+        private void ArriveRoute(double t)
+        {
+            var route = Route;
+            var goal = route.Path.Segments[^1].Center;
+            Route = null;
+            _velocity = null;
+            Autopilot = AutopilotMode.Orbit;
+            Target = goal;
+            OrbitRadius = route.OrbitRadius;
+            OrbitPeriod = Kepler.CircularPeriod(goal.Gm, OrbitRadius);
+            _orbitE1 = route.OrbitE1;
+            _orbitE2 = route.OrbitE2;
+            Orbiting = true;
+            _orbitRoll = 0;
+            _orbitAngle = 0;
+            SetFrame(goal);
+            StepOrbit(t - route.Arrive);
+            Notice?.Invoke(route.Target == goal ? $"{goal.Name} 선회 시작 — 반지름 {FormatDistance(OrbitRadius)}, 한 바퀴 {FormatDuration(OrbitPeriod)}"
+                : $"{goal.Name} 선회 시작 — {route.Target.Name}까지는 G로 갑니다");
+            Arrived?.Invoke(goal);
+        }
+
+        // ── 중력 비행 ──────────────────────────────────────
+
+        private GravityField _field;
+        private GravityState _fall;
+        private bool _landed;
+        /// <summary>중력 비행을 켰는지 (J). F · G · 궤도 비행 중에는 그쪽이 먼저고, 풀리면 다시 중력을 받는다.</summary>
+        public bool Gravity { get; private set; }
+        /// <summary>지금 중력을 받으며 날고 있는지.</summary>
+        public bool InGravity { get; private set; }
+        /// <summary>표면에 내려앉아 있는지.</summary>
+        public bool Landed => InGravity && _landed;
+        public GravityState GravityState => _fall;
+        public GravityField Field => _field;
+
+        public void SetGravity(bool on, SolarSystem system)
+        {
+            if (Gravity == on)
+                return;
+            Gravity = on;
+            if (on)
+            {
+                _field ??= new GravityField(system);
+                return;
+            }
+            if (!InGravity)
+                return;
+            // 끄면 그때 속도 · 방향 그대로 곧게 난다 (가장 가까이 끌어당기던 천체 기준)
+            var v = RelativeVelocity;
+            LeaveGravity();
+            if (v.SqrMagnitude > 1e-6)
+                Rotation = Normalize(Quaternion.LookRotation(v.ToVector3().normalized, SafeUp(v)));
+            FollowBody = _frame;
+            if (_frame != null)
+                _insideKeepOut.Add(_frame);
+        }
+
+        private Vector3 SafeUp(Vec3d forward)
+        {
+            var f = forward.Normalized;
+            return (System.Math.Abs(Vec3d.Dot(f, Up)) > 0.98 ? Vec3d.Rotate(Rotation, new Vec3d(1, 0, 0)) : Up).ToVector3();
+        }
+
+        private void EnterGravity(SolarSystem system)
+        {
+            var body = _frame ?? system.Sun;
+            _fall = new GravityState { Center = body, R = _frame != null ? _offset : Position, V = RelativeVelocity, T = double.IsNaN(_time) ? system.Time : _time };
+            _field.Settle(ref _fall);
+            InGravity = true;
+            _landed = false;
+            FollowBody = null;
+        }
+
+        private void LeaveGravity()
+        {
+            InGravity = false;
+            _velocity = null;
+        }
+
+        private void StepGravity(ShipInput input, float realDt, double dt, SolarSystem system)
+        {
+            UpdateThrottle(input, realDt);
+            Boosting = input.Boost;
+            if (Boosting)
+                FastStopping = false;
+            var v = _fall.V;
+            var speed = v.Magnitude;
+            var push = Vec3d.Zero;
+            if (Boosting)
+                push = Forward * FlightTuning.BoostAccel;
+            else if (FastStopping)
+            {
+                if (speed <= StopAccel * dt)
+                {
+                    _fall.V = Vec3d.Zero; // 멈췄다. 다음부터는 다시 떨어진다
+                    FastStopping = false;
+                }
+                else
+                    push = v * (-StopAccel / speed);
+            }
+            else
+                push = Forward * (Throttle * FlightTuning.ThrottleAccel);
+            if (speed >= SpeedLimit && Vec3d.Dot(push, v) > 0)
+                push = Vec3d.Zero;
+            var hit = _field.Advance(ref _fall, system.Time - _fall.T, push);
+            if (_fall.V.Magnitude > FlightTuning.MaxSpeed)
+                _fall.V = _fall.V.Normalized * FlightTuning.MaxSpeed;
+            if (hit != null && !_landed)
+            {
+                Throttle = 0;
+                FastStopping = false;
+                Notice?.Invoke($"{hit.Name} 표면에 닿았습니다");
+            }
+            _landed = hit != null;
+            var c = _fall.Center;
+            _frame = c.Parent != null ? c : null;
+            _offset = _fall.R;
+            Position = c.Position + _fall.R;
+            _velocity = _fall.V;
+            Speed = _fall.V.Magnitude;
+        }
+
+        private static string FormatSpeed(double v)
+        {
+            v = System.Math.Abs(v);
+            return v >= 10000 ? $"{v / 1000:0.0} km/s" : v >= 1000 ? $"{v / 1000:0.00} km/s" : $"{v:0} m/s";
+        }
 
         // ── 명령 ───────────────────────────────────────────
 
@@ -144,6 +365,7 @@ namespace SolarVoyage.Core.Flight
             if (body == null && belt == null)
                 return;
             CancelAutopilot();
+            LeaveGravity();
             Autopilot = AutopilotMode.Approach;
             Target = body;
             TargetBelt = body == null ? belt : null;
@@ -161,6 +383,7 @@ namespace SolarVoyage.Core.Flight
             if (body == null)
                 return;
             CancelAutopilot();
+            LeaveGravity();
             Autopilot = AutopilotMode.Orbit;
             Target = body;
             OrbitRadius = ChooseOrbitRadius(body);
@@ -177,6 +400,14 @@ namespace SolarVoyage.Core.Flight
             if (Autopilot != AutopilotMode.None)
                 CancelAutopilot();
             FollowBody = null;
+            if (Gravity)
+            {
+                // 중력 비행: 지금 끌어당기는 천체 기준으로 멈추고, 그다음은 다시 떨어진다
+                Throttle = 0;
+                FastStopping = true;
+                Notice?.Invoke("정지 — 멈춘 뒤에는 다시 중력에 끌립니다 (J로 끄기)");
+                return;
+            }
             SetFrame(null);
             Throttle = 0;
             Boosting = false;
@@ -217,16 +448,36 @@ namespace SolarVoyage.Core.Flight
         {
             if (Autopilot == AutopilotMode.None)
                 return;
+            var route = Autopilot == AutopilotMode.Route;
             Autopilot = AutopilotMode.None;
             RemainingDistance = 0;
             EtaSeconds = 0;
             Boosting = false;
             // 엔진을 끄고 그때 속도로 관성 비행한다 (가는 중이든 선회 중이든 같다).
             Throttle = 0f;
+            if (route)
+            {
+                // 궤도 비행: 그때 있던 천체 기준으로, 날던 방향과 속도 그대로.
+                Route = null;
+                if (_velocity is { } v && v.SqrMagnitude > 1e-6)
+                    Rotation = Normalize(Quaternion.LookRotation(v.ToVector3().normalized, SafeUp(v)));
+                _velocity = null;
+                FollowBody = Gravity ? null : _frame;
+                if (_frame != null)
+                    _insideKeepOut.Add(_frame); // 천체에 바짝 붙어 있었으면 밀어내지 않고 그 자리에서 이어 난다
+                Target = null;
+                return;
+            }
             if (Orbiting)
             {
                 // 선회하던 천체 기준으로, 선회하던 방향과 속도 그대로.
                 Orbiting = false;
+                _orbitE1 = _orbitE2 = null;
+                if (Gravity)
+                {
+                    Target = null; // 기준은 그대로 두고, 다음 단계에서 이 속도로 중력 비행을 잇는다
+                    return;
+                }
                 FollowBody = Target;
             }
             SetFrame(FollowBody); // 원래 기준 (따라가기 중이던 천체, 아니면 태양계)
@@ -344,6 +595,28 @@ namespace SolarVoyage.Core.Flight
             if (manual && Autopilot != AutopilotMode.None)
                 CancelAutopilot();
 
+            if (_burnShow > 0)
+                _burnShow -= realDt;
+            if (Autopilot == AutopilotMode.Route)
+            {
+                StepRoute(realDt, system);
+                _time = system.Time;
+                return;
+            }
+            if (Gravity && Autopilot == AutopilotMode.None && system != null && (FollowBody == null || manual))
+            {
+                // F로 도착해 따라가는 중이면 그대로 있다가, 조종을 하면 그때부터 중력을 받는다.
+                if (!InGravity)
+                    EnterGravity(system);
+                Rotate(input, realDt);
+                StepGravity(input, realDt, gameDt, system);
+                EnforceBoundary();
+                _time = system.Time;
+                return;
+            }
+            if (InGravity)
+                LeaveGravity();
+
             // 기준 좌표가 움직인 만큼 따라 옮긴다.
             if (_frame != null && !Orbiting)
                 Position = _frame.Position + _offset;
@@ -368,6 +641,8 @@ namespace SolarVoyage.Core.Flight
             if (_frame != null && !Orbiting)
                 _offset = Position - _frame.Position;
             EnforceBoundary();
+            if (system != null)
+                _time = system.Time;
         }
 
         private void Rotate(ShipInput input, float dt)
@@ -697,7 +972,8 @@ namespace SolarVoyage.Core.Flight
             _orbitRoll = 0;
             SetFrame(Target);
             FollowBody = null;
-            OrbitBasis(Target, out var e1, out var e2);
+            _orbitE1 = _orbitE2 = null;
+            Basis(out var e1, out var e2);
             var rel = Position - Target.Position;
             _orbitAngle = System.Math.Atan2(Vec3d.Dot(rel, e2), Vec3d.Dot(rel, e1));
             Notice?.Invoke($"{Target.Name} 선회 시작 — 반지름 {FormatDistance(OrbitRadius)}, 한 바퀴 {FormatDuration(OrbitPeriod)}");
@@ -715,11 +991,25 @@ namespace SolarVoyage.Core.Flight
             if (Target == null || (Autopilot != AutopilotMode.Orbit && !Orbiting))
                 return false;
             center = Target.Position;
-            OrbitBasis(Target, out e1, out e2);
+            Basis(out e1, out e2);
             radius = OrbitRadius;
             if (Orbiting)
                 angle = _orbitAngle;
             return true;
+        }
+
+        // 궤도 비행으로 도착했으면 들어온 방향 그대로의 궤도면 (아니면 적도면)
+        private Vec3d? _orbitE1, _orbitE2;
+
+        private void Basis(out Vec3d e1, out Vec3d e2)
+        {
+            if (_orbitE1.HasValue)
+            {
+                e1 = _orbitE1.Value;
+                e2 = _orbitE2.Value;
+            }
+            else
+                OrbitBasis(Target, out e1, out e2);
         }
 
         /// <summary>선회 면: 천체 적도면. e1 = 경도 0°, e2 = 자전 방향으로 90°.</summary>
@@ -746,7 +1036,7 @@ namespace SolarVoyage.Core.Flight
             }
             var omega = 2 * System.Math.PI / OrbitPeriod;
             _orbitAngle = (_orbitAngle + omega * dt) % (2 * System.Math.PI);
-            OrbitBasis(Target, out var e1, out var e2);
+            Basis(out var e1, out var e2);
             var radial = e1 * System.Math.Cos(_orbitAngle) + e2 * System.Math.Sin(_orbitAngle);
             var tangent = e2 * System.Math.Cos(_orbitAngle) - e1 * System.Math.Sin(_orbitAngle);
             Position = Target.Position + radial * OrbitRadius;
@@ -867,6 +1157,7 @@ namespace SolarVoyage.Core.Flight
             }
             if (Autopilot != AutopilotMode.None)
                 CancelAutopilot();
+            LeaveGravity();
             Speed = 0;
             Throttle = 0;
             Boosting = false;
@@ -879,6 +1170,7 @@ namespace SolarVoyage.Core.Flight
             Position = position;
             Rotation = rotation;
             Speed = 0;
+            LeaveGravity();
             if (_frame != null)
                 _offset = position - _frame.Position;
         }

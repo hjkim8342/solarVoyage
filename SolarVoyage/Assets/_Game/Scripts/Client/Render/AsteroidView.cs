@@ -54,7 +54,7 @@ namespace SolarVoyage.Client.Render
         /// </summary>
         public void Hide(Body body)
         {
-            if (_count == 0 || body.Orbit is not HeliocentricOrbit orbit)
+            if (_count == 0 || body.BasicOrbit is not HeliocentricOrbit orbit)
                 return;
             for (var o = 0; o < _floats.Length; o += 7)
             {

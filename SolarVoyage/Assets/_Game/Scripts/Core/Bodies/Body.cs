@@ -40,6 +40,8 @@ namespace SolarVoyage.Core.Bodies
         public string Grade { get; }
 
         public IOrbit Orbit { get; }
+        /// <summary>근사 궤도 요소 (정밀 위치를 덮어쓰기 전): 궤도 분류 · 소천체 점 비교용.</summary>
+        public IOrbit BasicOrbit => Orbit is PreciseOrbit p ? p.Basic : Orbit;
         public IRotation Rotation { get; }
 
         /// <summary>태양 중심 위치 (게임 좌표, m).</summary>

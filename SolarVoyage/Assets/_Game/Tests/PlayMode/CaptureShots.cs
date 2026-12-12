@@ -340,6 +340,164 @@ namespace SolarVoyage.Tests
             _g.ListOpen = false;
         }
 
+        private IEnumerator Open()
+        {
+            Directory.CreateDirectory(Dir);
+            SceneManager.LoadScene("Main");
+            yield return null;
+            for (var i = 0; i < 300 && (GameRoot.Instance == null || !GameRoot.Instance.Ready); i++)
+                yield return null;
+            _g = GameRoot.Instance;
+            _g.InputDisabled = true;
+            for (var i = 0; i < 10; i++)
+                yield return null;
+        }
+
+        private static double Date(int y, int m, int d, int h = 0, int mi = 0)
+            => SolarVoyage.Core.Time.GameClock.FromDateTime(new System.DateTime(y, m, d, h, mi, 0, System.DateTimeKind.Utc));
+
+        /// <summary>궤도 계산 · 자동 비행 · 중력 비행.</summary>
+        [UnityTest]
+        public IEnumerator Flight()
+        {
+            yield return Open();
+            _g.Clock.JumpTo(Date(2026, 11, 1));
+            _g.System.Update(_g.Clock.Seconds);
+            _g.Ship.Step(default, 0, 0, _g.System);
+            var mars = _g.System.Find("mars");
+            Selection.Select(mars);
+            _g.CmdPlan();
+            Assert.IsTrue(_g.PlanOpen);
+            for (var i = 0; i < 1500 && _g.Plan.Routes == null; i++)
+                yield return null;
+            Assert.IsNotNull(_g.Plan.Routes, "계산이 끝난다");
+            Assert.IsNotNull(_g.Plan.Chosen);
+            _g.Rig.Zoom = 1.6e10f;
+            _g.Rig.Orbit = new Vector2(70, 0);
+            yield return Settle("30_plan_mars");
+            var moonRoute = _g.Plan.Routes.Find(r => r.Kind == RouteKind.MoonAssist);
+            if (moonRoute.Possible)
+            {
+                _g.Plan.Choose(moonRoute);
+                _g.Rig.Zoom = 3e7f;
+                yield return Settle("30b_plan_moon_assist");
+            }
+            _g.Plan.Choose(_g.Plan.Routes.Find(r => r.Kind == RouteKind.Transfer));
+            _g.Rig.Zoom = 4e5f;
+            yield return Settle("30c_plan_departure");
+            // 출발: 자리가 튀지 않고, 가장 빠른 배속에서도 화성에 닿는다
+            var before = _g.Ship.Position;
+            _g.Plan.Go();
+            Assert.AreEqual(AutopilotMode.Route, _g.Ship.Autopilot);
+            _g.StepForCapture(default, 0.0001f);
+            Assert.Less((_g.Ship.Position - before).Magnitude, 2e4);
+            var route = _g.Ship.Route;
+            _g.Clock.SetWarp(99);
+            for (var i = 0; i < 4000 && _g.Clock.Seconds < route.Depart + 2 * Units.Day; i++)
+                _g.StepForCapture(default, 0.02f);
+            _g.Clock.SetWarp(0);
+            _g.Rig.Zoom = 4e6f;
+            yield return Settle("31_route_leaving_earth");
+            _g.Clock.SetWarp(99);
+            for (var i = 0; i < 20000 && _g.Clock.Seconds < (route.Depart + route.Arrive) / 2; i++)
+                _g.StepForCapture(default, 0.05f);
+            _g.Clock.SetWarp(0);
+            _g.Rig.Zoom = 1.6e10f;
+            yield return Settle("31b_route_midway");
+            _g.Clock.SetWarp(99);
+            for (var i = 0; i < 20000 && _g.Clock.Seconds < route.Arrive - 0.1 * Units.Day; i++)
+                _g.StepForCapture(default, 0.05f);
+            _g.Clock.SetWarp(0);
+            _g.Rig.Zoom = 3e6f;
+            yield return Settle("31c_route_mars_arrival");
+            _g.Clock.SetWarp(99);
+            for (var i = 0; i < 20000 && _g.Ship.Autopilot == AutopilotMode.Route; i++)
+                _g.StepForCapture(default, 0.05f);
+            _g.Clock.SetWarp(0);
+            Assert.IsTrue(_g.Ship.Orbiting);
+            Assert.AreEqual(mars, _g.Ship.Target);
+            _g.Rig.Zoom = 1.5e5f;
+            yield return Settle("31d_mars_orbit");
+
+            // 중력 비행: 선회를 풀면 궤도가 이어진다
+            _g.CmdGravity();
+            _g.Ship.CancelAutopilot();
+            _g.StepForCapture(default, 0.01f);
+            Assert.IsTrue(_g.Ship.InGravity);
+            _g.Plan.PredictNow();
+            yield return Settle("32_gravity_orbit");
+            for (var i = 0; i < 60; i++)
+                _g.StepForCapture(new ShipInput { ThrottleUp = true, Yaw = 0.4f }, 0.05f);
+            _g.Plan.PredictNow();
+            yield return Settle("32b_gravity_thrust");
+            _g.CmdStop();
+            for (var i = 0; i < 3000; i++)
+                _g.StepForCapture(default, 0.1f);
+            _g.Plan.PredictNow();
+            _g.Rig.Zoom = 4e5f;
+            yield return Settle("32c_gravity_falling");
+            _g.Rig.Zoom = 1.2f;
+            _g.Rig.Orbit = new Vector2(15, 60);
+            yield return Settle("32d_gravity_ship");
+            _g.CmdGravity();
+            Assert.IsFalse(_g.Ship.InGravity);
+        }
+
+        /// <summary>실제 탐사선 재현: 목록, 탐사선마다 모델, 이름난 장면, 끝내면 원래대로.</summary>
+        [UnityTest]
+        public IEnumerator Probes()
+        {
+            yield return Open();
+            _g.CmdProbes();
+            yield return Settle("40_probe_list");
+            var t0 = _g.Clock.Seconds;
+            var p0 = _g.Ship.Position;
+            var rig0 = (_g.Rig.Zoom, _g.Rig.Orbit);
+            foreach (var p in _g.Probes.Probes)
+            {
+                _g.StartReplay(p);
+                Assert.IsNotNull(_g.Replay, p.name);
+                yield return Settle("41_" + p.id + "_start");
+                _g.ProbesOpen = false;
+                _g.Rig.Zoom = 0.9f;
+                _g.Replay.Seek((p.Path.Start + p.Path.End) / 2);
+                var toSun = (-_g.Replay.Position).Normalized;
+                _g.Rig.Orbit = new Vector2(18, (float)(System.Math.Atan2(-toSun.x, -toSun.z) * Units.RadToDeg) + 50);
+                yield return Settle("42_" + p.id + "_model");
+                // 사건마다 건너뛰기가 된다
+                for (var i = 0; i < p.events.Length; i++)
+                {
+                    _g.Replay.GoToEvent(i);
+                    _g.StepForCapture(default, 0.0001f);
+                    Assert.IsFalse(double.IsNaN(_g.Replay.Position.x), p.name + i);
+                }
+            }
+            IEnumerator Scene(string id, double t, float zoom, Vector2 orbit, string name, bool list = false)
+            {
+                if (_g.Replay?.Probe.id != id) _g.StartReplay(_g.Probes.Find(id));
+                _g.ProbesOpen = list;
+                _g.Replay.Seek(t);
+                _g.Rig.Zoom = zoom;
+                _g.Rig.Orbit = orbit;
+                yield return Settle(name);
+            }
+            yield return Scene("voyager1", Date(1979, 3, 5, 9), 3e7f, new Vector2(25, 30), "43_voyager1_jupiter", true);
+            yield return Scene("voyager1", Date(1980, 11, 12, 20), 3e7f, new Vector2(30, 60), "43b_voyager1_saturn");
+            yield return Scene("voyager2", Date(1989, 8, 25, 4), 2e10f, new Vector2(60, 0), "43c_voyager2_grand_tour");
+            yield return Scene("cassini", Date(2008, 6, 1), 3e8f, new Vector2(40, 0), "43d_cassini_orbits");
+            yield return Scene("parker", Date(2024, 12, 24, 11), 5e9f, new Vector2(60, 0), "43e_parker");
+            yield return Scene("danuri", Date(2022, 10, 1), 3e8f, new Vector2(70, 0), "43f_danuri");
+            yield return Scene("apollo11", Date(1969, 7, 18), 1e8f, new Vector2(70, 0), "43g_apollo_path");
+            _g.ExitReplay();
+            yield return null;
+            Assert.IsNull(_g.Replay);
+            Assert.AreEqual(t0, _g.Clock.Seconds, 60, "원래 시각으로");
+            Assert.AreEqual(rig0.Zoom, _g.Rig.Zoom, 1e-3f);
+            Assert.IsTrue(_g.Ship.Orbiting);
+            Assert.Less((_g.Ship.Position - p0).Magnitude, 5e6);
+            yield return Settle("44_back_home");
+        }
+
         /// <summary>천체 근처 (반지름 × k), 태양 쪽에서 sunSide 비율, 카메라 기울기 · 방위 오프셋.</summary>
         private IEnumerator Near(Body b, double radiiAway, double sunSide, float pitch, float yawOffset, float zoom, string name, bool lookAtSun = false)
         {

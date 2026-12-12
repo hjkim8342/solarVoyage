@@ -188,7 +188,7 @@
 .where-key { width: 44px; flex-shrink: 0; font-size: 12px; color: var(--dim); }
 .where-val { flex-grow: 1; flex-shrink: 1; font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .where-sep { height: 1px; background-color: var(--line); margin: 6px 0 8px 0; }
-.hints { position: absolute; right: 32px; bottom: 34px; flex-direction: row; }
+.hints { position: absolute; right: 32px; bottom: 20px; flex-direction: row; }
 .hint { flex-direction: row; align-items: center; margin-left: 16px; }
 .hint-label { font-size: 12px; color: var(--dim); }
 
@@ -281,7 +281,8 @@
 .reticle-label { position: absolute; font-size: 12px; color: var(--accent); letter-spacing: 1px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 
 /* ── 안내 · 조작법 · 메뉴 ─────────────────────── */
-.toasts { position: absolute; left: 0; right: 0; bottom: 250px; align-items: center; }
+.toasts { position: absolute; left: 0; right: 0; bottom: 305px; align-items: center; }
+.toasts.high { bottom: 400px; }
 .toast {
     padding: 8px 18px; margin-top: 6px;
     border-radius: 18px;
@@ -300,11 +301,11 @@
 }
 .sheet { padding: 30px 34px; background-color: var(--glass-strong); }
 .sheet-title { font-size: 26px; margin-bottom: 4px; }
-.help-cols { flex-direction: row; margin-top: 18px; }
-.help-col { width: 390px; margin-right: 30px; }
-.help-group { margin: 14px 0 6px 0; }
-.help-row { flex-direction: row; align-items: center; margin-bottom: 7px; }
-.help-keys { flex-direction: row; width: 112px; flex-shrink: 0; }
+.help-cols { flex-direction: row; margin-top: 8px; }
+.help-col { width: 450px; margin-right: 26px; }
+.help-group { margin: 10px 0 5px 0; }
+.help-row { flex-direction: row; align-items: center; margin-bottom: 5px; }
+.help-keys { flex-direction: row; width: 80px; flex-shrink: 0; }
 .help-desc { font-size: 13px; flex-shrink: 1; white-space: normal; }
 
 .menu-item {
@@ -331,3 +332,109 @@
 }
 .vol-hit:hover .vol-knob { scale: 1.2 1.2; }
 .vol-value { width: 48px; font-size: 14px; color: var(--dim); -unity-text-align: middle-right; }
+
+/* ── 실제 탐사선 (P) ───────────────────────── */
+.probe-panel { bottom: 24px; }
+.probe-panel .action { flex-shrink: 0; margin: 10px 6px 0 6px; align-self: flex-start; padding-left: 10px; }
+.probe-row {
+    padding: 8px 12px; margin-bottom: 4px; margin-right: 4px;
+    border-radius: 9px;
+    transition-duration: 0.12s;
+}
+.probe-row:hover { background-color: rgba(127, 212, 255, 0.14); }
+.probe-name { font-size: 15px; flex-grow: 1; }
+.probe-year { font-size: 12px; color: var(--dim); }
+.probe-sub { font-size: 12px; color: var(--dim); margin-top: 1px; }
+.event-row {
+    padding: 7px 12px 8px 14px; margin: 0 4px 3px 2px;
+    border-left-width: 2px; border-left-color: rgba(127, 212, 255, 0.35);
+    border-radius: 0 8px 8px 0;
+    transition-duration: 0.12s;
+}
+.event-row:hover { background-color: rgba(127, 212, 255, 0.12); }
+.event-row.past { border-left-color: rgba(255, 180, 107, 0.55); }
+.event-row.on { border-left-color: var(--warm); background-color: rgba(255, 180, 107, 0.12); }
+.event-date { font-size: 11px; color: var(--dim); }
+.event-title { font-size: 14px; }
+.event-text { font-size: 12px; color: rgb(184, 197, 215); white-space: normal; margin-top: 2px; }
+.event-speed { font-size: 12px; color: var(--warm); margin-top: 2px; }
+
+.replay { position: absolute; left: 0; right: 0; bottom: 30px; align-items: center; }
+.replay-caption { font-size: 18px; color: var(--warm); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+.replay-caption-text { font-size: 13px; margin: 2px 0 14px 0; max-width: 620px; white-space: normal; -unity-text-align: upper-center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+.replay-name { font-size: 15px; letter-spacing: 1px; }
+.replay-speed { font-size: 46px; }
+.replay-line { flex-direction: row; align-items: center; width: 760px; margin-top: 10px; }
+.replay-date { width: 84px; font-size: 11px; color: var(--dim); }
+.replay-date.right { -unity-text-align: middle-right; }
+.replay-hit { flex-grow: 1; height: 26px; justify-content: center; }
+.replay-track { height: 3px; border-radius: 2px; background-color: rgba(127, 212, 255, 0.28); }
+.replay-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background-color: var(--warm); }
+.replay-ticks { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.replay-tick { position: absolute; top: 8px; width: 2px; height: 10px; margin-left: -1px; background-color: rgba(233, 241, 255, 0.6); }
+.replay-knob { position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; border-radius: 7px; background-color: var(--ink); }
+.replay-buttons { flex-direction: row; margin-top: 8px; }
+.replay-buttons .action { margin: 0 4px; }
+.tag.probe .tag-text { color: var(--warm); }
+.tag.route-tag .tag-text { font-size: 11px; color: rgb(150, 240, 195); }
+.propulsion-label.gravity { color: rgb(200, 176, 255); }
+.propulsion-label.idle { color: var(--dim); }
+
+/* 중력 비행: 실제로 움직이는 방향 */
+.prograde {
+    position: absolute; width: 18px; height: 18px; translate: -50% -50%;
+    border-width: 1.5px; border-color: rgb(200, 176, 255); border-radius: 9px;
+    align-items: center; justify-content: center;
+}
+.prograde-dot { width: 4px; height: 4px; border-radius: 2px; background-color: rgb(200, 176, 255); }
+
+/* ── 궤도 계산 (O) ───────────────────────────── */
+.plan-panel { bottom: 24px; }
+.modes .propulsion { margin-left: 12px; margin-right: 12px; }
+.plan-date { flex-shrink: 0; flex-direction: row; align-items: center; margin: 0 4px 10px 6px; }
+.plan-key { font-size: 12px; color: var(--dim); margin-right: 6px; }
+.plan-date-text { flex-grow: 1; font-size: 13px; -unity-text-align: middle-center; }
+.plan-step {
+    padding: 3px 6px; margin: 0 2px; border-radius: 7px; font-size: 11px; color: var(--dim);
+    background-color: rgba(255, 255, 255, 0.05);
+    transition-duration: 0.12s;
+}
+.plan-step:hover { background-color: rgba(127, 212, 255, 0.16); color: white; }
+.plan-step.off { opacity: 0.35; }
+.plan-wait { font-size: 13px; color: var(--dim); margin: 14px 8px; }
+.plan-note { flex-shrink: 0; font-size: 11px; color: var(--dim); margin: 8px 8px 0 8px; white-space: normal; }
+.plan-go {
+    flex-shrink: 0;
+    height: 38px; margin: 10px 6px 2px 6px; border-radius: 10px;
+    align-items: center; justify-content: center; font-size: 14px;
+    background-color: rgba(120, 230, 170, 0.18); border-width: 1px; border-color: rgba(120, 230, 170, 0.55);
+    transition-duration: 0.12s;
+}
+.plan-go:hover { background-color: rgba(120, 230, 170, 0.32); }
+.plan-go.off { opacity: 0.3; }
+.route {
+    flex-shrink: 0;
+    padding: 9px 12px 10px 12px; margin: 0 4px 6px 2px;
+    border-radius: 10px; border-width: 1px; border-color: var(--line);
+    background-color: rgba(255, 255, 255, 0.025);
+    transition-duration: 0.12s;
+}
+.route:hover { background-color: rgba(127, 212, 255, 0.10); }
+.route.on { border-color: rgba(120, 230, 170, 0.7); background-color: rgba(120, 230, 170, 0.09); }
+.route-name { font-size: 14px; }
+.route.off .route-name { color: var(--dim); }
+.route-problem { font-size: 12px; color: var(--dim); white-space: normal; margin-top: 2px; }
+.route-cols { flex-direction: row; margin-top: 5px; }
+.route-col { flex-grow: 1; flex-basis: 0; }
+.route-key { font-size: 10px; color: var(--dim); }
+.route-val { font-size: 13px; }
+.route-details { margin-top: 8px; padding-top: 7px; border-top-width: 1px; border-top-color: var(--line); }
+.route-about { font-size: 12px; color: rgb(184, 197, 215); margin-bottom: 5px; white-space: normal; }
+.route-row { flex-direction: row; margin-bottom: 3px; }
+.route-row-key { width: 78px; flex-shrink: 0; font-size: 11px; color: var(--dim); }
+.route-row-val { flex-grow: 1; flex-shrink: 1; font-size: 11px; white-space: normal; }
+.route-better {
+    margin-top: 7px; padding: 5px 8px; border-radius: 7px; font-size: 11px; white-space: normal;
+    color: var(--warm); background-color: rgba(255, 180, 107, 0.10);
+}
+.route-better:hover { background-color: rgba(255, 180, 107, 0.22); }

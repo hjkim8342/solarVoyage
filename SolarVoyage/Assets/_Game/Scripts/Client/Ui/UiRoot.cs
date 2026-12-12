@@ -35,14 +35,21 @@ namespace SolarVoyage.Client.Ui
         private VisualElement _card, _cardRows;
         private Label _cardKind, _cardName, _cardEn, _cardDist, _cardLight;
         // 이동 · 시점 패널 (카드 아래)
-        private VisualElement _nav, _actApproach, _actOrbit;
+        private VisualElement _nav, _actApproach, _actOrbit, _actPlan;
         private Label _navTrip;
+        private VisualElement _navMove, _navActions;
         private readonly Dictionary<ViewMode, VisualElement> _viewSeg = new();
         private VisualElement _segOverlayOn, _segOverlayOff, _segLabelsOn, _segLabelsOff;
         // 아래 왼쪽
         private Label _where1, _where2, _viewMode, _viewDist, _viewAngle;
         private VisualElement _where;
+        private Label _whereTitle;
         // 목록
+        private ReplayUi _replay;
+        private PlanUi _plan;
+        private Label _gravity;
+        private VisualElement _prograde;
+        private VisualElement _speedPanel;
         private VisualElement _list;
         private ListView _tree;
         private readonly List<TreeItem> _items = new();
@@ -114,6 +121,9 @@ namespace SolarVoyage.Client.Ui
             _reticle.pickingMode = PickingMode.Ignore;
             _reticleLabel = Text(_labels, "reticle-label", "");
             _reticleLabel.pickingMode = PickingMode.Ignore;
+            _prograde = Box(_labels, "prograde");
+            _prograde.pickingMode = PickingMode.Ignore;
+            Box(_prograde, "prograde-dot").pickingMode = PickingMode.Ignore;
             BuildTime(top);
             BuildSpeed(top);
             var right = Box(top, "right-col");
@@ -123,6 +133,8 @@ namespace SolarVoyage.Client.Ui
             BuildWhere(top);
             BuildHints(top);
             BuildList(top);
+            _replay = new ReplayUi(top);
+            _plan = new PlanUi(top);
             _toasts = Box(top, "toasts");
             _toasts.pickingMode = PickingMode.Ignore;
             BuildHelp(top);
@@ -131,7 +143,7 @@ namespace SolarVoyage.Client.Ui
 
         // ── 만들기 ─────────────────────────────────────────
 
-        private static VisualElement Box(VisualElement parent, params string[] classes)
+        internal static VisualElement Box(VisualElement parent, params string[] classes)
         {
             var e = new VisualElement();
             foreach (var c in classes) e.AddToClassList(c);
@@ -139,7 +151,7 @@ namespace SolarVoyage.Client.Ui
             return e;
         }
 
-        private static Label Text(VisualElement parent, string classes, string text)
+        internal static Label Text(VisualElement parent, string classes, string text)
         {
             var l = new Label(text);
             foreach (var c in classes.Split(' '))
@@ -148,7 +160,7 @@ namespace SolarVoyage.Client.Ui
             return l;
         }
 
-        private static VisualElement Key(VisualElement parent, string key) => Text(parent, "key", key);
+        internal static VisualElement Key(VisualElement parent, string key) => Text(parent, "key", key);
 
         private void BuildTime(VisualElement top)
         {
@@ -168,7 +180,7 @@ namespace SolarVoyage.Client.Ui
 
         private void BuildSpeed(VisualElement top)
         {
-            var s = Box(top, "speed");
+            var s = _speedPanel = Box(top, "speed");
             s.pickingMode = PickingMode.Ignore;
             var row = Box(s, "speed-value-row");
             _speedValue = Text(row, "speed-value light", "0");
@@ -190,10 +202,15 @@ namespace SolarVoyage.Client.Ui
             var bar = Box(th, "throttle-bar");
             _throttleFill = Box(bar, "throttle-fill");
             _throttleText = Text(th, "dim", "0%");
-            var pr = Box(s, "propulsion", "row");
+            var modes = Box(s, "row", "modes");
+            var pr = Box(modes, "propulsion", "row");
             Key(pr, "B");
             _propulsion = Text(pr, "propulsion-label", "");
             pr.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdPropulsion());
+            var gr = Box(modes, "propulsion", "row");
+            Key(gr, "J");
+            _gravity = Text(gr, "propulsion-label", "");
+            gr.RegisterCallback<ClickEvent>(_ => GameRoot.Instance.CmdGravity());
             _mode = Text(s, "mode glass", "");
         }
 
@@ -215,12 +232,13 @@ namespace SolarVoyage.Client.Ui
         private void BuildNav(VisualElement parent)
         {
             _nav = Box(parent, "nav", "glass");
-            var head = Box(_nav, "nav-head", "row");
+            var head = _navMove = Box(_nav, "nav-head", "row");
             Text(head, "caps", "이동");
             _navTrip = Text(head, "nav-trip", "");
-            var actions = Box(_nav, "actions");
+            var actions = _navActions = Box(_nav, "actions");
             _actApproach = Action(actions, "F", "가기", () => GameRoot.Instance.CmdApproach());
             _actOrbit = Action(actions, "G", "선회", () => GameRoot.Instance.CmdOrbit());
+            _actPlan = Action(actions, "O", "궤도 계산", () => GameRoot.Instance.CmdPlan());
             var vh = Box(_nav, "nav-head", "nav-head-view", "row");
             Text(vh, "caps", "시점");
             Key(vh, "V");
@@ -264,7 +282,7 @@ namespace SolarVoyage.Client.Ui
             // 왼쪽 아래 상태창: 우주선 위치 · 방향 + 카메라 시점 (모드 · 중심, 거리, 각도)
             var w = _where = Box(top, "where", "glass");
             w.pickingMode = PickingMode.Ignore;
-            Text(w, "caps", "우주선");
+            _whereTitle = Text(w, "caps", "우주선");
             _where1 = StatusRow(w, "위치");
             _where2 = StatusRow(w, "방향");
             Box(w, "where-sep");
@@ -285,7 +303,8 @@ namespace SolarVoyage.Client.Ui
         {
             var h = Box(top, "hints");
             Hint(h, "X", "정지", () => GameRoot.Instance.CmdStop());
-            Hint(h, "M", "목록", () => GameRoot.Instance.ListOpen = !GameRoot.Instance.ListOpen);
+            Hint(h, "M", "목록", () => GameRoot.Instance.CmdList());
+            Hint(h, "P", "탐사선", () => GameRoot.Instance.CmdProbes());
             Hint(h, "F1", "조작법", () => GameRoot.Instance.HelpOpen = !GameRoot.Instance.HelpOpen);
             Hint(h, "Esc", "메뉴", () => GameRoot.Instance.MenuOpen = !GameRoot.Instance.MenuOpen);
         }
@@ -349,7 +368,7 @@ namespace SolarVoyage.Client.Ui
                 else if (it.Minor >= 0) g.SelectCatalog(it.Minor);
                 else if (it.Comet >= 0) g.SelectComet(it.Comet);
                 else Selection.Select(it.Body);
-                if (e.clickCount >= 2)
+                if (e.clickCount >= 2 && g.Replay == null)
                 {
                     g.Ship.CancelAutopilot();
                     g.CmdApproach();
@@ -398,7 +417,7 @@ namespace SolarVoyage.Client.Ui
                 dot.style.width = dot.style.height = 8;
                 name.text = it.Belt != null ? it.Belt.Name : it.Group == CometGroup ? "혜성" : MinorClasses.Name(GroupClass(it.Group));
                 count.text = $"{GroupMembers(it.Group).Count:#,0}개";
-                dist.text = it.Belt != null ? Fmt.Distance((it.Belt.NearestPoint(ship.Position) - ship.Position).Magnitude) : "";
+                dist.text = it.Belt != null ? Fmt.Distance((it.Belt.NearestPoint(g.FocusPosition) - g.FocusPosition).Magnitude) : "";
             }
             else
             {
@@ -412,7 +431,7 @@ namespace SolarVoyage.Client.Ui
                 var t = g.System.Time;
                 var pos = body != null ? body.Position
                     : g.System.Sun.Position + (it.Minor >= 0 ? g.Catalog.HeliocentricPosition(it.Minor, t) : g.Comets.HeliocentricPosition(it.Comet, t));
-                dist.text = Fmt.Distance((pos - ship.Position).Magnitude - (body?.Radius ?? 0));
+                dist.text = Fmt.Distance((pos - g.FocusPosition).Magnitude - (body?.Radius ?? 0));
             }
             var sel = Selection.Body;
             r.EnableInClassList("selected", it.Group == null && ((body != null && body == sel) || (it.Belt != null && it.Belt == Selection.Belt)
@@ -522,7 +541,14 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "M" }, "천체 목록 — 누르면 선택, 두 번 누르면 가기"),
                 (new[] { "F" }, "고른 천체로 가기 — 지금 기술 속도, Shift로 부스트. 도착하면 따라가기. 다른 천체를 고르고 누르면 바로 그쪽으로"),
                 (new[] { "G" }, "고른 천체를 위성처럼 선회 (하던 일은 바로 멈춘다)"),
+                (new[] { "O" }, "궤도 계산 — 고른 천체까지 가는 길들을 비교하고, 고른 길로 자동 비행"),
                 (new[] { "클릭" }, "천체 고르기 · 빈 곳은 해제"),
+            }),
+            ("실제 탐사선", new[]
+            {
+                (new[] { "P" }, "탐사선 목록 — 고르면 발사 때로 돌아가 실제 항로를 따라간다"),
+                (new[] { "Space" }, "재현 멈춤 / 재생"),
+                (new[] { "[", "]" }, "이전 / 다음 사건으로"),
             }),
             ("시간", new[]
             {
@@ -541,6 +567,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "Q", "E" }, "스로틀 = 추력 (최대 3g, 속도는 계속 올라감 · 0이면 관성 비행)"),
                 (new[] { "B" }, "추진 방식: 성간 추진 (광속의 99%, 부스트) / 현재 기술 (최고 192 km/s, 부스트 없음)"),
                 (new[] { "Shift" }, "부스트 — 10초(게임 시간, 배속 따름)에 광속의 99%, 떼면 유지"),
+                (new[] { "J" }, "중력 비행 켜기 / 끄기 — 태양 · 행성 · 큰 위성이 끌어당기고, 엔진을 꺼도 궤도를 돈다"),
                 (new[] { "X" }, "제자리 정지 — F · G · 선회 · 따라가기를 모두 멈추고 그 자리에 선다"),
                 (new[] { "R" }, "수평 맞추기"),
             }),
@@ -593,7 +620,7 @@ namespace SolarVoyage.Client.Ui
             {
                 var g = GameRoot.Instance;
                 g.Rig.Zoom = 1f;
-                g.Rig.Reset(g.Ship.Rotation);
+                g.Rig.Reset(g.FocusRotation);
                 g.MenuOpen = false;
             });
             MenuItem(_menuMain, "설정", () => GameRoot.Instance.SettingsOpen = true);
@@ -708,7 +735,8 @@ namespace SolarVoyage.Client.Ui
             if (_items.Count == 0)
                 RebuildTree();
             UpdateTime(g);
-            UpdateSpeed(g);
+            if (g.Replay == null)
+                UpdateSpeed(g);
             UpdateCard(g);
             UpdateNav(g);
             UpdateWhere(g);
@@ -716,6 +744,11 @@ namespace SolarVoyage.Client.Ui
             var wh = _where.layout.height;
             if (!float.IsNaN(wh) && wh > 0)
                 _list.style.bottom = 24 + wh + 12; // 왼쪽 아래 상태창 바로 위까지
+            _replay.Update(g);
+            _plan.Update(g);
+            _where.style.display = g.ProbesOpen || g.PlanOpen && g.Replay == null ? DisplayStyle.None : DisplayStyle.Flex; // 궤도 계산 · 탐사선 창은 아래까지 쓴다
+            _toasts.EnableInClassList("high", g.Replay != null);
+            _speedPanel.style.display = g.Replay != null ? DisplayStyle.None : DisplayStyle.Flex;
             _list.EnableInClassList("hidden", false);
             if (g.ListOpen && Time.unscaledTime > _treeRefreshAt)
             {
@@ -763,8 +796,21 @@ namespace SolarVoyage.Client.Ui
             _propulsion.text = present ? "현재 기술  ·  최고 192 km/s" : "성간 추진  ·  광속의 99%";
             _propulsion.EnableInClassList("present", present);
 
+            _gravity.text = s.Gravity ? "중력 비행  ·  켬" : "중력 비행  ·  끔";
+            _gravity.EnableInClassList("gravity", s.Gravity);
+            _gravity.EnableInClassList("idle", !s.Gravity);
+
             string mode;
             var cls = "accent";
+            if (s.Autopilot == AutopilotMode.Route)
+            {
+                var next = s.NextPoint;
+                var t = g.Clock.Seconds;
+                mode = $"↝  {s.Route.Target.Name}행 궤도" + (next != null ? $"  ·  {next.Label} {Fmt.Duration(next.Time - t)} 뒤" : "")
+                    + (next != s.Route.Points[^1] ? $"  ·  도착 {Fmt.Duration(s.EtaSeconds)} 뒤" : "");
+            }
+            else if (s.InGravity) mode = GravityMode(g, s, ref cls);
+            else
             if (s.Orbiting) mode = $"◎  {s.Target.Name} 선회 중  ·  반지름 {Fmt.Distance(s.OrbitRadius)}  ·  한 바퀴 {Fmt.Duration(s.OrbitPeriod)}";
             else if (s.Autopilot != AutopilotMode.None)
             {
@@ -787,6 +833,24 @@ namespace SolarVoyage.Client.Ui
             _mode.EnableInClassList("dim", cls == "dim");
         }
 
+        private static string GravityMode(GameRoot g, ShipFlight s, ref string cls)
+        {
+            if (s.Landed)
+                return $"⊙  {s.Frame.Name} 표면";
+            if (s.Boosting) { cls = "warm"; return "중력 비행  ·  부스트"; }
+            if (s.FastStopping) { cls = "dim"; return "정지 중"; }
+            var p = g.Plan.Prediction;
+            var around = s.Frame?.Name ?? "태양";
+            if (p == null)
+                return $"중력 비행  ·  {around} 둘레";
+            if (p.Hit != null)
+            {
+                cls = "warm";
+                return $"중력 비행  ·  {p.Hit.Name} 표면까지 {Fmt.Duration(p.HitTime - g.Clock.Seconds)}";
+            }
+            return $"중력 비행  ·  {around} 둘레  ·  낮은 곳 {Fmt.Distance(p.Low)}" + (double.IsInfinity(p.High) ? "  ·  벗어나는 중" : $"  ·  높은 곳 {Fmt.Distance(p.High)}");
+        }
+
         private void UpdateCard(GameRoot g)
         {
             if (!Selection.Has)
@@ -801,13 +865,13 @@ namespace SolarVoyage.Client.Ui
             {
                 var b = Selection.Body;
                 _cardKind.text = Fmt.Kind(b);
-                if (b.Kind != BodyKind.Comet && b.Orbit is HeliocentricOrbit ho)
+                if (b.Kind != BodyKind.Comet && b.BasicOrbit is HeliocentricOrbit ho)
                     _cardKind.text += " · " + MinorClasses.Name(MinorClasses.Classify(ho.SemiMajorAxis / Units.AU, ho.Eccentricity));
                 _cardName.text = b.Name;
                 _cardEn.text = b.English != b.Name ? b.English : "";
                 if (b.Id.StartsWith("mp_"))
                     _cardEn.text = (_cardEn.text.Length > 0 ? _cardEn.text + "  ·  " : "") + $"소행성 번호 {b.Id.Substring(3)}";
-                var d = (b.Position - ship.Position).Magnitude - b.Radius;
+                var d = (b.Position - g.FocusPosition).Magnitude - b.Radius;
                 _cardDist.text = Fmt.Distance(d);
                 _cardLight.text = Fmt.LightTime(d);
                 var t = g.Clock.Seconds;
@@ -841,11 +905,11 @@ namespace SolarVoyage.Client.Ui
                 _cardKind.text = "소행성 지대";
                 _cardName.text = belt.Name;
                 _cardEn.text = $"태양에서 {belt.InnerRadius / Units.AU:0.#} ~ {belt.OuterRadius / Units.AU:0.#} AU";
-                var d = (belt.NearestPoint(ship.Position) - ship.Position).Magnitude;
+                var d = (belt.NearestPoint(g.FocusPosition) - g.FocusPosition).Magnitude;
                 _cardDist.text = Fmt.Distance(d);
                 _cardLight.text = "가장 가까운 곳까지";
-                foreach (var n in belt.Notable.OrderBy(n => (n.Position - ship.Position).Magnitude).Take(6))
-                    rows.Add((n.Name, Fmt.Distance((n.Position - ship.Position).Magnitude)));
+                foreach (var n in belt.Notable.OrderBy(n => (n.Position - g.FocusPosition).Magnitude).Take(6))
+                    rows.Add((n.Name, Fmt.Distance((n.Position - g.FocusPosition).Magnitude)));
             }
             if (_cardRows.childCount != rows.Count)
             {
@@ -868,16 +932,19 @@ namespace SolarVoyage.Client.Ui
         {
             var ship = g.Ship;
             var hasBody = Selection.Body != null;
+            _navMove.style.display = _navActions.style.display = g.Replay == null ? DisplayStyle.Flex : DisplayStyle.None; // 재현 중에는 우주선을 움직이지 않는다
             var pulse = Time.unscaledTime < g.ArrivalHighlightUntil;
             // 켜짐 표시는 고른 대상에 그 명령을 하고 있을 때만 (다른 대상을 고르고 누르면 바로 그쪽으로 바뀐다).
             var selIsTarget = Selection.Body != null ? ship.Target == Selection.Body : Selection.Belt != null && ship.TargetBelt == Selection.Belt;
             _actApproach.EnableInClassList("on", ship.Autopilot == AutopilotMode.Approach && selIsTarget);
+            _actPlan.EnableInClassList("on", g.PlanOpen || ship.Autopilot == AutopilotMode.Route);
+            _actPlan.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
             _actOrbit.EnableInClassList("on", ship.Autopilot == AutopilotMode.Orbit && selIsTarget);
             _actOrbit.EnableInClassList("pulse", pulse && ship.Autopilot == AutopilotMode.None);
             _actOrbit.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
             _nav.EnableInClassList("no-sel", !Selection.Has);
-            var d = Selection.Body != null ? (Selection.Body.Position - ship.Position).Magnitude - Selection.Body.Radius
-                : Selection.Belt != null ? (Selection.Belt.NearestPoint(ship.Position) - ship.Position).Magnitude : -1;
+            var d = Selection.Body != null ? (Selection.Body.Position - g.FocusPosition).Magnitude - Selection.Body.Radius
+                : Selection.Belt != null ? (Selection.Belt.NearestPoint(g.FocusPosition) - g.FocusPosition).Magnitude : -1;
             _navTrip.text = d >= 0
                 ? $"F {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.ThrottleAccel, ship.SpeedLimit))}"
                   + (ship.Propulsion == Propulsion.Interstellar ? $"  ·  부스트 {Fmt.Duration(ShipFlight.TripTime(System.Math.Max(d, 0), FlightTuning.BoostAccel, FlightTuning.MaxSpeed))}" : "")
@@ -895,22 +962,28 @@ namespace SolarVoyage.Client.Ui
 
         private void UpdateWhere(GameRoot g)
         {
-            var s = g.Ship;
-            var r = s.Position.Magnitude;
+            var r = g.FocusPosition.Magnitude;
             _where1.text = $"태양에서 {r / Units.AU:0.000} AU  ·  {Fmt.LightTime(r)}";
-            var f = s.Rotation * Vector3.forward;
+            _whereTitle.text = g.Replay != null ? g.Replay.Probe.name : "우주선";
+            var f = g.FocusRotation * Vector3.forward;
             var heading = Mathf.Repeat(Mathf.Atan2(f.z, f.x) * Mathf.Rad2Deg, 360f);
             var pitch = Mathf.Asin(Mathf.Clamp(f.y, -1, 1)) * Mathf.Rad2Deg;
             _where2.text = $"방위 {heading:0}°  ·  기수 {pitch:+0;-0;0}°";
+
+            if (g.Replay != null)
+            {
+                var toEarth = (g.System.Find("earth").Position - g.FocusPosition).Magnitude;
+                _where2.text = $"지구까지 {Fmt.Distance(toEarth)}  ·  {Fmt.LightTime(toEarth)}";
+            }
 
             var rig = g.Rig;
             var pivot = rig.Mode == ViewMode.Selected ? rig.Pivot : null;
             _viewMode.text = rig.Mode switch
             {
-                ViewMode.Chase => "고정 시점  ·  우주선 뒤",
+                ViewMode.Chase => $"고정 시점  ·  {_whereTitle.text} 뒤",
                 ViewMode.Selected when pivot != null => $"선택 시점  ·  {pivot.Name} 둘레",
                 ViewMode.Cockpit => "조종석 시점  ·  기수 앞, 우주선 숨김",
-                _ => "자유 시점  ·  우주선 둘레",
+                _ => $"자유 시점  ·  {_whereTitle.text} 둘레",
             };
             var dist = pivot != null ? (rig.Position - pivot.Position).Magnitude : rig.DistanceToShip;
             _viewDist.text = rig.Cockpit ? "—" : pivot != null
@@ -974,11 +1047,68 @@ namespace SolarVoyage.Client.Ui
                 tag.style.left = x + 8 + (v.PixelRadius > 4 ? off : 0);
                 tag.style.top = y + shifted;
                 text.text = v.Body.Name;
+                tag.RemoveFromClassList("probe");
+                tag.RemoveFromClassList("route-tag");
                 tag.EnableInClassList("minor", v.Body.Kind != BodyKind.Planet && v.Body.Kind != BodyKind.Star);
                 _tagBody[tag] = v.Body;
             }
+            // 재현 중인 탐사선 이름 (멀리서 볼 때)
+            if (g.Replay != null && g.Labels && !g.Rig.Cockpit && g.Rig.DistanceToShip > g.Replay.Probe.size * 60)
+            {
+                var sp = cam.WorldToScreenPoint((g.Replay.Position - g.Rig.Position).ToVector3());
+                if (sp.z > 0)
+                {
+                    if (used >= _tagPool.Count)
+                        _tagPool.Add(NewTag());
+                    var (tag, text) = _tagPool[used++];
+                    tag.style.display = DisplayStyle.Flex;
+                    tag.style.left = sp.x * k + 10;
+                    tag.style.top = (h - sp.y) * k;
+                    text.text = g.Replay.Probe.name;
+                    tag.RemoveFromClassList("minor");
+                    tag.RemoveFromClassList("route-tag");
+                    tag.AddToClassList("probe");
+                }
+            }
+            // 길 위의 지점 (분사 · 스윙바이 · 도착 · 가장 낮은 곳 · 충돌)
+            foreach (var (label, at, warn) in g.Plan.Marks)
+            {
+                var sp = cam.WorldToScreenPoint(at);
+                if (sp.z <= 0 || sp.x < -50 || sp.x > cam.pixelWidth + 50 || sp.y < -50 || sp.y > h + 50)
+                    continue;
+                var rect = new Rect(sp.x * k + 8, (h - sp.y) * k - 9, label.Length * 9 + 14, 18);
+                for (var n = 0; n < 16 && taken.Any(t => t.Overlaps(rect)); n++)
+                    rect.y += 18;
+                taken.Add(rect);
+                if (used >= _tagPool.Count)
+                    _tagPool.Add(NewTag());
+                var (tag, text) = _tagPool[used++];
+                tag.style.display = DisplayStyle.Flex;
+                tag.style.left = rect.x + 2;
+                tag.style.top = rect.y + 9;
+                text.text = label;
+                tag.RemoveFromClassList("minor");
+                tag.EnableInClassList("probe", warn);
+                tag.EnableInClassList("route-tag", !warn);
+            }
+            UpdatePrograde(g, k, h);
             for (var i = used; i < _tagPool.Count; i++)
                 _tagPool[i].tag.style.display = DisplayStyle.None;
+        }
+
+        /// <summary>중력 비행 · 궤도 비행에서 실제로 움직이는 방향 (기수와 다를 때).</summary>
+        private void UpdatePrograde(GameRoot g, float k, float h)
+        {
+            var s = g.Ship;
+            var v = s.RelativeVelocity;
+            var show = g.Replay == null && s.InGravity && !s.Landed && v.SqrMagnitude > 1;
+            var sp = show ? g.Cam.WorldToScreenPoint(((g.Rig.Cockpit ? Vec3d.Zero : s.Position - g.Rig.Position) + v.Normalized * (g.Rig.Cockpit ? 1000 : System.Math.Max(FlightTuning.ShipLength * 3, g.Rig.DistanceToShip * 0.5))).ToVector3()) : default;
+            show &= sp.z > 0;
+            _prograde.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show)
+                return;
+            _prograde.style.left = sp.x * k;
+            _prograde.style.top = (h - sp.y) * k;
         }
 
         /// <summary>고른 천체 옆 "이름 · 거리". 띄웠으면 그 자리(패널 좌표)를 돌려준다.</summary>
@@ -986,7 +1116,7 @@ namespace SolarVoyage.Client.Ui
         {
             var cam = g.Cam;
             var sel = g.ViewOf(Selection.Body);
-            Vector3? target = sel != null ? sel.CameraRelative : Selection.Belt != null ? (Selection.Belt.NearestPoint(g.Ship.Position) - g.Rig.Position).ToVector3() : null;
+            Vector3? target = sel != null ? sel.CameraRelative : Selection.Belt != null ? (Selection.Belt.NearestPoint(g.FocusPosition) - g.Rig.Position).ToVector3() : null;
             _reticle.style.display = DisplayStyle.None; // 둥근 테두리는 그리지 않는다 (2026-12-01, 천체 위치와 어긋나 보여서). 이름 · 거리만.
             if (target.HasValue)
             {
@@ -996,7 +1126,7 @@ namespace SolarVoyage.Client.Ui
                     var r = Mathf.Max((sel?.PixelRadius ?? 0) * k + 10, 14);
                     var left = sp.x * k + r * 0.75f + 6;
                     var top = (h - sp.y) * k - r * 0.75f - 18;
-                    var dist = sel != null ? (sel.Body.Position - g.Ship.Position).Magnitude - sel.Body.Radius : (Selection.Belt.NearestPoint(g.Ship.Position) - g.Ship.Position).Magnitude;
+                    var dist = sel != null ? (sel.Body.Position - g.FocusPosition).Magnitude - sel.Body.Radius : (Selection.Belt.NearestPoint(g.FocusPosition) - g.FocusPosition).Magnitude;
                     _reticleLabel.style.display = DisplayStyle.Flex;
                     _reticleLabel.style.left = left;
                     _reticleLabel.style.top = top;

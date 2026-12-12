@@ -77,10 +77,10 @@ namespace SolarVoyage.Core.Bodies
     /// </summary>
     public sealed class EarthOrbit : IOrbit
     {
-        private readonly PlanetOrbit _barycenter;
+        private readonly IOrbit _barycenter;
         public IOrbit Moon { get; set; }
 
-        public EarthOrbit(PlanetOrbit barycenter) => _barycenter = barycenter;
+        public EarthOrbit(IOrbit barycenter) => _barycenter = barycenter;
 
         public double Period => _barycenter.Period;
         public double SemiMajorAxis => _barycenter.SemiMajorAxis;

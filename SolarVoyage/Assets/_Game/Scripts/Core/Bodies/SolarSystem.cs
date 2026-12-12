@@ -51,12 +51,14 @@ namespace SolarVoyage.Core.Bodies
         public double Time { get; private set; } = double.NaN;
 
         private readonly Dictionary<string, Body> _byId = new();
+        private PreciseEphemeris _precise;
 
         public Body Find(string id) => _byId.TryGetValue(id, out var b) ? b : null;
 
-        public static SolarSystem Build(string satellitesJson, string minorJson)
+        /// <param name="precise">정밀 위치 (없으면 근사 궤도만)</param>
+        public static SolarSystem Build(string satellitesJson, string minorJson, PreciseEphemeris precise = null)
         {
-            var s = new SolarSystem();
+            var s = new SolarSystem { _precise = precise ?? new PreciseEphemeris() };
             s.BuildPlanets();
             if (!string.IsNullOrEmpty(satellitesJson))
                 s.AddSatellites(JsonUtility.FromJson<SatelliteFile>(satellitesJson));
@@ -78,7 +80,7 @@ namespace SolarVoyage.Core.Bodies
             var existing = Find(id);
             if (existing != null)
                 return existing;
-            var orbit = cat.Orbit(i);
+            var orbit = _precise.Wrap(id, cat.Orbit(i), Sun.Gm);
             var radius = MinorCatalog.DiameterFromH(cat.H(i)) * 500; // km 지름 → m 반지름
             var kind = cat.SemiMajorAxisAu(i) >= 30 ? BodyKind.TransNeptunian : BodyKind.Asteroid;
             var b = Add(new Body(id, cat.Name(i), cat.Name(i), kind, Sun, radius, radius, radius, EstimateGm(radius), true,
@@ -103,7 +105,7 @@ namespace SolarVoyage.Core.Bodies
             var existing = Find(id);
             if (existing != null)
                 return existing;
-            var orbit = cat.Orbit(i);
+            var orbit = _precise.Wrap(id, cat.Orbit(i), Sun.Gm);
             var known = cat.DiameterKm(i) > 0;
             var radius = known ? cat.DiameterKm(i) * 500 : CometCatalog.AssumedRadius;
             var gm = Units.GravConst * CometCatalog.AssumedDensity * 4.0 / 3.0 * System.Math.PI * radius * radius * radius;
@@ -135,7 +137,8 @@ namespace SolarVoyage.Core.Bodies
             foreach (var p in PlanetData.Planets)
             {
                 var basic = new PlanetOrbit(p.Elements);
-                IOrbit orbit = p.Id == "earth" ? new EarthOrbit(basic) : basic;
+                var mu = (PlanetData.SunGmKm3s2 + p.GmKm3s2) * 1e9;
+                IOrbit orbit = p.Id == "earth" ? new EarthOrbit(_precise.Wrap("emb", basic, mu)) : _precise.Wrap(p.Id, basic, mu);
                 var body = Add(new Body(p.Id, p.Name, p.English, BodyKind.Planet, Sun, p.MeanRadiusKm * 1000,
                     p.EquatorialRadiusKm * 1000, p.PolarRadiusKm * 1000, p.GmKm3s2 * 1e9, false,
                     ObservationGrades.For(p.English, "planet"), orbit, new IauRotation(p.Rotation), basic.SemiMajorAxis));
@@ -171,10 +174,12 @@ namespace SolarVoyage.Core.Bodies
             double poleRa = r.poleRaDeg, poleDec = r.poleDecDeg;
             if (frame == SatelliteFrame.Equatorial || (frame == SatelliteFrame.Laplace && poleRa == 0 && poleDec == 0))
                 ParentPole(parent, out poleRa, out poleDec);
-            var orbit = new SatelliteOrbit(r.aKm, r.e, r.periDeg, r.meanAnomalyDeg, r.iDeg, r.nodeDeg, r.periodDays,
+            var id = "sat_" + r.code;
+            IOrbit orbit = new SatelliteOrbit(r.aKm, r.e, r.periDeg, r.meanAnomalyDeg, r.iDeg, r.nodeDeg, r.periodDays,
                 r.apsisPeriodYears, r.nodePeriodYears, r.epochJd, frame, poleRa, poleDec);
             var radius = r.radiusKm * 1000;
             var gm = r.gmKm3s2 > 0 ? r.gmKm3s2 * 1e9 : EstimateGm(radius);
+            orbit = _precise.Wrap(id, orbit, parent.Gm + gm);
             IRotation rot;
             if (r.en == "Moon")
                 rot = new LunarRotation(PlanetData.MoonRotation);
@@ -182,7 +187,6 @@ namespace SolarVoyage.Core.Bodies
                 rot = new SynchronousRotation(orbit.Period);
             else
                 rot = new SimpleSpin(r.code, 10 * 3600);
-            var id = "sat_" + r.code;
             var moon = Add(new Body(id, r.name, r.en, BodyKind.Moon, parent, radius, radius, radius, gm, r.radiusEstimated,
                 ObservationGrades.For(r.en, "moon"), orbit, rot, orbit.SemiMajorAxis));
             moon.MassEstimated = !(r.gmKm3s2 > 0);
@@ -232,7 +236,7 @@ namespace SolarVoyage.Core.Bodies
         {
             foreach (var r in file.bodies)
             {
-                var orbit = new HeliocentricOrbit(r.aAu, r.e, r.iDeg, r.nodeDeg, r.periDeg, r.meanAnomalyDeg, r.meanMotionDegPerDay, r.epochJd);
+                IOrbit orbit = new HeliocentricOrbit(r.aAu, r.e, r.iDeg, r.nodeDeg, r.periDeg, r.meanAnomalyDeg, r.meanMotionDegPerDay, r.epochJd);
                 var kind = r.kind switch
                 {
                     "dwarf" => BodyKind.DwarfPlanet,
@@ -242,6 +246,7 @@ namespace SolarVoyage.Core.Bodies
                 var radius = r.radiusKm * 1000;
                 var knownGm = r.en == "Pluto" ? PlanetData.PlutoGmKm3s2 : KnownMinorGmKm3s2(r.number);
                 var gm = knownGm > 0 ? knownGm * 1e9 : EstimateGm(radius);
+                orbit = _precise.Wrap("mp_" + r.number, orbit, Sun.Gm + gm);
                 var iau = PlanetData.MinorRotation(r.number);
                 IRotation rot = iau.HasValue ? new IauRotation(iau.Value) : new SimpleSpin(r.number, r.rotationHours * 3600);
                 var b = Add(new Body("mp_" + r.number, r.name, r.en, kind, Sun, radius, radius, radius, gm, false,

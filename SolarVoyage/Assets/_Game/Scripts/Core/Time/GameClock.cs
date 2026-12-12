@@ -14,6 +14,15 @@ namespace SolarVoyage.Core.Time
         public int WarpIndex { get; private set; }
         public double Warp => WorldTuning.WarpSteps[WarpIndex];
 
+        /// <summary>탐사선 재현에서 시간을 잠깐 멈춤.</summary>
+        public bool Paused { get; set; }
+        /// <summary>이 시각에서 멈춘다 (탐사선 기록의 끝). 없으면 무한.</summary>
+        public double StopAt { get; set; } = double.PositiveInfinity;
+
+        /// <summary>다른 시각으로 바로 옮긴다 (탐사선 재현의 시작 · 건너뛰기 · 끝).</summary>
+        public void JumpTo(double seconds) => Seconds = seconds;
+        public void SetWarp(int index) => WarpIndex = System.Math.Clamp(index, 0, WorldTuning.WarpSteps.Length - 1);
+
         public double JulianDate => Units.J2000Jd + Seconds / Units.Day;
         public double CenturiesSinceJ2000 => Seconds / Units.JulianCentury;
         public double DaysSinceJ2000 => Seconds / Units.Day;
@@ -31,8 +40,10 @@ namespace SolarVoyage.Core.Time
         /// <summary>현실 dt초만큼 흐르게 하고 게임 dt(초)를 돌려준다. 끝(±100만 년)에서 멈춘다.</summary>
         public double Advance(double realDt)
         {
+            if (Paused)
+                return 0;
             var dt = realDt * Warp;
-            var max = WorldTuning.MaxYearsFromJ2000 * Units.Year;
+            var max = System.Math.Min(WorldTuning.MaxYearsFromJ2000 * Units.Year, System.Math.Max(StopAt, Seconds));
             var next = System.Math.Min(Seconds + dt, max);
             dt = next - Seconds;
             Seconds = next;

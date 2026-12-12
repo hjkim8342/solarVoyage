@@ -52,7 +52,39 @@ namespace SolarVoyage.Client
         private Vector2 _orbitBeforeCockpit;
         private Body _pivotBeforeCockpit;
 
-        public static float BaseDistance => FlightTuning.ShipLength * 1.7f;
+        /// <summary>따라가는 것의 크기 (m): 내 우주선, 재현 중에는 탐사선.</summary>
+        public float SubjectLength { get; set; } = FlightTuning.ShipLength;
+        public float BaseDistance => SubjectLength * 1.7f;
+        /// <summary>가장 멀리 뺄 수 있는 배수 (따라가는 것의 크기와 상관없이 같은 거리까지).</summary>
+        private float ZoomLimit => MaxZoom * (FlightTuning.ShipLength / SubjectLength);
+
+        /// <summary>시점 상태 (재현에 들어가기 전 시점을 기억했다가 되돌린다).</summary>
+        public readonly struct Saved
+        {
+            public readonly ViewMode Mode;
+            public readonly Vector2 Orbit, ShipOrbit;
+            public readonly float Zoom, PivotZoom;
+            public readonly Body Pivot;
+            public Saved(CameraRig r)
+            {
+                Mode = r.Mode; Orbit = r.Orbit; ShipOrbit = r._shipOrbit; Zoom = r.Zoom; PivotZoom = r.PivotZoom; Pivot = r.Pivot;
+            }
+        }
+
+        public Saved Save() => new(this);
+
+        public void Restore(Saved s)
+        {
+            Mode = s.Mode; Orbit = s.Orbit; _shipOrbit = s.ShipOrbit; Zoom = s.Zoom; PivotZoom = s.PivotZoom; Pivot = s.Pivot;
+            Snap();
+        }
+
+        /// <summary>부드럽게 따라가던 거리를 바로 맞춘다.</summary>
+        public void Snap()
+        {
+            _smoothZoom = Zoom;
+            _smoothPivotZoom = PivotZoom;
+        }
 
         /// <summary>다음 시점으로: 고정 → 자유 → 선택 → 고정. 고른 천체가 없으면 선택 시점은 건너뛴다.</summary>
         public void NextMode(Quaternion shipRotation, Vec3d shipPos, Body selected)
@@ -168,20 +200,20 @@ namespace SolarVoyage.Client
                 return;
             }
             var step = Zoom < 40f ? 1.075f : 1.2f;
-            Zoom = Mathf.Clamp(Zoom * Mathf.Pow(step, -notches), MinZoom, MaxZoom);
+            Zoom = Mathf.Clamp(Zoom * Mathf.Pow(step, -notches), MinZoom, ZoomLimit);
         }
 
         /// <summary>선택 시점 거리 배수 범위: 표면 바로 위(반지름 1.05배)부터 태양계 전체까지.</summary>
-        private static (float min, float max) PivotZoomRange(Body b)
+        private (float min, float max) PivotZoomRange(Body b)
         {
             var baseDist = PivotBaseDistance(b);
             var min = (float)(b.Radius * 1.05 / baseDist);
-            var max = (float)(BaseDistance * (double)MaxZoom / baseDist);
+            var max = (float)(BaseDistance * (double)ZoomLimit / baseDist);
             return (min, Mathf.Max(min, max));
         }
 
         /// <summary>선택 시점 기본 거리: 천체 반지름의 3배 (선회 거리와 같다). 아주 작은 천체는 최소 우주선 크기 정도.</summary>
-        public static double PivotBaseDistance(Body b) => System.Math.Max(b.Radius * 3, BaseDistance);
+        public static double PivotBaseDistance(Body b) => System.Math.Max(b.Radius * 3, FlightTuning.ShipLength * 1.7f);
 
         /// <param name="selected">지금 고른 천체 (선택 시점에서 바뀌면 중심을 옮긴다, 없어지면 자유 시점으로)</param>
         public void Update(Vec3d shipPos, Quaternion shipRot, Body selected, float dt)
@@ -206,7 +238,7 @@ namespace SolarVoyage.Client
             {
                 // 우주선에 붙은 눈: 우주선 회전 그대로 (Orbit = 고개 돌림)
                 Rotation = shipRot * orbit;
-                Position = shipPos + Vec3d.Rotate(shipRot, CockpitEye);
+                Position = shipPos + Vec3d.Rotate(shipRot, CockpitEye * (SubjectLength / FlightTuning.ShipLength));
                 DistanceToShip = 0;
                 return;
             }

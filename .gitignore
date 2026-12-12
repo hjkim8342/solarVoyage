@@ -34,3 +34,4 @@
 
 # 실행 파일 (GitHub Releases에 올린다)
 /Builds/
+__pycache__/

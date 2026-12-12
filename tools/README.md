@@ -25,6 +25,20 @@ python3 tools/build_data.py
 
 텍스처는 `SolarVoyage/Assets/_Game/Resources/Textures/` (출처: `Credits.md`).
 
+# 탐사선 · 정밀 위치
+
+numpy, scipy, trimesh, pillow, DracoPy가 필요하다. 받은 원본은 `_raw/horizons/`, `_raw/models/`에 남아 다시 돌릴 때 쓴다.
+
+```
+python3 tools/build_ephemeris.py   # ephemeris.bin — 행성(1968~2051년)과 스윙바이에 나오는 위성 · 소행성의 정밀 위치 (JPL Horizons)
+python3 tools/build_probes.py      # probes.bin · probes.json — 실제 탐사선 12대의 항로와 사건 (처음에는 1시간쯤 걸린다)
+python3 tools/build_probes.py cassini   # 하나만 다시 만들 때
+python3 tools/convert_models.py    # Resources/Probes/ — 탐사선 3D 모양 (NASA 3D Resources)
+```
+
+- `probe_list.py`: 탐사선 목록 · 사건 글. 최근접 시각 · 거리 · 속도는 항로에서 계산해 채운다.
+- `apollo.py`: 아폴로 11호 우주선의 추정 항로 (알려진 시각 · 고도에 맞춘 궤도).
+
 # 소리 만들기
 
 `SolarVoyage/Assets/_Game/Resources/Audio/`의 소리는 전부 `tools/make_sounds.py`가 합성한다 (numpy, ffmpeg 필요). 쓰는 법은 파일 맨 위 설명.
