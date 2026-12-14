@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>09. 공격 · 충돌 · 둥근 우주선</title>
+<title>09. 공격 · 충돌</title>
 <style>
 :root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#2f5fd0;--code:#f5f5f7;--quote:#f3f6fd}
 @media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#e8e8ed;--muted:#9a9aa2;--line:#2c2c31;--accent:#7aa2ff;--code:#1e1e22;--quote:#1a1f2b}}
@@ -47,10 +47,11 @@ li{margin:3px 0}
 <a href="06-조작법.html">06. 조작법</a>
 <a href="07-구현.html">07. 구현 — 첫 번째 플레이 가능한 버전</a>
 <a href="08-궤도계산-탐사선.html">08. 궤도 계산 · 실제 탐사선 재현</a>
-<a href="09-공격-충돌.html" class=cur>09. 공격 · 충돌 · 둥근 우주선</a>
+<a href="09-공격-충돌.html" class=cur>09. 공격 · 충돌</a>
+<a href="10-우주선.html">10. 우주선</a>
 </nav>
 <main>
-<h1>09. 공격 · 충돌 · 둥근 우주선</h1>
+<h1>09. 공격 · 충돌</h1>
 <blockquote>
 <p>📝 <strong>기획 단계. 아직 구현하지 않았다 (2026-12-15).</strong></p>
 <ul>
@@ -215,22 +216,8 @@ li{margin:3px 0}
 <li>💡 <strong>되돌리기:</strong> 공격 창에 「이 천체 되돌리기」와 「모두 되돌리기」를 둔다. 게임을 다시 켜도 처음 상태로 돌아온다.</li>
 <li>탐사선 재현(P)은 과거로 가므로, 재현하는 동안에는 모든 천체가 멀쩡하다.</li>
 </ul>
-<h2>6. 둥근 우주선</h2>
-<svg viewBox="0 0 900 300" role="img" aria-label="둥근 우주선의 앞, 옆, 뒤 모습" style="width:100%;border-radius:8px;display:block" font-family="-apple-system,'Apple SD Gothic Neo',sans-serif">
-<defs><radialGradient id="hull" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#b9c4d2"/><stop offset="1" stop-color="#252d3a"/></radialGradient><radialGradient id="gl" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#5fa6cf"/><stop offset=".5" stop-color="#123049"/><stop offset="1" stop-color="#040a12"/></radialGradient><radialGradient id="en"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#7fd4ff"/><stop offset="1" stop-color="#2a6cff" stop-opacity="0"/></radialGradient><linearGradient id="fl" x1="1" x2="0"><stop offset="0" stop-color="#bdeaff"/><stop offset="1" stop-color="#2a6cff" stop-opacity="0"/></linearGradient><clipPath id="sd"><circle cx="470" cy="135" r="88"/></clipPath></defs>
-<rect width="900" height="300" fill="#04060b"/>
-<circle cx="170" cy="135" r="88" fill="url(#hull)"/><g fill="none" stroke="#5d6a7c" stroke-width="1.3" opacity=".7"><circle cx="170" cy="135" r="66"/><path d="M170 47v22M170 201v22M82 135h22M236 135h22M108 73l15 15M232 197l-15-15M232 73l-15 15M108 197l15-15"/></g><circle cx="170" cy="135" r="46" fill="url(#gl)" stroke="#dfe7f0" stroke-width="4"/><circle cx="170" cy="135" r="77" fill="none" stroke="#7fd4ff" stroke-width="3" opacity=".85"/>
-<path d="M398 92L270 108v54l128 16z" fill="url(#fl)" opacity=".75"/><circle cx="470" cy="135" r="88" fill="url(#hull)"/><g clip-path="url(#sd)"><path d="M530 60q36 75 0 150h60V60z" fill="url(#gl)" stroke="#dfe7f0" stroke-width="4"/><g fill="none" stroke="#5d6a7c" stroke-width="1.3" opacity=".7"><path d="M470 47q24 88 0 176M430 50q14 85 0 170"/></g><path d="M500 45q32 90 0 180" fill="none" stroke="#7fd4ff" stroke-width="3" opacity=".85"/><path d="M405 60q-22 75 0 150" fill="none" stroke="#3b4759" stroke-width="10"/></g>
-<circle cx="770" cy="135" r="88" fill="url(#hull)"/><circle cx="770" cy="135" r="58" fill="#1a2230" stroke="#6c7a8d" stroke-width="4"/><g fill="url(#en)"><circle cx="770" cy="135" r="25"/><circle cx="770" cy="95" r="15"/><circle cx="770" cy="175" r="15"/><circle cx="735" cy="115" r="15"/><circle cx="805" cy="115" r="15"/><circle cx="735" cy="155" r="15"/><circle cx="805" cy="155" r="15"/></g>
-<g fill="#dfe9f7" font-size="14" text-anchor="middle"><text x="170" y="262">앞 — 둥근 조종석 창</text><text x="470" y="262">옆 — 왼쪽이 뒤, 오른쪽이 앞</text><text x="770" y="262">뒤 — 엔진 7개</text></g>
-</svg>
-<ul>
-<li>💡 <strong>공 모양</strong>으로 한다. 앞에서 보면 위아래와 좌우가 같아서 롤이 필요 없다. 앞은 둥근 조종석 창, 뒤는 엔진으로 구분한다.</li>
-<li>겉면은 이음매가 있는 밝은 판이고, 창 둘레에 빛나는 고리가 있다. 가까이서 보면 판 이음매, 작은 분사구, 흠집까지 보인다.</li>
-<li>레이저는 앞쪽 고리에서, 미사일은 아래쪽 문에서 나간다.</li>
-<li>방향 전환(W S A D)은 그대로다. 롤이 없으니 <strong>화면의 위쪽은 늘 자동으로 맞춘다.</strong> 선회 중에는 지금처럼 천체 반대쪽이 위다.</li>
-<li>조종석 시점(Y)도 그대로다.</li>
-</ul>
+<h2>6. 우주선</h2>
+<p>둥근 우주선의 모양과 조종은 <a href="10-우주선.html">10 문서</a>에 있다. 레이저는 앞쪽 빛나는 고리에서, 미사일은 아래쪽 문에서 나간다.</p>
 <h2>7. 키</h2>
 <table>
 <thead><tr><th>키</th><th>지금</th><th>바뀌는 것</th></tr></thead>
@@ -245,7 +232,7 @@ li{margin:3px 0}
 <table>
 <thead><tr><th>항목</th><th>제안</th></tr></thead>
 <tbody>
-<tr><td>우주선 모양</td><td>공 모양 (6번 그림)</td></tr>
+<tr><td>우주선 모양</td><td>공 모양 (<a href="10-우주선.html">10 문서</a>)</td></tr>
 <tr><td>키</td><td>Z 발사, C 공격 창, R은 비움</td></tr>
 <tr><td>소환 속도</td><td>낙하 · 3배 · 10배</td></tr>
 <tr><td>배속</td><td>발사하면 장면에 맞게 자동 조절</td></tr>
@@ -257,7 +244,7 @@ li{margin:3px 0}
 <table>
 <thead><tr><th>단계</th><th>내용</th><th>끝났다고 보는 기준</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>둥근 우주선, 롤 없애기</td><td>어느 방향으로 돌아도 화면이 뒤집히거나 튀지 않음</td></tr>
+<tr><td>1</td><td>둥근 우주선, 롤 없애기 (<a href="10-우주선.html">10 문서</a>)</td><td>어느 방향으로 돌아도 화면이 뒤집히거나 튀지 않음</td></tr>
 <tr><td>2</td><td>공격 창, 레이저, 핵, 표면 자국</td><td>지구에는 작은 자국만 남고, 베누는 핵으로 부서짐</td></tr>
 <tr><td>3</td><td>소환, 등급 계산, 1 ~ 3등급 장면</td><td>3번 표와 등급이 같음. 목표보다 큰 천체는 소환되지 않음</td></tr>
 <tr><td>4</td><td>암석 천체 4 · 5등급 (조각, 파편, 고리)</td><td>가까이서도 조각의 층과 용암이 보이고 60프레임 유지</td></tr>
