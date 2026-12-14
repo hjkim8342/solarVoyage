@@ -2,11 +2,12 @@
 #define SV_IMPACT_INCLUDED
 
 // 공격 · 충돌 그림의 공용 함수 (09 문서). 천체 반지름 = 1 단위, 천체에 붙은 좌표.
-#define SV_MAX_HITS 16
+#define SV_MAX_HITS 128
 #define SV_MAX_BURNS 40
 float4 _HitDir[SV_MAX_HITS]; // xyz 맞은 곳 방향, w 크레이터 반지름
 float4 _HitA[SV_MAX_HITS];   // x 그을린 반지름, y 열 0 ~ 1, z 충격파가 간 거리 (라디안), w 충격파 세기
 float4 _HitB[SV_MAX_HITS];   // x 갈라지고 녹은 반지름 (라디안, π 이상 = 전체), y 크레이터 깊이 배수, z 씨앗, w 되떨어지는 파편의 빛
+float4 _HitC[SV_MAX_HITS];   // x 식고 남은 붉은빛 0 ~ 1, y 가스 행성의 자국이 남은 정도 0 ~ 1
 float4 _Burn[SV_MAX_BURNS];  // 레이저: xyz 방향, w 반지름
 float4 _BurnHeat[SV_MAX_BURNS]; // x 열
 float _HitCount, _BurnCount;
@@ -62,7 +63,7 @@ float3 SV_Swirl(float3 q)
 {
     for (int i = 0; i < (int)_HitCount; i++)
     {
-        float m = min(_HitB[i].x, 2.2);
+        float m = min(_HitB[i].x, 2.2) * _HitC[i].y;
         if (m <= 0) continue;
         float3 a = _HitDir[i].xyz;
         float d = SV_Angle(q, a);
@@ -91,11 +92,15 @@ SV_Damage SV_GetDamage(float3 q)
     {
         float3 dir = _HitDir[i].xyz;
         float rc = max(_HitDir[i].w, 1e-6), scorchR = _HitA[i].x, heat = _HitA[i].y, meltR = _HitB[i].x, seed = _HitB[i].z;
+        float left = _HitC[i].x, soot = _HitC[i].y;
         float d = SV_Angle(q, dir);
         // 충격파 고리: 표면을 따라 퍼진다
-        float w = max(_HitA[i].z * 0.06, scorchR * 0.04);
-        float ring = exp(-pow((d - _HitA[i].z) / max(w, 1e-5), 2)) * _HitA[i].w * (_Fluid > 0.5 ? 0.18 : 1);
-        o.glow += ring * float3(1.0, 0.62, 0.34);
+        if (_HitA[i].w > 0.001)
+        {
+            float w = max(_HitA[i].z * 0.06, scorchR * 0.04);
+            float ring = exp(-pow((d - _HitA[i].z) / max(w, 1e-5), 2)) * _HitA[i].w * (_Fluid > 0.5 ? 0.18 : 1);
+            o.glow += ring * float3(1.0, 0.62, 0.34);
+        }
         // 튀었다가 다시 떨어지는 암석이 공기 · 표면을 달군다
         if (_HitB[i].w > 0.001 && d < _HitA[i].z)
         {
@@ -113,7 +118,7 @@ SV_Damage SV_GetDamage(float3 q)
         float3 local = (q - dir) * fq; // 맞은 곳 둘레 좌표 (작은 자국도 자세히)
         float warp = SV_Fbm(local * 2.3 + seed) - 0.5;
         float sx = d / max(scorchR, 1e-6) * (1 + warp * 0.9);
-        o.scorch = max(o.scorch, (1 - smoothstep(0.25, 1.0, sx)) * 0.92);
+        o.scorch = max(o.scorch, (1 - smoothstep(0.25, 1.0, sx)) * 0.92 * soot);
 
         // 방사 무늬: 맞은 곳에서 뻗는 밝고 어두운 줄기
         float3 u = normalize(cross(dir, abs(dir.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
@@ -126,13 +131,13 @@ SV_Damage SV_GetDamage(float3 q)
             // 검은 자국 (슈메이커-레비 9처럼 가운데 점과 한쪽으로 퍼진 초승달) + 안쪽에서 새어 나오는 빛
             float n1 = SV_Fbm(q * 9 + seed), n2 = SV_Fbm(q * float3(5, 26, 5) - seed);
             float spot = exp(-pow(d / max(rc * 1.1, 1e-6), 2));
-            o.glow += SV_Hot(heat * (0.95 * spot + 0.25 * exp(-d / (rc * 2.5))) * (0.7 + 0.6 * n1));
+            o.glow += SV_Hot(left * heat * (0.95 * spot + 0.25 * exp(-d / (rc * 2.5))) * (0.7 + 0.6 * n1));
             if (meltR > 0)
             {
                 float e2 = exp(-pow(d / (meltR * 0.75), 2));
                 float tear = saturate((n2 * 0.6 + n1 * 0.6 - 0.62 + heat * 0.22) * 4) * e2;
-                o.glow += SV_Hot(tear * (0.30 + 0.55 * heat));
-                o.scorch = max(o.scorch, saturate(n1 * 1.8 - 0.6) * e2 * 0.6);
+                o.glow += SV_Hot(left * tear * (0.30 + 0.55 * heat));
+                o.scorch = max(o.scorch, saturate(n1 * 1.8 - 0.6) * e2 * 0.6 * soot);
             }
             continue;
         }
@@ -149,7 +154,7 @@ SV_Damage SV_GetDamage(float3 q)
             float crust = SV_Fbm((q - dir) / rc * 6 - seed);
             float pool = saturate((1.12 - x) * 2.2);
             float hot = heat * 1.25 - crust * (1.15 - heat) * 1.1;
-            o.glow += SV_Hot(saturate(hot) * pool);
+            o.glow += SV_Hot(left * saturate(hot) * pool);
             o.melt = max(o.melt, pool * 0.85);
         }
 
@@ -166,7 +171,7 @@ SV_Damage SV_GetDamage(float3 q)
                 float near = saturate(1 - d / max(min(meltR, 3.2), 1e-4));
                 float lake = saturate((heat * 1.35 - 0.35 + near * 0.9 * heat - SV_Fbm(q * 4 - seed)) * 4);
                 float hot = max(saturate(crack) * (0.35 + heat * 0.65), lake * heat * (0.75 + 0.35 * f2));
-                o.glow += SV_Hot(hot * 0.86) * edge;
+                o.glow += SV_Hot(left * hot * 0.86) * edge;
                 o.melt = max(o.melt, edge);
             }
         }

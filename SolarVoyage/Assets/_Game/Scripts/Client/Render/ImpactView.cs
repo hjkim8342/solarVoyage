@@ -9,11 +9,11 @@ namespace SolarVoyage.Client.Render
     /// <summary>공격 전체의 그림: 공격마다 ImpactEffect 하나, 천체 표면의 자국, 레이저 빛줄기.</summary>
     public sealed class ImpactView
     {
-        private const int MaxHits = 16;
+        private const int MaxHits = 128; // Impact.hlsl의 SV_MAX_HITS와 같게
         private readonly GameRoot _g;
         private readonly Dictionary<ImpactEvent, ImpactEffect> _effects = new();
-        private readonly List<ImpactEvent> _gone = new();
-        private readonly Vector4[] _dir = new Vector4[MaxHits], _a = new Vector4[MaxHits], _b = new Vector4[MaxHits];
+        private readonly List<ImpactEvent> _gone = new(), _hits = new();
+        private readonly Vector4[] _dir = new Vector4[MaxHits], _a = new Vector4[MaxHits], _b = new Vector4[MaxHits], _c = new Vector4[MaxHits];
         private readonly Vector4[] _burn = new Vector4[ImpactSystem.MaxBurns], _burnHeat = new Vector4[ImpactSystem.MaxBurns];
         private readonly HashSet<BodyView> _marked = new();
         private readonly Material _beam, _spot;
@@ -52,20 +52,20 @@ namespace SolarVoyage.Client.Render
             NoiseVolume.Upload();
             var sys = _g.System.Impacts;
             var now = _g.Clock.Seconds;
-            foreach (var e in sys.Events)
-            {
-                if (_effects.ContainsKey(e) || _g.ViewOf(e.Target) == null || e.Kind == AttackKind.Shell && (!e.Destroys || _g.ViewOf(e.Target).PixelRadius < 2))
-                    continue;
-                _effects[e] = new ImpactEffect(e, _g.ViewOf(e.Target), _g.World);
-            }
             _gone.Clear();
-            foreach (var e in _effects.Keys)
-                if (sys.Suspended || !Contains(sys.Events, e))
+            foreach (var (e, x) in _effects)
+                if (sys.Suspended || x.BuiltRatio != e.Ratio || e.Over(now) || !Contains(sys.Events, e))
                     _gone.Add(e);
             foreach (var e in _gone)
             {
                 _effects[e].Dispose();
                 _effects.Remove(e);
+            }
+            foreach (var e in sys.Events)
+            {
+                if (sys.Suspended || _effects.ContainsKey(e) || e.Over(now) || _g.ViewOf(e.Target) == null || e.Kind == AttackKind.Shell && (!e.Destroys || _g.ViewOf(e.Target).PixelRadius < 2))
+                    continue;
+                _effects[e] = new ImpactEffect(e, _g.ViewOf(e.Target), _g.World);
             }
 
             // 60프레임보다 느리면 입자와 연기의 정밀도를 낮춘다. 장면이 모두 끝나면 되돌린다.
@@ -77,8 +77,10 @@ namespace SolarVoyage.Client.Render
             BlastPass.Instance.Clear();
             BlastPass.Instance.MaxHeight = (int)Mathf.Lerp(260, 600, Mathf.InverseLerp(0.3f, 1, _quality));
 
+            // 여러 발이 한꺼번에 튀면 입자를 나눠 쓴다
+            var share = Mathf.Min(1, Mathf.Sqrt(6f / Mathf.Max(_effects.Count, 1)));
             foreach (var x in _effects.Values)
-                x.Sync(now, cam, pixelsPerRadian, Time.unscaledTime, _quality);
+                x.Sync(now, cam, pixelsPerRadian, Time.unscaledTime, _quality * share);
             SyncLight(now);
             Listen(sys, now, realDt);
             SyncMarks(sys, now);
@@ -158,7 +160,7 @@ namespace SolarVoyage.Client.Render
                 if (!touched)
                 {
                     _marked.Remove(v);
-                    v.SetDamage(0, _dir, _a, _b, 0, _burn, _burnHeat, 1, 0);
+                    v.SetDamage(0, _dir, _a, _b, _c, 0, _burn, _burnHeat, 1, 0);
                     continue;
                 }
                 _marked.Add(v);
@@ -167,13 +169,14 @@ namespace SolarVoyage.Client.Render
                     continue;
                 var n = 0;
                 float clouds = 1, dust = 0;
-                for (var i = sys.Events.Count - 1; i >= 0 && n < MaxHits; i--)
-                {
-                    var e = sys.Events[i];
-                    if (e.Target != v.Body || now < e.Time)
-                        continue;
-                    Mark(e, now - e.Time, n++, ref clouds, ref dust);
-                }
+                _hits.Clear();
+                foreach (var e in sys.Events)
+                    if (e.Target == v.Body && now >= e.Time)
+                        _hits.Add(e);
+                if (_hits.Count > MaxHits) // 다 못 그리면 큰 것, 같으면 새것부터
+                    _hits.Sort((a, b) => a.Grade != b.Grade ? b.Grade.CompareTo(a.Grade) : a.CraterRadius != b.CraterRadius ? b.CraterRadius.CompareTo(a.CraterRadius) : b.Time.CompareTo(a.Time));
+                for (; n < _hits.Count && n < MaxHits; n++)
+                    Mark(_hits[n], now - _hits[n].Time, n, ref clouds, ref dust);
                 var burns = sys.Burns(v.Body);
                 var m = 0;
                 foreach (var b in burns)
@@ -185,7 +188,7 @@ namespace SolarVoyage.Client.Render
                     var age = now - b.Time;
                     _burnHeat[m++] = new Vector4((float)(0.95 * System.Math.Exp(-age / 6) + 0.25 * System.Math.Exp(-age / 60)), 0, 0, 0);
                 }
-                v.SetDamage(n, _dir, _a, _b, m, _burn, _burnHeat, clouds, dust);
+                v.SetDamage(n, _dir, _a, _b, _c, m, _burn, _burnHeat, clouds, dust);
             }
         }
 
@@ -221,8 +224,7 @@ namespace SolarVoyage.Client.Render
             {
                 front = Mathf.PI * (1 - Mathf.Exp(-x * 4f)) * 1.02f;
                 shock = 1.3f * Mathf.Exp(-front * 0.5f) * Mathf.Clamp01(3 - x * 3);
-                // 에너지가 클수록 멀리까지 녹는다: 3등급의 끝(1/20배)이면 전체
-                var reach = e.Grade == 3 ? Mathf.Lerp(Mathf.Max(0.35f, rc * 1.6f), 3.3f, Mathf.InverseLerp(-5f, -1.6f, Mathf.Log10((float)e.Ratio))) : 3.3f;
+                var reach = (float)ImpactMath.MeltReach(e);
                 melt = Mathf.Min(reach, front * 1.1f);
                 if (melt > 3.2f) melt = 4f;
                 heat = Mathf.Max(Mathf.Exp(-x * 0.9f), e.Grade == 3 ? 0.30f : 0.5f);
@@ -240,7 +242,8 @@ namespace SolarVoyage.Client.Render
                 dust = 0;
                 front = Mathf.PI * (1 - Mathf.Exp(-x * 3f)) * 1.02f;
                 shock = new[] { 0f, 0.12f, 0.35f, 0.8f, 1.5f, 2.2f }[e.Grade] * Mathf.Exp(-x * 1.6f);
-                melt = e.Grade >= 3 ? Mathf.Min(e.Grade == 3 ? 1.1f : 2.4f, front) : e.Grade == 2 ? rc * 3 : 0;
+                melt = (float)ImpactMath.MeltReach(e);
+                if (e.Grade >= 3) melt = Mathf.Min(melt, front);
                 scorch = ImpactMath.IsGas(e.Target) ? Mathf.Clamp(rc * 9, 0.025f, 0.7f) : rc * 2.6f;
                 heat = Mathf.Max(Mathf.Exp(-x * 1.4f), e.Grade >= 4 ? 0.35f : 0);
                 if (e.Scene.IsNova)
@@ -257,10 +260,14 @@ namespace SolarVoyage.Client.Render
                 rc = depth = scorch = 0;
                 if (e.Grade < 3) heat = melt = rain = dust = 0;
             }
+            // 여기까지는 장면 동안의 모습. 남은 열은 계산한 빠르기로 식는다.
+            var glow = (float)e.Cooling.GlowAt(s);
+            if (e.Target.Kind == BodyKind.Star && !e.Scene.IsNova) heat *= glow;
             rc *= 1 - Mathf.Exp(-x * 45f);
             _dir[i] = new Vector4(d.x, d.y, d.z, rc);
             _a[i] = new Vector4(scorch, heat, front, shock);
             _b[i] = new Vector4(melt, depth, e.Seed % 61 * 1.7f, rain);
+            _c[i] = new Vector4(glow, ImpactMath.IsGas(e.Target) ? (float)e.Cooling.SootAt(s) : 1, 0, 0);
         }
 
         // ── 레이저 ─────────────────────────────────────────

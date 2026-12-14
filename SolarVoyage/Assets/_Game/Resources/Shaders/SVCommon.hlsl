@@ -21,9 +21,10 @@ float3 SV_FlashLight(float3 worldPos, float3 n)
     float x = s / _SV_FlashTime.y, x2 = min(x * x, 1e8);
     float power = x <= 1 || _SV_FlashTime.w > 0.5 ? 2 * x2 / (1 + x2 * x2) : exp(-(s - _SV_FlashTime.y) / _SV_FlashTime.z);
     float size = _SV_FlashPos.w * min(_SV_FlashTime.w > 0.5 ? pow(x, 0.4) : x, 1) / r;
+    // 비스듬한 정도는 누른 뒤에 곱한다 (먼저 곱하면 밝을 때 명암 경계가 칼로 자른 듯해진다).
     // 가까이에서는 햇빛의 수천 배다: 눈처럼 로그로 눌러서, 한도에 잘려 경계가 생기지 않게
-    float suns = power * size * size * _SV_FlashColor.w * saturate(dot(n, d / r));
-    return _SV_FlashColor.rgb * (log2(1 + suns) * 0.55 * sqrt(power));
+    float suns = power * size * size * _SV_FlashColor.w;
+    return _SV_FlashColor.rgb * (log2(1 + suns) * 0.55 * sqrt(power) * saturate(dot(n, d / r)));
 }
 
 // 태양이 화면에서 크게 보이는 정도 (0 = 멀다, 1 = 가깝다). 가까우면 눈부심을 줄여 표면이 보이게 한다.

@@ -65,7 +65,9 @@ namespace SolarVoyage.Core.Impact
         public Vec3d From { get; internal set; }
         public double Speed { get; internal set; }
         public double Energy { get; internal set; }
-        /// <summary>목표를 묶는 에너지의 몇 배인지.</summary>
+        /// <summary>이 공격 하나의 에너지가 목표를 묶는 에너지의 몇 배인지.</summary>
+        public double OwnRatio { get; internal set; }
+        /// <summary>앞선 공격이 남긴 것까지 더한 배수. 등급과 장면은 이것으로 정한다.</summary>
         public double Ratio { get; internal set; }
         public int Grade { get; internal set; }
         public double CraterRadius { get; internal set; }
@@ -80,6 +82,23 @@ namespace SolarVoyage.Core.Impact
 
         private ImpactFlash _flash;
         public ImpactFlash Flash => _flash ??= new ImpactFlash(this);
+
+        private ImpactCooling _cooling;
+        public ImpactCooling Cooling => _cooling ??= new ImpactCooling(this);
+
+        /// <summary>쌓인 피해가 달라져 등급을 다시 정한다.</summary>
+        internal void SetRatio(double ratio)
+        {
+            if (ratio == Ratio && Grade > 0)
+                return;
+            Ratio = ratio;
+            Grade = ImpactMath.Grade(ratio);
+            _scene = null;
+            _cooling = null;
+        }
+
+        /// <summary>튀어 나간 것과 빛이 모두 사라졌다 (표면 자국만 남는다).</summary>
+        public bool Over(double now) => !Destroys && now > Time + System.Math.Max(System.Math.Max(Scene.Length * 1.5, Flash.Peak + Flash.Fade * 8), Impactor == null ? 0 : Impactor.Radius * 3 / Speed);
 
         public bool Destroys => Grade >= 5;
 

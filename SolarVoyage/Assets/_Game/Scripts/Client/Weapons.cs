@@ -81,6 +81,7 @@ namespace SolarVoyage.Client
                 return (0, 0);
             var ratio = Kind == AttackKind.Nuke ? ImpactMath.NukeEnergy * ImpactMath.NukeCoupling / ImpactMath.Binding(Target)
                 : ImpactMath.CollisionEnergy(Target, Current.Gm, SpeedOf(Current, SpeedIndex)) / ImpactMath.Binding(Target);
+            ratio = ImpactSystem.Combine(_g.System.Impacts.StackedRatio(Target, _g.Clock.Seconds + ImpactSystem.SummonFlight), ratio);
             return (ImpactMath.Grade(ratio), ratio);
         }
 

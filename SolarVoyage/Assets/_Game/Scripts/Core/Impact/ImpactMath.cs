@@ -58,6 +58,22 @@ namespace SolarVoyage.Core.Impact
             return System.Math.Min(d / 2, target.Radius * 0.7);
         }
 
+        /// <summary>녹거나 뒤틀린 곳의 반지름 (라디안, π 이상 = 전체).</summary>
+        public static double MeltReach(ImpactEvent e)
+        {
+            var rc = e.CraterRadius / e.Target.Radius;
+            if (IsFluid(e.Target))
+                return e.Grade switch { >= 4 => 2.4, 3 => 1.1, 2 => rc * 3, _ => 0 };
+            if (e.Grade < 3)
+                return 0;
+            if (e.Grade > 3)
+                return 3.3;
+            // 에너지가 클수록 멀리까지 녹는다: 3등급의 끝(1/20배)이면 전체
+            var near = System.Math.Max(0.35, rc * 1.6);
+            var k = System.Math.Clamp((System.Math.Log10(e.Ratio) + 5) / 3.4, 0, 1);
+            return near + (3.3 - near) * k;
+        }
+
         /// <summary>핵이 만드는 크레이터 반지름 (m): 같은 에너지를 주는 암석(20 km/s)으로 바꿔 계산.</summary>
         public static double NukeCrater(Body target)
         {

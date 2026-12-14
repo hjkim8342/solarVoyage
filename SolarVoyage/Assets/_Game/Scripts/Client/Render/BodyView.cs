@@ -160,7 +160,7 @@ namespace SolarVoyage.Client.Render
         public void SetShown(bool on) => _root.SetActive(on);
 
         /// <summary>공격 자국 (ImpactView가 매 프레임 계산). clouds = 남은 구름, dust = 하늘을 덮은 먼지 0 ~ 1.</summary>
-        public void SetDamage(int hits, Vector4[] dir, Vector4[] a, Vector4[] b, int burns, Vector4[] burn, Vector4[] heat, float clouds, float dust)
+        public void SetDamage(int hits, Vector4[] dir, Vector4[] a, Vector4[] b, Vector4[] c, int burns, Vector4[] burn, Vector4[] heat, float clouds, float dust)
         {
             foreach (var m in new[] { _surfaceM, _cloudsM })
             {
@@ -170,6 +170,7 @@ namespace SolarVoyage.Client.Render
                 m.SetVectorArray("_HitDir", dir);
                 m.SetVectorArray("_HitA", a);
                 m.SetVectorArray("_HitB", b);
+                m.SetVectorArray("_HitC", c);
             }
             _surfaceM.SetFloat("_BurnCount", burns);
             _surfaceM.SetVectorArray("_Burn", burn);

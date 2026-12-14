@@ -372,6 +372,74 @@ namespace SolarVoyage.Tests
             yield return Scene("earth", Drop("화성", 1), "74_mars_3x", 1.5f, 0.01, 0.025, 0.045, 0.08, 0.14, 0.25, 0.5, 1.0);
         }
 
+        /// <summary>달에 1 km 소행성 100개, 지구에 화성을 부서질 때까지.</summary>
+        [UnityTest]
+        public IEnumerator AttackStack()
+        {
+            yield return StartScenes();
+            yield return Scene("sat_301", Rock(1e3, 0), "79_stack_moon", 0.5f, 0.1);
+            var moon = _g.FindOrAdd("sat_301");
+            var sys = _g.System.Impacts;
+            var first = sys.Events[0];
+            for (var i = 1; i < 100; i++)
+            {
+                var off = new Vec3d(System.Math.Sin(i * 12.9) * 0.4, System.Math.Sin(i * 78.2) * 0.4, System.Math.Sin(i * 37.7) * 0.4);
+                sys.Summon(moon, first.Impactor, first.Speed, (first.LocalHit + off).Normalized, new Vec3d(0, 0.1, 1), first.Time - 60 + i);
+            }
+            var last = sys.Events[99].Time;
+            _g.Clock.JumpTo(last + 30);
+            yield return Settle("79_stack_moon_100");
+            var start = Time.realtimeSinceStartup;
+            for (var i = 0; i < 30; i++) { _g.StepForCapture(default, 0.016f); yield return null; }
+            TestContext.WriteLine($"100발 장면: 한 장에 {(Time.realtimeSinceStartup - start) / 30 * 1000:0} ms");
+            _g.Clock.JumpTo(last + first.Scene.Length * 2);
+            yield return Settle("79_stack_moon_after");
+            Assert.AreEqual(100, sys.Events.Count);
+            yield return Scene("earth", Drop("화성", 0), "79b_stack_mars", 1.4f, 0.2);
+            for (var i = 0; i < 60 && sys.Ending(_g.System.Find("earth")) == null; i++)
+            {
+                _g.Weapons.Fire();
+                _g.Clock.JumpTo(_g.Clock.Seconds + 12);
+                _g.StepForCapture(default, 0.0001f);
+                yield return null;
+            }
+            var end = sys.Ending(_g.System.Find("earth"));
+            Assert.IsNotNull(end);
+            TestContext.WriteLine($"화성 {sys.Events.Count}번에 부서짐");
+            _g.Clock.JumpTo(end.Time + end.Scene.Length * 0.1);
+            yield return Settle("79b_stack_mars_broken");
+        }
+
+        /// <summary>식는 모습: 붉은빛이 사라질 때까지의 시간에 견준 때.</summary>
+        [UnityTest]
+        public IEnumerator AttackCool()
+        {
+            yield return StartScenes();
+            foreach (var (target, choose, name, zoom) in new (string, System.Action<Weapons>, string, float)[]
+            {
+                ("earth", Rock(5e5, 0), "76_cool_rock500km", 1f), ("jupiter", Drop("지구", 0), "77_cool_jup_earth", 1f),
+                ("jupiter", Drop("토성", 0), "78_cool_jup_saturn", 1.2f),
+            })
+            {
+                yield return Scene(target, choose, name, zoom, 1.0);
+                var e = _g.System.Impacts.Events[0];
+                foreach (var k in new[] { 0.02, 0.2, 0.6, 1.0 })
+                {
+                    // 맞은 곳이 카메라 쪽으로 돌아온 때를 고른다
+                    var t = e.Time + e.Cooling.DarkAfter * k + (k >= 1 ? 3 * Units.Year : 0);
+                    var eye = (_g.Rig.Position - e.Target.Position).Normalized;
+                    double best = -2, at = t;
+                    for (var j = 0; j < 200; j++)
+                    {
+                        var d = Vec3d.Dot(Vec3d.Rotate(e.Target.Rotation.Orientation(e.Target, t + j * 500), e.LocalHit), eye);
+                        if (d > best) (best, at) = (d, t + j * 500);
+                    }
+                    _g.Clock.JumpTo(at);
+                    yield return Settle($"{name}_c{k * 100:000}");
+                }
+            }
+        }
+
         /// <summary>태양 원반과 빛 번짐: 가까이 · 수성 거리 · 지구 거리.</summary>
         [UnityTest]
         public IEnumerator Sun()
@@ -396,6 +464,7 @@ namespace SolarVoyage.Tests
         {
             Directory.CreateDirectory(Dir);
             SceneManager.LoadScene("Main");
+            yield return null;
             for (var i = 0; i < 300 && (GameRoot.Instance == null || !GameRoot.Instance.Ready); i++)
                 yield return null;
             _g = GameRoot.Instance;

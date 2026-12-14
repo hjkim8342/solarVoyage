@@ -159,6 +159,90 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void Cooling_GlowFades_LongerForBiggerHits()
+        {
+            var s = NewSystem();
+            double last = 0;
+            foreach (var (target, what) in new[] { ("jupiter", "10km"), ("earth", "500km"), ("earth", "sat_301"), ("earth", "mars"), ("jupiter", "earth"), ("jupiter", "saturn"), ("sun", "dwarf") })
+            {
+                var b = s.Find(target);
+                var w = Make(s, what);
+                var c = s.Impacts.Summon(b, w, ImpactMath.FallSpeed(b, w.Gm, w.Radius), Hit, View, T0).Cooling;
+                TestContext.WriteLine($"{target} ← {what}: τ {c.Tau / Units.Year:G3}년, 붉은빛이 사라질 때까지 {c.DarkAfter / Units.Year:G3}년");
+                Assert.AreEqual(1, c.GlowAt(0), 1e-9);
+                Assert.GreaterOrEqual(c.DarkAfter, last, "에너지가 클수록 오래 걸린다");
+                last = c.DarkAfter;
+                if (c.Tau > 0)
+                {
+                    Assert.Greater(c.GlowAt(c.DarkAfter * 0.5), 0);
+                    Assert.Less(c.GlowAt(c.DarkAfter * 0.5), c.GlowAt(c.DarkAfter * 0.1));
+                    Assert.AreEqual(0, c.GlowAt(c.DarkAfter), 1e-6);
+                }
+                Assert.Less(c.SootAt(c.DarkAfter + 3 * Units.Year), 0.001);
+                s.Impacts.RestoreAll();
+            }
+        }
+
+        [Test]
+        public void Planets_StayOnOrbit_ForAMillionYears()
+        {
+            var s = NewSystem();
+            foreach (var p in s.Planets)
+                foreach (var y in new[] { 1e3, 1e4, 1e5, 3.76e5, 9.99e5 })
+                {
+                    var r = p.Orbit.RelativePosition(y * Units.Year).Magnitude;
+                    Assert.AreEqual(1, r / p.Orbit.SemiMajorAxis, 0.3, $"{p.Name} {y:0}년 뒤");
+                }
+        }
+
+        [Test]
+        public void Hits_StackUp_AndCoolAway()
+        {
+            var s = NewSystem();
+            var earth = s.Find("earth");
+            var mars = Make(s, "mars");
+            var v = ImpactMath.FallSpeed(earth, mars.Gm, mars.Radius);
+            // 화성을 거듭 떨어뜨리면: 하나로는 4등급, 쌓이면 부서진다
+            ImpactEvent e = null;
+            var n = 0;
+            for (; n < 50 && e is not { Destroys: true }; n++)
+                e = s.Impacts.Summon(earth, mars, v, Hit, View, T0 + n * 60);
+            TestContext.WriteLine($"지구 ← 화성 {n}번: {e.Ratio:G3}배");
+            Assert.AreEqual((int)System.Math.Ceiling(1 / e.OwnRatio), n, 1);
+            Assert.AreEqual(4, s.Impacts.Events[0].Grade);
+            Assert.AreEqual(e.Time, earth.DestroyedAt);
+            s.Impacts.RestoreAll();
+            Assert.AreEqual(0, s.Impacts.StackedRatio(earth, T0 + 100));
+
+            // 오래 기다리면 식은 만큼 준다
+            e = s.Impacts.Summon(earth, mars, v, Hit, View, T0);
+            Assert.AreEqual(e.OwnRatio, s.Impacts.StackedRatio(earth, e.Time + 60), e.OwnRatio * 1e-3);
+            Assert.Less(s.Impacts.StackedRatio(earth, e.Time + 1e6 * Units.Year), e.OwnRatio * 0.1);
+            // 크게 다친 천체에 작은 것을 떨어뜨려도 큰 장면이 되풀이되지 않는다
+            Assert.AreEqual(2, s.Impacts.Summon(earth, Make(s, "10km"), 11_200, Hit, View, T0 + 600).Grade);
+            s.Impacts.RestoreAll();
+
+            // 1 km 소행성 100개: 더한 만큼
+            var rock = Impactor.Asteroid(1000, RockKind.Rock);
+            for (var i = 0; i < 100; i++)
+                e = s.Impacts.Summon(earth, rock, 11_200, Hit, View, T0 + i);
+            var sum = s.Impacts.StackedRatio(earth, e.Time);
+            TestContext.WriteLine($"지구 ← 1 km × 100: {sum:E2}배 (하나 {e.OwnRatio:E2}), {e.Grade}등급");
+            Assert.AreEqual(100, sum / e.OwnRatio, 1);
+            s.Impacts.RestoreAll();
+
+            // 작은 소행성은 금이 간 만큼 남아서 거듭 맞으면 부서진다
+            var small = s.Find("mp_1");
+            var one = s.Impacts.Summon(small, Impactor.Asteroid(1e5, RockKind.Rock), 3000, Hit, View, T0);
+            Assert.Less(one.Grade, 5);
+            for (n = 1; n < 2000 && !one.Destroys; n++)
+                one = s.Impacts.Summon(small, Impactor.Asteroid(1e5, RockKind.Rock), 3000, Hit, View, T0 + n);
+            TestContext.WriteLine($"세레스 ← 100 km × {n}");
+            Assert.IsTrue(one.Destroys);
+            s.Impacts.RestoreAll();
+        }
+
+        [Test]
         public void Flash_GrowsAtRealSpeed_ThenFades()
         {
             var s = NewSystem();

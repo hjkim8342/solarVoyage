@@ -24,6 +24,8 @@ namespace SolarVoyage.Client.Render
         }
 
         public ImpactEvent Event { get; }
+        /// <summary>이 그림을 만들 때의 배수 (쌓인 피해가 달라지면 다시 만든다).</summary>
+        public double BuiltRatio { get; }
         private readonly ImpactScene _scene;
         private readonly GameObject _root;
         private readonly List<Emitter> _emitters = new();
@@ -49,6 +51,7 @@ namespace SolarVoyage.Client.Render
         public ImpactEffect(ImpactEvent e, BodyView target, Transform parent)
         {
             Event = e;
+            BuiltRatio = e.Ratio;
             _scene = e.Scene;
             _targetView = target;
             _root = new GameObject("Impact " + e.Seed);
@@ -243,7 +246,7 @@ namespace SolarVoyage.Client.Render
             _chunkMat.SetVectorArray("_ChunkRot", _rot);
             var planet = R > 2e5;
             var cool = 1 - Mathf.Exp(-(float)x / 16f);
-            _chunkMat.SetVector("_Heat", new Vector4(planet ? Mathf.Lerp(0.95f, 0.45f, cool) : 0.55f * Mathf.Exp(-(float)x / 3f), planet ? cool : 1, planet ? 1 : 0, Mathf.Exp(-(float)x / 8f)));
+            _chunkMat.SetVector("_Heat", new Vector4(planet ? Mathf.Lerp(0.95f, 0.45f, cool) * (float)Event.Cooling.GlowAt(s) : 0.55f * Mathf.Exp(-(float)x / 3f), planet ? cool : 1, planet ? 1 : 0, Mathf.Exp(-(float)x / 8f)));
             _chunkMat.SetVector("_Core", new Vector4((float)rel.x, (float)rel.y, (float)rel.z, (float)R));
             _chunkMat.SetVector("_HitAt", hit);
         }

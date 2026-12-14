@@ -35,9 +35,12 @@ namespace SolarVoyage.Core.Bodies
         private void Elements(double t, out double a, out double e, out double i, out double node, out double peri, out double m)
         {
             var T = t / Units.JulianCentury;
-            a = (_el.A + _el.ADot * T) * Units.AU;
-            e = _el.E + _el.EDot * T;
-            i = (_el.I + _el.IDot * T) * Units.DegToRad;
+            // 궤도의 크기 · 모양 · 기울기가 변하는 값은 표가 맞는 기간(기원전 3000 ~ 서기 3000년)까지만 쓴다.
+            // 그대로 늘이면 수십만 년 뒤 이심률이 0 아래로 내려가 궤도가 깨진다.
+            var Tc = System.Math.Clamp(T, -50, 10);
+            a = (_el.A + _el.ADot * Tc) * Units.AU;
+            e = _el.E + _el.EDot * Tc;
+            i = (_el.I + _el.IDot * Tc) * Units.DegToRad;
             var L = _el.L + _el.LDot * T;
             var varpi = _el.Peri + _el.PeriDot * T;
             node = (_el.Node + _el.NodeDot * T) * Units.DegToRad;

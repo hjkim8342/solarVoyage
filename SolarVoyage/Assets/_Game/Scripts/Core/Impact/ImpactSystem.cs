@@ -72,7 +72,7 @@ namespace SolarVoyage.Core.Impact
             var e = new ImpactEvent
             {
                 Kind = AttackKind.Nuke, From = from, Energy = ImpactMath.NukeEnergy, Speed = from.Magnitude / flight,
-                CraterRadius = ImpactMath.NukeCrater(target), Ratio = ImpactMath.NukeEnergy * ImpactMath.NukeCoupling / ImpactMath.Binding(target),
+                CraterRadius = ImpactMath.NukeCrater(target), OwnRatio = ImpactMath.NukeEnergy * ImpactMath.NukeCoupling / ImpactMath.Binding(target),
             };
             return Add(e, target, local, now, now + flight);
         }
@@ -85,7 +85,7 @@ namespace SolarVoyage.Core.Impact
             var energy = ImpactMath.CollisionEnergy(target, what.Gm, speed);
             var e = new ImpactEvent
             {
-                Kind = AttackKind.Summon, Impactor = what, Speed = speed, Energy = energy, Ratio = energy / ImpactMath.Binding(target),
+                Kind = AttackKind.Summon, Impactor = what, Speed = speed, Energy = energy, OwnRatio = energy / ImpactMath.Binding(target),
                 CraterRadius = ImpactMath.CraterRadius(target, what.Radius * 2, what.Density, speed),
             };
             Add(e, target, local, now, now + SummonFlight);
@@ -126,7 +126,6 @@ namespace SolarVoyage.Core.Impact
             e.Seed = _seed++;
             e.Normal = Vec3d.Rotate(target.Rotation.Orientation(target, hit), e.LocalHit).Normalized;
             e.Incoming = -e.Normal;
-            e.Grade = ImpactMath.Grade(e.Ratio);
             _events.Add(e);
             Rebuild();
             return e;
@@ -156,6 +155,59 @@ namespace SolarVoyage.Core.Impact
             Rebuild();
         }
 
+        // ── 쌓인 피해 ───────────────────────────────────────
+
+        /// <summary>한 공격이 닿은 직후 천체에 쌓여 있는 것: 묶는 에너지의 몇 배 · 달궈진 넓이 (전체 = 1).</summary>
+        private struct Pile { public double Time, Ratio, Area; }
+        private readonly Dictionary<Body, List<Pile>> _piles = new();
+
+        /// <summary>
+        /// 시각 t에 남아 있는 앞선 공격의 몫. 중력을 이기지 못하고 되떨어진 에너지는 열이 되어 식는 만큼 줄고,
+        /// 암석을 깨는 데 쓰인 몫은 (금이 간 채로) 줄지 않는다.
+        /// </summary>
+        public double StackedRatio(Body b, double t) => Left(b, t).Ratio;
+
+        private Pile Left(Body b, double t)
+        {
+            if (!_piles.TryGetValue(b, out var l))
+                return default;
+            var i = l.FindLastIndex(x => x.Time <= t);
+            if (i < 0)
+                return default;
+            var p = l[i];
+            var binding = ImpactMath.Binding(b);
+            var tau = ImpactCooling.TauOf(b, p.Ratio * binding, p.Area * 4 * System.Math.PI * b.Radius * b.Radius);
+            var cracked = ImpactMath.IsFluid(b) ? 0 : ImpactMath.RockStrength * ImpactMath.Volume(b.Radius) / binding;
+            p.Ratio *= cracked + (1 - cracked) * System.Math.Pow(1 + (t - p.Time) / tau, -1.0 / 3);
+            return p;
+        }
+
+        /// <summary>앞선 몫(left)이 있는 천체에 own을 더 맞혔을 때의 배수. 작은 공격이 이미 크게 다친 천체의 장면을 되풀이하지는 않는다.</summary>
+        public static double Combine(double left, double own)
+        {
+            var total = left + own;
+            var g = ImpactMath.Grade(total);
+            return g > ImpactMath.Grade(left) || g == ImpactMath.Grade(own) ? total : own;
+        }
+
+        /// <summary>천체마다 닿은 순서대로 에너지를 쌓아 공격의 등급을 정한다.</summary>
+        private void Stack()
+        {
+            _piles.Clear();
+            var order = new List<ImpactEvent>(_events);
+            order.Sort((a, b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Seed.CompareTo(b.Seed));
+            foreach (var e in order)
+            {
+                var left = Left(e.Target, e.Time);
+                e.SetRatio(Combine(left.Ratio, e.OwnRatio));
+                var angle = System.Math.Min(System.Math.Max(ImpactMath.MeltReach(e), e.CraterRadius / e.Target.Radius), System.Math.PI);
+                if (!_piles.TryGetValue(e.Target, out var l))
+                    _piles[e.Target] = l = new List<Pile>();
+                var half = System.Math.Sin(angle / 2);
+                l.Add(new Pile { Time = e.Time, Ratio = left.Ratio + e.OwnRatio, Area = System.Math.Min(left.Area + half * half, 1) });
+            }
+        }
+
         /// <summary>공격 기록에서 천체의 상태(부서진 시각 · 바뀐 궤도)를 처음부터 다시 만든다.</summary>
         private void Rebuild()
         {
@@ -166,6 +218,7 @@ namespace SolarVoyage.Core.Impact
                 b.DestroyedAt = double.PositiveInfinity;
                 b.ClearFree();
             }
+            Stack();
             if (!Suspended)
             {
                 var order = _events.FindAll(e => e.Destroys);
@@ -179,6 +232,17 @@ namespace SolarVoyage.Core.Impact
                         Explode(e);
                     else
                         Release(e.Target, e.Time);
+                }
+                if (_events.Exists(e => e.Cause != null))
+                {
+                    // 태양 폭발의 충격도 앞뒤 공격과 쌓인다
+                    Stack();
+                    foreach (var e in _events)
+                        if (e.Destroys && e.Target != _system.Sun && e.Time < e.Target.DestroyedAt)
+                        {
+                            e.Target.DestroyedAt = e.Time;
+                            Release(e.Target, e.Time);
+                        }
                 }
             }
             _system.Refresh();
@@ -225,8 +289,9 @@ namespace SolarVoyage.Core.Impact
                 var e = new ImpactEvent
                 {
                     Kind = AttackKind.Shell, Target = b, Launch = nova.Time, Time = t, Normal = -pos.Normalized, Incoming = pos.Normalized,
-                    Speed = v, Energy = energy, Ratio = ratio, Grade = ImpactMath.Grade(ratio), CraterRadius = b.Radius, Seed = b.Id.GetHashCode() & 0xffff, Cause = nova,
+                    Speed = v, Energy = energy, OwnRatio = ratio, CraterRadius = b.Radius, Seed = b.Id.GetHashCode() & 0xffff, Cause = nova,
                 };
+                e.SetRatio(ratio);
                 e.LocalHit = Vec3d.Rotate(Quaternion.Inverse(b.Rotation.Orientation(b, t)), e.Normal);
                 _events.Add(e);
                 if (!e.Destroys || t >= b.DestroyedAt)

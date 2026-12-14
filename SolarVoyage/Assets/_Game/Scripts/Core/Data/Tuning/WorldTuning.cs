@@ -14,8 +14,8 @@ namespace SolarVoyage.Core.Data.Tuning
         /// </summary>
         public static double BoundaryFor(double farthestAphelion) => System.Math.Max(BoundaryRadius, farthestAphelion * 1.05);
 
-        /// <summary>배속 단계 (현실 1초당 게임 초). 마지막 = 현실 1분 = 게임 1년 (365일 × 24시간 × 60분).</summary>
-        public static readonly double[] WarpSteps = { 1, 10, 60, 100, 3600, 86400, 525600 };
+        /// <summary>배속 단계 (현실 1초당 게임 초). 끝의 셋 = 현실 1분에 게임 1년 · 5년 · 10년 (1년 = 365일 × 24시간 × 60분).</summary>
+        public static readonly double[] WarpSteps = { 1, 10, 60, 100, 3600, 86400, 525600, 525600 * 5, 525600 * 10 };
 
         /// <summary>날짜 끝: J2000에서 ±100만 년. (과거로 가기는 추후 개발)</summary>
         public const double MaxYearsFromJ2000 = 1_000_000;
