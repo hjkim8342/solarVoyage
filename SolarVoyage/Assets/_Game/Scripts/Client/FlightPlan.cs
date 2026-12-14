@@ -13,14 +13,12 @@ namespace SolarVoyage.Client
 {
     /// <summary>
     /// 궤도 계산 창의 상태 (O): 목표 · 출발일 → 뒤에서 계산 → 고른 길을 우주에 그리고, 출발하면 우주선에 넘긴다.
-    /// 중력 비행의 예상 경로도 여기서 갱신한다 (둘 다 "앞으로 갈 길"을 그린다).
+    /// 중력 비행의 예상 경로도 여기서 계산한다 (아래 글자로만 알리고 우주에는 그리지 않는다, 2026-12-15).
     /// </summary>
     public sealed class FlightPlan
     {
         public static readonly Color PathColor = new(0.12f, 0.75f, 0.38f, 0.85f);
         private static readonly Color PastColor = new(0.12f, 0.75f, 0.38f, 0.25f);
-        private static readonly Color GravityColor = new(0.42f, 0.26f, 0.95f, 0.9f);
-        private static readonly Color HitColor = new(1f, 0.25f, 0.15f, 0.95f);
 
         private readonly GameRoot _g;
         private CancellationTokenSource _cancel;
@@ -175,8 +173,6 @@ namespace SolarVoyage.Client
             }
             if (route != null)
                 DrawRoute(route, lines, dots, camPos, t);
-            else if (ship.InGravity)
-                DrawGravity(lines, dots, camPos, t);
             if (!ship.InGravity)
                 _prediction = null;
         }
@@ -250,40 +246,6 @@ namespace SolarVoyage.Client
         {
             if (_g.Ship.InGravity)
                 _prediction = _g.Ship.Field.Predict(_g.Ship.GravityState);
-        }
-
-        private void DrawGravity(OrbitLines lines, DotsView dots, Vec3d camPos, double t)
-        {
-            var p = _prediction;
-            if (p == null)
-                return;
-            for (var i = 0; i < p.Lines.Count; i++)
-            {
-                var tr = p.Lines[i];
-                if (tr.Line.Count > 1 && tr.Line[^1].t > t)
-                    PathLines.Draw(lines, tr, t, i == 0 && tr.Frame == _g.Ship.GravityState.Center ? _g.Ship.Position : (Vec3d?)null, camPos, Color.clear, GravityColor, 4000);
-            }
-            void Mark(double time, string text, Color color, bool warn)
-            {
-                if (time <= t)
-                    return;
-                foreach (var tr in p.Lines)
-                {
-                    if (time > tr.Line[^1].t)
-                        continue;
-                    var k = tr.Line.FindIndex(x => x.t >= time);
-                    var at = (tr.Frame.Position + tr.At(k, tr.OuterNow) - camPos).ToVector3();
-                    dots.Add(at, 3.2f, color * 1.6f);
-                    Marks.Add((text, at, warn));
-                    return;
-                }
-            }
-            if (p.Hit != null)
-                Mark(p.HitTime, $"{p.Hit.Name} 표면에 닿음  ·  {Fmt.Duration(p.HitTime - t)} 뒤", HitColor, true);
-            else if (p.Center.Parent != null && p.LowTime > t)
-                Mark(p.LowTime, $"가장 낮은 곳  ·  {Fmt.Distance(p.Low)}  ·  {Fmt.Duration(p.LowTime - t)} 뒤", GravityColor, false);
-            if (p.Near != null && p.Near != p.Hit)
-                Mark(p.NearTime, $"{p.Near.Name}에 가장 가까움  ·  {Fmt.Distance(p.NearDistance)}  ·  {Fmt.Duration(p.NearTime - t)} 뒤", GravityColor, false);
         }
     }
 }

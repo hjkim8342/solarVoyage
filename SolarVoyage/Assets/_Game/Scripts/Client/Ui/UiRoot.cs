@@ -49,7 +49,7 @@ namespace SolarVoyage.Client.Ui
         private PlanUi _plan;
         private AttackUi _attack;
         private Label _gravity;
-        private VisualElement _prograde;
+        private VisualElement _cross;
         private VisualElement _speedPanel;
         private VisualElement _list;
         private ListView _tree;
@@ -122,9 +122,10 @@ namespace SolarVoyage.Client.Ui
             _reticle.pickingMode = PickingMode.Ignore;
             _reticleLabel = Text(_labels, "reticle-label", "");
             _reticleLabel.pickingMode = PickingMode.Ignore;
-            _prograde = Box(_labels, "prograde");
-            _prograde.pickingMode = PickingMode.Ignore;
-            Box(_prograde, "prograde-dot").pickingMode = PickingMode.Ignore;
+            _cross = Box(_labels, "cross");
+            _cross.pickingMode = PickingMode.Ignore;
+            foreach (var arm in new[] { "cross-left", "cross-right", "cross-up", "cross-down" })
+                Box(_cross, "cross-arm", arm).pickingMode = PickingMode.Ignore;
             BuildTime(top);
             BuildSpeed(top);
             var right = Box(top, "right-col");
@@ -591,7 +592,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "드래그" }, "시점 회전"),
                 (new[] { "휠" }, "거리 — 끝까지 빼면 태양계 전체"),
                 (new[] { "V" }, "시점: 고정 → 자유 → 선택(고른 천체 둘레)"),
-                (new[] { "Y" }, "조종석 시점 — 기수 끝에서 정면을 본다. 우주선은 숨겨 화면 전체가 바깥 (드래그로 둘러보기). 다시 누르면 하던 시점으로"),
+                (new[] { "Y" }, "조종석 시점 — 기수 끝에서 정면을 본다. 십자가 기수 방향. 우주선은 숨겨 화면 전체가 바깥 (드래그로 둘러보기). 다시 누르면 하던 시점으로"),
                 (new[] { "T" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 표시용 점 없음)"),
                 (new[] { "N" }, "이름표 켜기 / 끄기"),
                 (new[] { "F12" }, "화면 UI 모두 숨기기 / 보이기 (Esc · F1도 다시 보이게)"),
@@ -1089,7 +1090,7 @@ namespace SolarVoyage.Client.Ui
                     tag.AddToClassList("probe");
                 }
             }
-            // 길 위의 지점 (분사 · 스윙바이 · 도착 · 가장 낮은 곳 · 충돌)
+            // 길 위의 지점 (분사 · 스윙바이 · 도착)
             foreach (var (label, at, warn) in g.Plan.Marks)
             {
                 var sp = cam.WorldToScreenPoint(at);
@@ -1110,24 +1111,21 @@ namespace SolarVoyage.Client.Ui
                 tag.EnableInClassList("probe", warn);
                 tag.EnableInClassList("route-tag", !warn);
             }
-            UpdatePrograde(g, k, h);
+            UpdateCross(g, k, h);
             for (var i = used; i < _tagPool.Count; i++)
                 _tagPool[i].tag.style.display = DisplayStyle.None;
         }
 
-        /// <summary>중력 비행 · 궤도 비행에서 실제로 움직이는 방향 (기수와 다를 때).</summary>
-        private void UpdatePrograde(GameRoot g, float k, float h)
+        /// <summary>조종석 시점: 기수가 향하는 곳에 십자. 고개를 돌리면 십자가 그쪽으로 옮겨 가고, 시야를 벗어나면 안 보인다.</summary>
+        private void UpdateCross(GameRoot g, float k, float h)
         {
-            var s = g.Ship;
-            var v = s.RelativeVelocity;
-            var show = g.Replay == null && s.InGravity && !s.Landed && v.SqrMagnitude > 1;
-            var sp = show ? g.Cam.WorldToScreenPoint(((g.Rig.Cockpit ? Vec3d.Zero : s.Position - g.Rig.Position) + v.Normalized * (g.Rig.Cockpit ? 1000 : System.Math.Max(FlightTuning.ShipLength * 3, g.Rig.DistanceToShip * 0.5))).ToVector3()) : default;
-            show &= sp.z > 0;
-            _prograde.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            var sp = g.Rig.Cockpit ? g.Cam.WorldToScreenPoint(g.FocusRotation * Vector3.forward * 1000) : default;
+            var show = sp.z > 0;
+            _cross.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show)
                 return;
-            _prograde.style.left = sp.x * k;
-            _prograde.style.top = (h - sp.y) * k;
+            _cross.style.left = sp.x * k;
+            _cross.style.top = (h - sp.y) * k;
         }
 
         /// <summary>고른 천체 옆 "이름 · 거리". 띄웠으면 그 자리(패널 좌표)를 돌려준다.</summary>

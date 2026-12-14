@@ -380,13 +380,13 @@
 .propulsion-label.gravity { color: rgb(200, 176, 255); }
 .propulsion-label.idle { color: var(--dim); }
 
-/* 중력 비행: 실제로 움직이는 방향 */
-.prograde {
-    position: absolute; width: 18px; height: 18px; translate: -50% -50%;
-    border-width: 1.5px; border-color: rgb(200, 176, 255); border-radius: 9px;
-    align-items: center; justify-content: center;
-}
-.prograde-dot { width: 4px; height: 4px; border-radius: 2px; background-color: rgb(200, 176, 255); }
+/* 조종석: 기수 방향 십자 (가운데는 비워 겨눈 것이 보이게) */
+.cross { position: absolute; width: 0; height: 0; }
+.cross-arm { position: absolute; background-color: rgba(225, 240, 255, 0.85); border-radius: 1px; }
+.cross-left { left: -19px; top: -0.75px; width: 13px; height: 1.5px; }
+.cross-right { left: 6px; top: -0.75px; width: 13px; height: 1.5px; }
+.cross-up { left: -0.75px; top: -19px; width: 1.5px; height: 13px; }
+.cross-down { left: -0.75px; top: 6px; width: 1.5px; height: 13px; }
 
 /* ── 궤도 계산 (O) ───────────────────────────── */
 .plan-panel { bottom: 24px; }
