@@ -120,6 +120,13 @@ namespace SolarVoyage.Client.Audio
                 _shot.PlayOneShot(c, volume * SoundSettings.Gain(SoundGroup.Ship));
         }
 
+        /// <summary>울리고 있는 공격 소리를 모두 끊는다 (전체 복구).</summary>
+        public void StopAttack()
+        {
+            _shot.Stop();
+            _laserLevel = _rumbleLevel = 0;
+        }
+
         private void UpdateMusic()
         {
             var clip = _music.clip;

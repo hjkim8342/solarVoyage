@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace SolarVoyage.Client
 {
-    /// <summary>공격 (09 문서): 무엇으로 · 어디를 쏠지 고르고, 쏘고, 장면에 맞춰 배속을 조절한다.</summary>
+    /// <summary>공격 (09 문서): 무엇으로 · 어디를 쏠지 고르고, 쏜다. 배속은 건드리지 않는다.</summary>
     public sealed class Weapons
     {
         public static readonly double[] Speeds = { 1, 3, 10 };
@@ -19,7 +19,8 @@ namespace SolarVoyage.Client
         public AttackKind Kind { get; set; } = AttackKind.Laser;
         /// <summary>소환할 천체 (null = 직접 만드는 소행성).</summary>
         public Impactor Chosen { get; set; }
-        public int SizeIndex { get; private set; } = 9;
+        public int SizeIndex { get; private set; } = DefaultSize;
+        private const int DefaultSize = 9; // 10 km
         public RockKind Rock { get; set; } = RockKind.Rock;
         public int SpeedIndex { get; set; }
         /// <summary>고를 수 있는 천체: 큰 것부터.</summary>
@@ -27,7 +28,7 @@ namespace SolarVoyage.Client
 
         private Body _aimBody;
         private Vec3d _aimLocal;
-        private ImpactEvent _scene; // 배속을 맞추고 있는 공격
+        private ImpactEvent _scene; // 카메라가 따라가는 공격
         private float _doorUntil;
 
         /// <summary>레이저를 쏘는 중.</summary>
@@ -47,6 +48,20 @@ namespace SolarVoyage.Client
             list.Sort((a, b) => b.Radius.CompareTo(a.Radius));
             foreach (var b in list)
                 Catalog.Add(Impactor.Copy(b));
+        }
+
+        /// <summary>고른 무기 · 겨눈 곳 · 따라가던 장면을 처음 상태로.</summary>
+        public void Reset()
+        {
+            Kind = AttackKind.Laser;
+            Chosen = null;
+            SizeIndex = DefaultSize;
+            Rock = RockKind.Rock;
+            SpeedIndex = 0;
+            _aimBody = null;
+            _scene = null;
+            _pulled = _doorUntil = 0;
+            Lasing = false;
         }
 
         public Impactor Current => Chosen ?? Impactor.Asteroid(Sizes[SizeIndex], Rock);
@@ -160,7 +175,7 @@ namespace SolarVoyage.Client
             if (Kind == AttackKind.Nuke)
             {
                 var from = _g.Ship.Position + Vec3d.Rotate(_g.Ship.Rotation, Vec3d.From(ShipView.DoorAt)) - Target.Position;
-                var flight = System.Math.Max(ImpactScene.MissileReal, from.Magnitude / (0.9 * Units.C));
+                var flight = System.Math.Max(ImpactScene.MissileFlight, from.Magnitude / (0.9 * Units.C));
                 _scene = impacts.Nuke(Target, AimLocal, from, now, flight);
                 _doorUntil = Time.unscaledTime + 1.4f;
             }
@@ -169,36 +184,29 @@ namespace SolarVoyage.Client
                 var w = Current;
                 var v = SpeedOf(w, SpeedIndex);
                 // 날아오는 동안 천체가 자전한다: 지금 겨눈 쪽으로 떨어지도록, 닿을 때 그 방향에 올 곳을 맞힌다
-                var t = now + ImpactSystem.StartDistance(Target, w) / v;
+                var t = now + ImpactSystem.SummonFlight;
                 var world = Vec3d.Rotate(Target.Orientation, AimLocal);
                 var local = AimChosen ? AimLocal : Vec3d.Rotate(Quaternion.Inverse(Target.Rotation.Orientation(Target, t)), world).Normalized;
                 _scene = impacts.Summon(Target, w, v, local, _g.Rig.Position - Target.Position, now);
             }
             _pulled = 0;
-            _g.Clock.SceneWarp = WarpFor(_scene, now);
             _g.Sound.Play(Kind == AttackKind.Nuke ? "attack_launch" : "attack_summon", 0.8f);
         }
 
         // ── 매 프레임 ───────────────────────────────────────
 
-        private static double WarpFor(ImpactEvent e, double now)
-            => now < e.Time ? (e.Time - e.Launch) / (e.Kind == AttackKind.Nuke ? ImpactScene.MissileReal : ImpactScene.FlightReal) : e.Scene.WarpAt(now - e.Time);
-
-        /// <summary>시각이 흐르기 전에: 장면에 맞춘 배속. 배속 키를 눌렀으면 손을 뗀다.</summary>
-        public void UpdateWarp()
+        /// <summary>마지막으로 쏜 공격의 장면이 끝날 때까지 카메라를 맞춘다.</summary>
+        public void FollowScene()
         {
             if (_scene == null)
                 return;
-            var c = _g.Clock;
-            var over = c.Seconds - _scene.Time > _scene.Scene.Length || _g.System.Impacts.Suspended || !Exists(_scene);
-            if (c.SceneWarp <= 0 || over)
+            var s = _g.Clock.Seconds - _scene.Time;
+            if (s > _scene.Scene.Length || _g.System.Impacts.Suspended || !Exists(_scene))
             {
-                c.SceneWarp = 0;
                 _scene = null;
                 return;
             }
-            c.SceneWarp = WarpFor(_scene, c.Seconds);
-            PullBack(c.Seconds - _scene.Time);
+            PullBack(s);
         }
 
         private float _pulled; // 마지막으로 맞춘 거리 배수 (다르면 손으로 바꾼 것)

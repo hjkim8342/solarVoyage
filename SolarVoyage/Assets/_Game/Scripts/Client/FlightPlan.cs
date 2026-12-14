@@ -40,6 +40,9 @@ namespace SolarVoyage.Client
 
         public FlightPlan(GameRoot g) => _g = g;
 
+        /// <summary>하던 계산을 그만둔다 (새 계획으로 바꿀 때).</summary>
+        public void Cancel() => _cancel?.Cancel();
+
         // ── 계산 ──
 
         /// <summary>출발일을 바꾼다 (일 단위로 더하기, 0 = 지금).</summary>

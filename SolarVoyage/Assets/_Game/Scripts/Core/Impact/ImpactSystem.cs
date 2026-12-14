@@ -88,7 +88,7 @@ namespace SolarVoyage.Core.Impact
                 Kind = AttackKind.Summon, Impactor = what, Speed = speed, Energy = energy, Ratio = energy / ImpactMath.Binding(target),
                 CraterRadius = ImpactMath.CraterRadius(target, what.Radius * 2, what.Density, speed),
             };
-            Add(e, target, local, now, now + StartDistance(target, what) / speed);
+            Add(e, target, local, now, now + SummonFlight);
             // 맞을 곳의 수직선에서 40° 기울어져, 보는 쪽에서 볼 때 옆에서 날아온다
             var side = Vec3d.Cross(view.Normalized, e.Normal);
             if (side.Magnitude < 0.2)
@@ -114,8 +114,8 @@ namespace SolarVoyage.Core.Impact
                 }
         }
 
-        /// <summary>소환한 것이 나타나는 거리 (맞을 곳부터, m).</summary>
-        public static double StartDistance(Body target, Impactor what) => (target.Radius + what.Radius) * 5;
+        /// <summary>소환한 것이 닿기까지 걸리는 시간 (초). 실제 속도로 이만큼 날아올 거리에 나타나므로, 1배속에서도 기다리지 않는다.</summary>
+        public const double SummonFlight = 10;
 
         private ImpactEvent Add(ImpactEvent e, Body target, Vec3d local, double now, double hit)
         {

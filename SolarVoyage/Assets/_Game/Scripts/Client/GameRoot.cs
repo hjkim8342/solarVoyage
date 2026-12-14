@@ -209,8 +209,6 @@ namespace SolarVoyage.Client
             SpawnAtEarth();
             Weapons = new Weapons(this);
             Impacts = new ImpactView(this);
-            // 갈 수 있는 끝: 목록의 어떤 천체 · 혜성이든 언제 가도 닿게 (가장 먼 원일점까지)
-            Ship.BoundaryRadius = WorldTuning.BoundaryFor(global::System.Math.Max(Catalog.FarthestAphelion(), Comets.FarthestAphelion()));
             if (FindFirstObjectByType<UiRoot>() == null)
                 new GameObject("UI").AddComponent<UiRoot>();
             Ready = true;
@@ -270,13 +268,46 @@ namespace SolarVoyage.Client
             var side = Vec3d.Cross(Vec3d.Up, toSun).Normalized;
             var dir = (toSun * 0.5 + side * 0.85).Normalized;
             var start = earth.Position + dir * ShipFlight.StopDistance(earth);
-            Ship = new ShipFlight(start, Quaternion.LookRotation(side.ToVector3(), Vector3.up));
+            Ship = new ShipFlight(start, Quaternion.LookRotation(side.ToVector3(), Vector3.up))
+            {
+                // 갈 수 있는 끝: 목록의 어떤 천체 · 혜성이든 언제 가도 닿게 (가장 먼 원일점까지)
+                BoundaryRadius = WorldTuning.BoundaryFor(global::System.Math.Max(Catalog.FarthestAphelion(), Comets.FarthestAphelion())),
+            };
             Ship.Notice += Notices.Show;
             Ship.Arrived += _ => ArrivalHighlightUntil = Time.unscaledTime + 12f;
             Selection.Select(earth);
             Ship.StartOrbitAt(earth);
             Ship.Step(default, 0f, 0, System);
             LookAt(earth);
+        }
+
+        /// <summary>
+        /// 메뉴의 「전체 복구」: 게임을 처음 켠 것처럼. 부서진 천체를 되살리고, 시각은 지금 현실 시각 · 1배속,
+        /// 우주선은 지구 둘레 선회, 시점 · 표시 · 창도 처음대로. 소리 크기 설정은 게임을 다시 켜도 남는 것이라 그대로 둔다.
+        /// </summary>
+        public void ResetAll()
+        {
+            EndReplay();
+            System.Impacts.RestoreAll();
+            Sound.StopAttack();
+            Weapons.Reset();
+            Plan.Cancel();
+            Plan = new FlightPlan(this);
+            Clock.WarpReset();
+            Clock.Paused = false;
+            Clock.StopAt = double.PositiveInfinity;
+            Clock.JumpTo(GameClock.FromDateTime(global::System.DateTime.UtcNow));
+            System.Update(Clock.Seconds);
+            Rig.SetMode(ViewMode.Free, Quaternion.identity, Vec3d.Zero, null);
+            Rig.Zoom = Rig.PivotZoom = 1f;
+            Rig.Snap();
+            SpawnAtEarth();
+            ArrivalHighlightUntil = 0;
+            Overlay = Labels = true;
+            UiHidden = ListOpen = HelpOpen = MenuOpen = SettingsOpen = ProbesOpen = PlanOpen = AttackOpen = FireButton = false;
+            if (UiRoot.Instance != null)
+                UiRoot.Instance.CollapseList();
+            Notices.Show("전체 복구 — 처음 상태로 돌아왔습니다");
         }
 
         /// <summary>자유 시점 카메라가 이 천체 쪽을 보게.</summary>
@@ -415,7 +446,7 @@ namespace SolarVoyage.Client
             }
 
             var input = InputDisabled ? default : ReadInput();
-            Weapons.UpdateWarp();
+            Weapons.FollowScene();
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
             StepFocus(input, realDt, gameDt);
@@ -428,7 +459,7 @@ namespace SolarVoyage.Client
         /// <summary>테스트용: 프레임을 기다리지 않고 한 단계 진행 + 그리기 준비.</summary>
         public void StepForCapture(ShipInput input, float realDt)
         {
-            Weapons.UpdateWarp();
+            Weapons.FollowScene();
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
             StepFocus(input, realDt, gameDt);

@@ -514,6 +514,15 @@ namespace SolarVoyage.Client.Ui
             _tree.RefreshItems();
         }
 
+        /// <summary>펼친 묶음 · 위성을 모두 접고 맨 위로 (전체 복구).</summary>
+        public void CollapseList()
+        {
+            _expanded.Clear();
+            _expandedGroups.Clear();
+            RebuildTree();
+            _tree.ScrollToItem(0);
+        }
+
         private void AddGroup(string key, BeltRegion belt, System.Func<int, TreeItem> row)
         {
             _items.Add(new TreeItem { Depth = 1, Group = key, Belt = belt });
@@ -629,6 +638,7 @@ namespace SolarVoyage.Client.Ui
                 g.Rig.Reset(g.FocusRotation);
                 g.MenuOpen = false;
             });
+            MenuItem(_menuMain, "전체 복구", () => GameRoot.Instance.ResetAll());
             MenuItem(_menuMain, "설정", () => GameRoot.Instance.SettingsOpen = true);
             MenuItem(_menuMain, "끝내기", () =>
             {
@@ -777,8 +787,8 @@ namespace SolarVoyage.Client.Ui
             _date.text = Fmt.Date(c.JulianDate);
             _clock.text = Fmt.Clock(c.JulianDate);
             for (var i = 0; i < _warpTicks.Count; i++)
-                _warpTicks[i].EnableInClassList("on", c.SceneWarp > 0 ? WorldTuning.WarpSteps[i] <= c.SceneWarp * 1.001 || i == 0 : i <= c.WarpIndex);
-            _warpLabel.text = c.SceneWarp > 0 ? Fmt.Warp(c.Warp) + "  ·  자동" : Fmt.Warp(c.Warp);
+                _warpTicks[i].EnableInClassList("on", i <= c.WarpIndex);
+            _warpLabel.text = Fmt.Warp(c.Warp);
             _epochDot.EnableInClassList("estimated", !c.IsRealPosition);
             _epochLabel.text = c.IsRealPosition ? "실제 위치" : "추정 위치";
         }

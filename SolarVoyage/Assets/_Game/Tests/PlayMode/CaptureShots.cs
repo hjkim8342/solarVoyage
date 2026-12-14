@@ -7,6 +7,7 @@ using SolarVoyage.Core.Bodies;
 using SolarVoyage.Core.Flight;
 using SolarVoyage.Core.Impact;
 using SolarVoyage.Core.Math;
+using SolarVoyage.Core.Time;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -95,7 +96,6 @@ namespace SolarVoyage.Tests
             _g.Rig.Orbit += zoom < 0.5f ? new Vector2(1.2f, -1.5f) : new Vector2(14, -30); // 조금 옆에서
             foreach (var x in at)
             {
-                _g.Clock.SceneWarp = 0;
                 _g.Clock.JumpTo(x < 0 ? e.Time + (e.Time - e.Launch) * x : e.Time + e.Scene.Length * x);
                 yield return Settle($"{name}_{(x < 0 ? "a" : "b")}{System.Math.Abs(x) * 1000:0000}");
             }
@@ -187,7 +187,6 @@ namespace SolarVoyage.Tests
             foreach (var (d, zoom) in new[] { (0.00045, 1.6f), (0.0008, 1.6f), (0.00095, 1.6f), (0.002, 2.5f), (0.005, 4f), (0.02, 14f), (0.08, 45f), (0.25, 130f), (0.6, 300f), (1.0, 480f) })
             {
                 var e = _g.System.Impacts.Events[0];
-                _g.Clock.SceneWarp = 0;
                 _g.Clock.JumpTo(e.Time + e.Scene.Length * d);
                 _g.Rig.PivotZoom = zoom;
                 yield return Settle($"88_nova_{d * 100000:000000}");
@@ -203,33 +202,88 @@ namespace SolarVoyage.Tests
             }
         }
 
-        /// <summary>발사부터 장면 끝까지 실제 시간으로 흘려 본다: 자동 배속, 카메라, 되돌리기.</summary>
+        /// <summary>발사부터 장면 끝까지 배속을 정해 흘려 본다: 배속은 그대로인지, 카메라, 되돌리기.</summary>
         [UnityTest]
         public IEnumerator AttackFlow()
         {
             yield return StartScenes();
-            foreach (var (target, choose, real) in new (string, System.Action<Weapons>, int)[]
-                { ("sat_301", Nuke, 60), ("earth", Drop("화성", 1), 70), ("sun", Drop("적색왜성", 1), 105) })
+            foreach (var (target, choose, warp) in new (string, System.Action<Weapons>, int)[]
+                { ("sat_301", Nuke, 3), ("earth", Drop("화성", 1), 4), ("sun", Drop("적색왜성", 1), 5) })
             {
+                _g.Clock.WarpReset();
                 yield return Scene(target, choose, "flow_" + target, 1.2f);
+                Assert.AreEqual(1, _g.Clock.Warp, "쏴도 배속은 그대로");
+                // 1배속 그대로 10초 남짓이면 닿는다
+                for (var i = 0; i < 12 * 30 && _g.Clock.Seconds < _g.System.Impacts.Events[0].Time; i++)
+                {
+                    _g.StepForCapture(default, 1 / 30f);
+                    if (i == 150) yield return Shot("flow_come_" + target);
+                }
+                Assert.GreaterOrEqual(_g.Clock.Seconds, _g.System.Impacts.Events[0].Time);
+                _g.Clock.SetWarp(warp);
                 var e = _g.System.Impacts.Events[0];
                 double hit = -1, end = -1;
-                for (var i = 0; i < real * 30; i++)
+                for (var i = 0; i < 4000 && end < 0; i++)
                 {
                     _g.StepForCapture(default, 1 / 30f);
                     if (hit < 0 && _g.Clock.Seconds >= e.Time) hit = i / 30.0;
                     if (end < 0 && _g.Clock.Seconds >= e.Time + e.Scene.Length) end = i / 30.0;
                     if (i % 300 == 0)
-                        TestContext.WriteLine($"FLOW {target} {i / 30} s: 닿은 뒤 {_g.Clock.Seconds - e.Time:0} s, 배속 {_g.Clock.SceneWarp:0.0}, 거리 {_g.Rig.PivotZoom:0.0}");
+                        TestContext.WriteLine($"FLOW {target} {i / 30} s: 닿은 뒤 {_g.Clock.Seconds - e.Time:0} s, 배속 {_g.Clock.Warp:0}, 거리 {_g.Rig.PivotZoom:0.0}");
                     if (i % 4 == 0) yield return null;
                 }
                 TestContext.WriteLine($"FLOW {target}: 닿기까지 {hit:0.0} s, 장면 끝 {end:0.0} s");
-                Assert.Greater(hit, 0);
-                Assert.Greater(end, hit);
+                Assert.AreEqual(warp, _g.Clock.WarpIndex);
+                Assert.GreaterOrEqual(hit, 0);
+                Assert.GreaterOrEqual(end, hit);
                 _g.System.Impacts.RestoreAll();
                 _g.StepForCapture(default, 1 / 30f);
                 Assert.IsFalse(_g.System.Find(target).Destroyed);
             }
+        }
+
+        /// <summary>전체 복구: 다 바꿔 놓은 뒤에도 게임을 처음 켠 상태와 같아진다.</summary>
+        [UnityTest]
+        public IEnumerator ResetAll()
+        {
+            yield return StartScenes();
+            yield return Scene("earth", Drop("화성", 1), "reset_0", 1.2f);
+            var e = _g.System.Impacts.Events[0];
+            _g.Clock.JumpTo(e.Time + 400 * Units.Day);
+            _g.StepForCapture(default, 1 / 30f);
+            Assert.IsTrue(_g.System.Find("earth").Destroyed);
+            _g.Ship.SetPropulsion(Propulsion.PresentDay);
+            _g.Ship.SetGravity(true, _g.System);
+            _g.Overlay = _g.Labels = false;
+            _g.Clock.SetWarp(4);
+            _g.StartReplay(_g.Probes.Probes[0]);
+            _g.StepForCapture(default, 1 / 30f);
+            _g.MenuOpen = true;
+            _g.UiHidden = false;
+            yield return Shot("reset_menu");
+
+            _g.ResetAll();
+            for (var i = 0; i < 10; i++)
+            {
+                _g.StepForCapture(default, 1 / 30f);
+                yield return null;
+            }
+            var earth = _g.System.Find("earth");
+            Assert.IsFalse(_g.System.Impacts.Any);
+            Assert.IsFalse(earth.Destroyed);
+            Assert.IsNull(_g.Replay);
+            Assert.Less(System.Math.Abs(_g.Clock.Seconds - GameClock.FromDateTime(System.DateTime.UtcNow)), 60);
+            Assert.AreEqual(1, _g.Clock.Warp);
+            Assert.IsTrue(_g.Ship.Orbiting);
+            Assert.AreEqual(earth, _g.Ship.FollowBody ?? earth);
+            Assert.Less((_g.Ship.Position - earth.Position).Magnitude, earth.Radius * 4);
+            Assert.AreEqual(Propulsion.Interstellar, _g.Ship.Propulsion);
+            Assert.IsFalse(_g.Ship.Gravity);
+            Assert.AreEqual(ViewMode.Free, _g.Rig.Mode);
+            Assert.AreEqual(1f, _g.Rig.Zoom);
+            Assert.IsTrue(_g.Overlay && _g.Labels && !_g.MenuOpen && !_g.AttackOpen && !_g.ProbesOpen);
+            Assert.AreEqual(earth, Selection.Body);
+            yield return Shot("reset_after");
         }
 
         /// <summary>무거운 공격 장면의 그리기 시간 (1920×1080, GPU가 끝날 때까지). 60프레임 = 16.7 ms.</summary>
@@ -251,7 +305,6 @@ namespace SolarVoyage.Tests
                 var e = _g.System.Impacts.Events[0];
                 foreach (var x in at)
                 {
-                    _g.Clock.SceneWarp = 0;
                     _g.Clock.JumpTo(x < 0 ? e.Time + (e.Time - e.Launch) * x : e.Time + e.Scene.Length * x);
                     for (var i = 0; i < 4; i++) { _g.StepForCapture(default, 0.0001f); yield return null; }
                     var rt = new RenderTexture(1920, 1080, 24);

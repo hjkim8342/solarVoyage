@@ -148,14 +148,6 @@ namespace SolarVoyage.Client.Render
                 c.Mat.SetVector("_Look", new Vector4(0.9f, 0.16f, 0.9f, 1));
                 c.Mat.SetVector("_Time0", new Vector4(0, 0.8f, end * 0.7f, end));
                 c.Mat.SetFloat("_El", 0.8f);
-                if (Fluid)
-                    return;
-                // 다시 떨어지지 않은 것들이 만드는 고리 (남는다)
-                var ring = Add(2, 120_000, _scene.Orbital, 3.5f, float.MaxValue);
-                ring.Mat.SetVector("_Speed", new Vector4(1.35f, 3.1f, 1, 0));
-                ring.Mat.SetVector("_Size", new Vector4(0.0006f, 0.006f, 0.8f, 0));
-                ring.Mat.SetVector("_Look", new Vector4(0.55f, 0.06f, 0.8f, 1));
-                ring.Mat.SetVector("_Time0", new Vector4(0, 0.1f, 1e9f, 2e9f));
             }
             if (e.Grade >= 5)
             {
@@ -313,10 +305,8 @@ namespace SolarVoyage.Client.Render
                 m.SetVector("_Time0", t0);
                 m.SetVector("_Center", new Vector4((float)rel.x, (float)rel.y, (float)rel.z, (float)R));
                 m.SetVector("_Dir", new Vector4(n.x, n.y, n.z, 0));
-                var ax = m.GetFloat("_Mode") > 1.5f ? Vector3.Cross(n, Event.Incoming.ToVector3()).normalized : Event.Incoming.ToVector3();
-                if (ax.sqrMagnitude < 0.5f)
-                    ax = Vector3.Cross(n, Vector3.up).normalized;
-                m.SetVector("_Axis", new Vector4(ax.x, ax.y, ax.z, m.GetFloat("_Mode") > 1.5f ? 0.05f : 0.12f));
+                var ax = Event.Incoming.ToVector3();
+                m.SetVector("_Axis", new Vector4(ax.x, ax.y, ax.z, 0.12f));
                 Graphics.RenderPrimitives(new RenderParams(m) { worldBounds = new Bounds(Vector3.zero, Vector3.one * 1e15f) }, MeshTopology.Triangles, (int)(e.Count * quality) * 3);
             }
         }

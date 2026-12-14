@@ -95,7 +95,7 @@ namespace SolarVoyage.Tests
             }
             var m = s.Impacts.Summon(earth, Impactor.Copy(s.Find("mars")), 3e4, Hit, View, T0);
             Assert.AreEqual(earth.Radius + m.Impactor.Radius, m.ImpactorOffset(m.Time).Magnitude, 1);
-            Assert.AreEqual(ImpactSystem.StartDistance(earth, m.Impactor), (m.ImpactorOffset(T0) - m.ImpactorOffset(m.Time)).Magnitude, 10);
+            Assert.AreEqual(ImpactSystem.SummonFlight * m.Speed, (m.ImpactorOffset(T0) - m.ImpactorOffset(m.Time)).Magnitude, 10);
             Assert.AreEqual(System.Math.Cos(40 * Units.DegToRad), -Vec3d.Dot(m.Incoming, m.Normal), 1e-6);
         }
 
@@ -156,18 +156,6 @@ namespace SolarVoyage.Tests
             Assert.Less((s.Find("sat_301").Position - earth.Position).Magnitude, 4.1e8, "달은 지구 둘레에 남는다");
             s.Impacts.RestoreAll();
             Assert.AreEqual(1, earth.Position.Magnitude / Units.AU, 0.02);
-        }
-
-        [Test]
-        public void SceneWarp_IsLeftByWarpKeys()
-        {
-            var c = new GameClock(0) { SceneWarp = 450 };
-            Assert.AreEqual(450, c.Warp);
-            c.WarpUp();
-            Assert.AreEqual(3600, c.Warp);
-            c.SceneWarp = 450;
-            c.WarpReset();
-            Assert.AreEqual(1, c.Warp);
         }
     }
 }

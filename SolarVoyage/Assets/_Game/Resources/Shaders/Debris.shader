@@ -1,5 +1,5 @@
 // 파편 · 먼지 입자 수십만 개. 위치는 (번호, 지난 시간)만으로 계산한다 — 천체의 중력을 받는 실제 궤도.
-// 단위: 천체 반지름 = 1, 시간 = √(R³/GM) (모드 0 · 2), 퍼지는 시간 (모드 1). 메시 없이 꼭짓점 번호로 그린다.
+// 단위: 천체 반지름 = 1, 시간 = √(R³/GM) (모드 0), 퍼지는 시간 (모드 1). 메시 없이 꼭짓점 번호로 그린다.
 Shader "SolarVoyage/Debris"
 {
     Properties
@@ -26,10 +26,10 @@ Shader "SolarVoyage/Debris"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "SVCommon.hlsl"
             #include "Impact.hlsl"
-            float _Mode;          // 0 튀어 오름, 1 통째로 흩어짐, 2 고리
+            float _Mode;          // 0 튀어 오름, 1 통째로 흩어짐
             float4 _Center;       // 천체 중심 (카메라 기준, m), w = 반지름 (m)
             float4 _Dir;          // 맞은 곳 방향, w = 분출 각도 (라디안, 수직에서)
-            float4 _Axis;         // 고리 축 · 밀려나는 방향, w = 고리 두께 · 밀리는 세기
+            float4 _Axis;         // 밀려나는 방향, w = 밀리는 세기
             float4 _Time0;        // x 지난 시간, y 나오는 데 걸리는 시간, z 사라지기 시작, w 다 사라짐
             float4 _Speed;        // x 가장 느림, y 가장 빠름, z 느린 것이 많은 정도, w 각도 퍼짐
             float4 _Size;         // x 가장 작음, y 가장 큼 (반지름 단위), z 최소 화면 크기 (px), w 나오는 구멍 반지름
@@ -127,7 +127,7 @@ Shader "SolarVoyage/Debris"
                     p = Ballistic(p0 * 1.0005, (dir * cos(el) + outw * sin(el)) * speed, age, alive);
                     heatScale = 0.6 + 0.8 * b.z;
                 }
-                else if (_Mode < 1.5)
+                else
                 {
                     float3 q = normalize(a * 2 - 1 + 1e-4) * pow(c.x, 0.4);
                     q = normalize(q + (b - 0.5) * 0.5) * length(q);
@@ -139,15 +139,6 @@ Shader "SolarVoyage/Debris"
                     p = q * s + (jit + _Axis.xyz * _Axis.w) * (s - 1);
                     heatScale = 1.15 - length(q) * 0.75;
                     age = t - lag;
-                }
-                else
-                {
-                    float3 ax = _Axis.xyz;
-                    float3 e1 = normalize(cross(ax, abs(ax.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0))), e2 = cross(ax, e1);
-                    float r = lerp(_Speed.x, _Speed.y, pow(a.y, 1.2));
-                    r *= 1 + 0.02 * sin(a.y * 90); // 잔물결처럼 성긴 틈
-                    float th = a.z * 2 * PI + (t + 40) * pow(r, -1.5);
-                    p = (e1 * cos(th) + e2 * sin(th)) * r + ax * (c.x - 0.5) * _Axis.w * r * (0.4 + 2.5 * exp(-t * 0.15));
                 }
                 if (alive <= 0) return o;
 
@@ -168,7 +159,7 @@ Shader "SolarVoyage/Debris"
                 float3 L = SV_SunDir(ws);
                 float along = dot(p, L), side = length(p - L * along);
                 float lit = along < 0 ? smoothstep(0.93, 1.03, side) : 1;
-                if (_Mode > 0.5 && _Mode < 1.5) lit = 0.35 + 0.65 * smoothstep(0.2, 1.2, length(p));
+                if (_Mode > 0.5) lit = 0.35 + 0.65 * smoothstep(0.2, 1.2, length(p));
                 float3 cold = _Tone.rgb * (0.65 + 0.7 * c.z) * SV_SunIntensity(ws) * lit * _Look.w + _Tone.rgb * SV_FlashLight(ws, normalize(p));
                 float op = _Look.z * fade * cover;
                 o.col = float4(SV_Hot(heat) * op, op);

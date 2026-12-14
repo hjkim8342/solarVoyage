@@ -103,7 +103,7 @@ namespace SolarVoyage.Client.Render
                 Shader.SetGlobalVector("_SV_FlashPos", Vector4.zero);
             _adapt = Mathf.MoveTowards(_adapt, Mathf.Clamp01(power), realDt * (power > _adapt ? 3f : 0.5f));
             Exposure = 1f / (1f + _adapt * 1.2f);
-            Listen(sys, now);
+            Listen(sys, now, realDt);
             SyncMarks(sys, now);
             SunLight = Color.white;
             ShellRadius = 0;
@@ -123,19 +123,20 @@ namespace SolarVoyage.Client.Render
         private double _heard = double.NaN;
 
         /// <summary>이번 프레임에 닿은 공격의 소리.</summary>
-        private void Listen(ImpactSystem sys, double now)
+        private void Listen(ImpactSystem sys, double now, float realDt)
         {
-            Rumble = 0;
+            // 소리는 현실 시간으로 잦아든다: 1배속이면 장면이 몇 시간이라 계속 울리고, 큰 배속이면 바로 끊긴다.
+            Rumble = sys.Suspended || sys.Events.Count == 0 ? 0 : Rumble * Mathf.Exp(-realDt / 8);
             foreach (var e in sys.Events)
             {
                 if (e.Kind == AttackKind.Shell)
                     continue;
                 var hit = e.Time + e.Scene.Swell;
                 if (_heard < hit && now >= hit && now - _heard < e.Scene.Length)
+                {
                     _g.Sound.Play(e.Scene.IsNova ? "attack_nova" : e.Grade >= 4 ? "attack_hit_big" : e.Grade >= 2 ? "attack_hit_mid" : "attack_hit_small", e.Grade == 1 ? 0.8f : 1f);
-                var x = (now - e.Time) / e.Scene.Length;
-                if (x > 0 && x < 1.2 && e.Grade >= 3)
-                    Rumble = Mathf.Max(Rumble, (e.Grade - 2) / 3f * Mathf.Exp(-(float)x * 4) * Mathf.Clamp01((float)(1.2 - x) * 5));
+                    Rumble = Mathf.Max(Rumble, (e.Grade - 2) / 3f);
+                }
             }
             _heard = now;
         }

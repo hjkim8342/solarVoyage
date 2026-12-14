@@ -63,21 +63,11 @@ namespace SolarVoyage.Core.Impact
             return Table[i] + (Table[i + 1] - Table[i]) * (f - i);
         }
 
-        // ── 자동 배속: 처음은 천천히, 갈수록 빠르게 ───────────────────
-
-        public const double FlightReal = 10, MissileReal = 4, SceneReal = 50;
-        private const double Growth = 0.07, NovaGrowth = 0.09, NovaReal = 80;
+        /// <summary>미사일이 나는 가장 짧은 시간 (초).</summary>
+        public const double MissileFlight = 4;
 
         public bool IsNova => Event.Destroys && Event.Target.Kind == Bodies.BodyKind.Star;
         /// <summary>별이 터지기 전에 부풀어 오르는 시간 (초).</summary>
         public double Swell => IsNova ? BurstTime : 0;
-
-        /// <summary>닿고 나서 s초(게임)일 때의 배속.</summary>
-        public double WarpAt(double s)
-        {
-            var k = IsNova ? NovaGrowth : Growth;
-            var w0 = Length * k / (System.Math.Exp(k * (IsNova ? NovaReal : SceneReal)) - 1);
-            return System.Math.Max(w0 + System.Math.Max(s, 0) * k, 0.2);
-        }
     }
 }

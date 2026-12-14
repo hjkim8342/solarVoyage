@@ -79,12 +79,14 @@ class Maker:
         mid, l, r = fn(), fn(), fn()
         return np.array([mid * (1 - spread) + l * spread, mid * (1 - spread) + r * spread])
 
-    def save(self, st, rms_db, peak_db=-1.5, quality=7):
+    def save(self, st, rms_db, peak_db=-1.5, quality=7, deep=False):
         st = np.asarray(st)
         if st.ndim == 1:
             st = np.array([st, st])
         # 노트북 스피커에서 안 들리는 아주 낮은 소리는 덜고, 크기는 실제로 들리는 음역(약 150 Hz 위)으로 맞춘다.
-        st = np.array([self.filt(c, lambda f: hp(28, 3)(f) * (1 - 0.6 / (1 + (f / 110) ** 4))) for c in st])
+        # deep: 쿵 하는 충돌음은 저음이 곧 무게이므로 덜지 않는다.
+        cut = 0 if deep else 0.6
+        st = np.array([self.filt(c, lambda f: hp(28, 3)(f) * (1 - cut / (1 + (f / 110) ** 4))) for c in st])
         ear = np.array([self.filt(c, hp(150, 2)) for c in st])
         st *= 10 ** ((rms_db - 5) / 20) / np.sqrt(np.mean(ear * ear))
         loud = np.sqrt(np.mean(st * st))
@@ -392,38 +394,51 @@ def body_comet():
 
 # ── 공격 (한 번 나는 소리는 끝에서 소리가 0이라 감기지 않는다) ─────────
 
-def hit(name, sec, low, drop, crack, body, level):
-    """충돌: 낮게 떨어지는 쿵 + 갈라지는 잡음 + 길게 구르는 소리."""
-    m = Maker(name, sec)
+def thud(t, at, low, drop, hold, power):
+    """쿵 하나: 높은 데서 빠르게 낮아지는 두꺼운 저음. 처음을 둥글게 열어 '탁' 하는 소리가 없다.
+    배음을 일그러뜨려 넣어서 저음이 약한 스피커에서도 묵직하게 들린다."""
+    u = np.maximum(t - at, 0)
+    f = low * (1 + drop * np.exp(-u * 9))
+    env = (1 - np.exp(-u / .012)) ** 2 * np.exp(-u / hold)
+    x = np.sin(2 * np.pi * np.cumsum(f * (t >= at)) / SR) * env
+    return (np.tanh(x * 3.2 + .5 * env) * .6 - np.tanh(.5 * env) * .6 + x * .5) * power
+
+
+def quake(m, sec, low, beats, body):
+    """쿠 · 쿠 · 쿵 + 땅이 울리는 긴 여운. beats = (때, 세기, 길이)."""
     t = m.t
-    tail = np.clip((sec - t) / (sec * .3), 0, 1) ** 1.5
-    f = low * (1 + drop * np.exp(-t * 5))
-    boom = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 3.2 / sec * 2) * np.minimum(t / .004, 1)
-    sub = np.sin(2 * np.pi * np.cumsum(f * .5) / SR + .6) * np.exp(-t * 2.2 / sec * 2) * np.minimum(t / .02, 1)
+    main = beats[-1][0]
+    kung = sum(thud(t, at, low * (1.25 if at < main else 1), 1.6, hold, g) for at, g, hold in beats)
+    # 쿵마다 흙과 바위가 같이 밀리는 낮은 잡음
+    push = sum((1 - np.exp(-np.maximum(t - at, 0) / .018)) ** 2 * np.exp(-np.maximum(t - at, 0) / (hold * .8)) * g for at, g, hold in beats)
+    roll = (1 - np.exp(-np.maximum(t - main, 0) / .15)) * np.exp(-np.maximum(t - main, 0) * 3.4 / sec)
     def one():
-        n = m.noise(brown(260)) * np.exp(-t * 2.6 / sec * 2) * body * np.minimum(t / .03, 1) * m.slow(9, .45, 1)
-        c = m.noise(bp(1500, 1.3)) * np.exp(-t * 9) * crack + m.noise(hp(3000)) * np.exp(-t * 26) * crack * .7
-        return n + c
-    m.save((m.wide(one, .6) + (boom * 1.5 + sub * 1.1)) * tail, level, -1)
+        return (m.noise(brown(210, 3)) * push * .55 + m.noise(bp(120, .8)) * push * .35
+                + m.noise(brown(130, 3)) * roll * m.slow(7, .25, 1, 1.4) * body + m.noise(bp(230, .7)) * roll * m.slow(9, 0, 1, 3) * body * .35)
+    st = m.wide(one, .55) + kung
+    return np.array([m.filt(c, lp(900, 2)) for c in st])
 
 
-def attack_hit_small(): hit("attack_hit_small", 4, 62, 2.2, .5, .5, -19)
-def attack_hit_mid(): hit("attack_hit_mid", 8, 44, 2.4, .45, .8, -18)
-def attack_hit_big(): hit("attack_hit_big", 14, 31, 2.6, .5, 1.1, -17)
+def hit(name, sec, low, beats, body, level):
+    m = Maker(name, sec)
+    tail = np.clip((sec - m.t) / (sec * .35), 0, 1) ** 1.5
+    m.save(quake(m, sec, low, beats, body) * tail, level, -1, deep=True)
+
+
+def attack_hit_small(): hit("attack_hit_small", 5, 56, ((0, .8, .045), (.15, .95, .055), (.33, 1.4, .45)), .3, -17)
+def attack_hit_mid(): hit("attack_hit_mid", 9, 50, ((0, .85, .055), (.18, 1.0, .07), (.40, 1.6, .75)), .45, -16)
+def attack_hit_big(): hit("attack_hit_big", 15, 44, ((0, .95, .07), (.22, 1.1, .085), (.48, 1.8, 1.2)), .6, -15)
 
 
 def attack_nova():
     m = Maker("attack_nova", 20)
     t = m.t
     tail = np.clip((20 - t) / 8, 0, 1) ** 1.5
-    f = 26 * (1 + 3.5 * np.exp(-t * 2.5))
-    boom = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * .28) * np.minimum(t / .01, 1)
     def one():
-        wash = m.noise(bp(900, 1.6)) * np.exp(-t * .5) * np.minimum(t / .05, 1) * .5
-        air = m.noise(hp(2500)) * np.exp(-t * 1.6) * .3
-        return m.noise(brown(180)) * np.exp(-t * .22) * m.slow(5, .5, 1) * 1.1 + wash + air
-    shine = sum(np.sin(2 * np.pi * h * t + i) * np.exp(-t * (.25 + i * .06)) * .07 for i, h in enumerate((110, 164.8, 220, 329.6, 440, 659)))
-    m.save((m.wide(one, .7) + boom * 1.7 + shine) * tail, -16, -1)
+        return m.noise(bp(500, 1.2)) * np.exp(-t * .5) * (1 - np.exp(-t / .5)) * .3  # 퍼져 나가는 껍질
+    shine = sum(np.sin(2 * np.pi * h * t + i) * np.exp(-t * (.25 + i * .06)) * .05 for i, h in enumerate((110, 164.8, 220, 329.6))) * (1 - np.exp(-t / .6))
+    q = quake(m, 20, 40, ((0, 1.0, .08), (.25, 1.15, .1), (.54, 1.9, 2.0)), .7)
+    m.save((q + m.wide(one, .7) + shine) * tail, -15, -1, deep=True)
 
 
 def attack_launch():
