@@ -108,7 +108,7 @@ Shader "SolarVoyage/Chunks"
                 float3 toC = _Core.xyz - i.ws;
                 float dc = length(toC) / _Core.w;
                 col += alb * float3(1.0, 0.40, 0.12) * saturate(dot(N, normalize(toC)) * 0.8 + 0.2) * _Heat.x * _Heat.z * 0.9 / (0.6 + dc * dc);
-                return float4(col * _SV_Exposure, 1);
+                return float4(col, 1);
             }
             ENDHLSL
         }

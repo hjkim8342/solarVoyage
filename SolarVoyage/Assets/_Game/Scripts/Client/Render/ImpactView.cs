@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SolarVoyage.Client.Render
 {
-    /// <summary>공격 전체의 그림: 공격마다 ImpactEffect 하나, 천체 표면의 자국, 레이저 빛줄기, 주변을 비추는 섬광.</summary>
+    /// <summary>공격 전체의 그림: 공격마다 ImpactEffect 하나, 천체 표면의 자국, 레이저 빛줄기.</summary>
     public sealed class ImpactView
     {
         private const int MaxHits = 16;
@@ -20,10 +20,8 @@ namespace SolarVoyage.Client.Render
         private readonly Transform _spotT;
         private readonly Renderer _spotR;
         private readonly Vector4[] _from = new Vector4[8];
-        private float _adapt, _frame = 1 / 60f, _quality = 1;
+        private float _frame = 1 / 60f, _quality = 1;
 
-        /// <summary>섬광 때문에 눈이 좁아진 정도 → 화면 밝기 (1 = 평소).</summary>
-        public float Exposure { get; private set; } = 1;
         /// <summary>햇빛의 세기 (1 = 평소). 태양이 터지면 잠깐 아주 밝았다가 사라진다.</summary>
         public Color SunLight { get; private set; } = Color.white;
         /// <summary>터진 태양의 껍질 반지름 (m, 0 = 없음).</summary>
@@ -79,30 +77,9 @@ namespace SolarVoyage.Client.Render
             BlastPass.Instance.Clear();
             BlastPass.Instance.MaxHeight = (int)Mathf.Lerp(260, 600, Mathf.InverseLerp(0.3f, 1, _quality));
 
-            ImpactEffect brightest = null;
-            var power = 0f;
             foreach (var x in _effects.Values)
-            {
                 x.Sync(now, cam, pixelsPerRadian, Time.unscaledTime, _quality);
-                if (x.FlashPower <= 0)
-                    continue;
-                var d = (x.FlashAt).Magnitude;
-                var p = x.FlashPower * Mathf.Clamp01((float)(x.FlashReach * 6 / System.Math.Max(d, 1)));
-                if (brightest == null || p > power)
-                    (brightest, power) = (x, p);
-            }
-            BlastPass.Instance.Submit();
-            if (brightest != null)
-            {
-                var at = brightest.FlashAt.ToVector3();
-                Shader.SetGlobalVector("_SV_FlashPos", new Vector4(at.x, at.y, at.z, (float)brightest.FlashReach));
-                var f = brightest.FlashPower;
-                Shader.SetGlobalVector("_SV_FlashColor", Color.Lerp(new Color(1f, 0.42f, 0.15f), new Color(1f, 0.93f, 0.85f), f) * (f * 9f));
-            }
-            else
-                Shader.SetGlobalVector("_SV_FlashPos", Vector4.zero);
-            _adapt = Mathf.MoveTowards(_adapt, Mathf.Clamp01(power), realDt * (power > _adapt ? 3f : 0.5f));
-            Exposure = 1f / (1f + _adapt * 1.2f);
+            SyncLight(now);
             Listen(sys, now, realDt);
             SyncMarks(sys, now);
             SunLight = Color.white;
@@ -116,6 +93,26 @@ namespace SolarVoyage.Client.Render
                 ShellRadius = (now - nova.Time) * ImpactSystem.ShellSpeed(nova);
             }
             Shader.SetGlobalFloat("_SV_ShellRadius", (float)ShellRadius);
+        }
+
+        /// <summary>가장 밝은 충돌의 빛이 천체와 우주선을 비춘다. 빛이 광속으로 퍼지는 것은 셰이더가 계산한다.</summary>
+        private void SyncLight(double now)
+        {
+            ImpactEffect best = null;
+            foreach (var x in _effects.Values)
+                if (x.Light > 0 && (best == null || x.Light > best.Light))
+                    best = x;
+            if (best == null)
+            {
+                Shader.SetGlobalVector("_SV_FlashPos", Vector4.zero);
+                return;
+            }
+            var f = best.Event.Flash;
+            var at = best.FlashAt.ToVector3();
+            var c = best.FlashColor;
+            Shader.SetGlobalVector("_SV_FlashPos", new Vector4(at.x, at.y, at.z, (float)f.Radius));
+            Shader.SetGlobalVector("_SV_FlashColor", new Vector4(c.r, c.g, c.b, (float)f.SunsAtRadius));
+            Shader.SetGlobalVector("_SV_FlashTime", new Vector4((float)(now - best.Event.Time), (float)f.Peak, (float)f.Fade, best.Event.Kind == AttackKind.Nuke && ImpactMath.HasAir(best.Event.Target) ? 1 : 0));
         }
 
         /// <summary>충돌 뒤 무너지는 소리의 크기 0 ~ 1.</summary>

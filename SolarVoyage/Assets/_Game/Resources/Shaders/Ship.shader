@@ -219,9 +219,9 @@ Shader "SolarVoyage/Ship"
                     float3 g = env * (0.06 + 0.94 * fres) * 1.6;
                     float3 H = normalize(L + VDir);
                     g += pow(saturate(dot(N, H)), 2500) * 8 * sun * lit * _SV_SunColor.rgb;
-                    return float4((g + float3(0.004, 0.009, 0.012)) * _SV_Exposure, a); // premultiplied
+                    return float4((g + float3(0.004, 0.009, 0.012)), a); // premultiplied
                 }
-                return float4(col * _SV_Exposure, 1);
+                return float4(col, 1);
             }
             ENDHLSL
         }

@@ -181,7 +181,7 @@ Shader "SolarVoyage/Debris"
                 float s = 1 - r2;
                 float3 dot3 = (i.col.rgb + i.rock.rgb) * s * (1.5 - 0.5 * s);
                 if (i.rock.w < 0.01)
-                    return float4(dot3 * _SV_Exposure, op * s) * (_Soft > 0.5 ? s : 1);
+                    return float4(dot3, op * s) * (_Soft > 0.5 ? s : 1);
                 // 모난 돌: 평면 몇 개로 깎은 덩어리
                 float3 n = float3(i.uv, sqrt(max(1 - r2, 0)));
                 float best = -1; float3 fn = n;
@@ -196,7 +196,7 @@ Shader "SolarVoyage/Debris"
                 float cut = 1 - smoothstep(edge - 0.05, edge, sqrt(r2));
                 float lam = saturate(dot(normalize(fn + n * 0.4), i.sun)) * 1.25 + 0.06;
                 float3 rock = (i.rock.rgb * lam + i.col.rgb * (0.55 + 0.6 * frac(best * 7 + seed * 0.37))) * cut;
-                return lerp(float4(dot3 * _SV_Exposure, op * s), float4(rock * _SV_Exposure, op * cut), i.rock.w);
+                return lerp(float4(dot3, op * s), float4(rock, op * cut), i.rock.w);
             }
             ENDHLSL
         }

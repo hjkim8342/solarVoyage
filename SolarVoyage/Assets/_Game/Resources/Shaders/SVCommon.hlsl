@@ -5,19 +5,23 @@
 float3 _SV_SunPos;        // 태양 중심 (카메라 기준, m)
 float  _SV_SunRadius;     // 태양 반지름 (m)
 float4 _SV_SunColor;      // 빛 색 · 세기 (HDR)
-float  _SV_Exposure;      // 전체 노출
 
-float4 _SV_FlashPos;      // 폭발 섬광 위치 (카메라 기준, m), w = 빛이 세기 1이 되는 거리 (0 = 없음)
-float4 _SV_FlashColor;    // 섬광 색 · 세기 (HDR)
+float4 _SV_FlashPos;      // 충돌의 빛: 위치 (카메라 기준, m), w = 가장 클 때 반지름 (m, 0 = 없음)
+float4 _SV_FlashColor;    // 빛 색 × (빛나는 크기의 제곱 ÷ 거리의 제곱)이 1일 때의 세기
+float4 _SV_FlashTime;     // 닿고 나서 지난 시간, 가장 밝은 때, 식는 시간 (초), w = 대기 속 핵이면 1 (ImpactFlash와 같은 곡선)
 
-// 폭발 섬광이 비추는 빛 (거리 제곱에 반비례, 가까우면 한도)
+// 충돌의 빛이 비추는 세기. 빛은 광속으로 간다: 먼 곳에는 거리 ÷ c 만큼 늦게 닿는다.
 float3 SV_FlashLight(float3 worldPos, float3 n)
 {
     if (_SV_FlashPos.w <= 0) return 0;
     float3 d = _SV_FlashPos.xyz - worldPos;
     float r = max(length(d), 1);
-    float k = _SV_FlashPos.w / r;
-    return _SV_FlashColor.rgb * min(k * k, 4) * saturate(dot(n, d / r) * 0.9 + 0.1);
+    float s = _SV_FlashTime.x - r / 2.99792458e8;
+    if (s <= 0) return 0;
+    float x = s / _SV_FlashTime.y, x2 = min(x * x, 1e8);
+    float power = x <= 1 || _SV_FlashTime.w > 0.5 ? 2 * x2 / (1 + x2 * x2) : exp(-(s - _SV_FlashTime.y) / _SV_FlashTime.z);
+    float size = _SV_FlashPos.w * min(_SV_FlashTime.w > 0.5 ? pow(x, 0.4) : x, 1) / r;
+    return _SV_FlashColor.rgb * min(power * size * size * _SV_FlashColor.w, 5) * saturate(dot(n, d / r));
 }
 
 // 태양이 화면에서 크게 보이는 정도 (0 = 멀다, 1 = 가깝다). 가까우면 눈부심을 줄여 표면이 보이게 한다.

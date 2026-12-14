@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 namespace SolarVoyage.Client.Render
 {
     /// <summary>
-    /// 공격 한 번의 그림: 날아오는 것 → 섬광 → 불덩어리 · 파편 · 조각. 모두 (기록, 지금 시각)으로만 정해진다.
+    /// 공격 한 번의 그림: 날아오는 것 → 빛 (ImpactFlash) · 파편 · 조각 (계산한 궤도대로 난다). 성운은 태양이 터질 때만. 모두 (기록, 지금 시각)으로만 정해진다.
     /// 표면에 남는 자국은 ImpactView가 천체 재질에 넣는다.
     /// </summary>
     public sealed class ImpactEffect
@@ -27,10 +27,9 @@ namespace SolarVoyage.Client.Render
         private readonly ImpactScene _scene;
         private readonly GameObject _root;
         private readonly List<Emitter> _emitters = new();
-        private readonly Material _blast, _flash;
+        private readonly Material _blast, _flash; // _blast는 초신성만
         private readonly Transform _blastT, _flashT;
         private readonly Renderer _blastR, _flashR;
-        private readonly double _blastScale; // 장면 좌표 1 = 몇 m
         private readonly BodyView _targetView, _ghost;
         private readonly MissileView _missile;
         private ChunkSet _chunks;
@@ -40,12 +39,10 @@ namespace SolarVoyage.Client.Render
         private readonly Vector4[] _pos = new Vector4[256], _rot = new Vector4[256], _seed = new Vector4[256];
         private readonly Vector3 _tumble;
 
-        private static bool Big(ImpactEvent e) => e.Grade >= 3;
         private double R => Event.Target.Radius;
         private bool Air => ImpactMath.HasAir(Event.Target);
         private bool Fluid => ImpactMath.IsFluid(Event.Target);
         private bool Nuke => Event.Kind == AttackKind.Nuke;
-        private bool Mushroom => Air && Event.Grade <= 2 && _blastScale < R * 0.12;
 
         public BodyView Ghost => _ghost;
 
@@ -61,15 +58,18 @@ namespace SolarVoyage.Client.Render
             if (Nuke)
                 _missile = new MissileView(_root.transform);
 
-            _blastScale = e.Grade >= 5 ? R : Nuke ? (Air ? 45_000 : System.Math.Max(e.CraterRadius * 7, 2000))
-                : Air && e.Grade <= 2 ? System.Math.Max(50_000 * System.Math.Pow(e.Energy / ImpactMath.NukeEnergy, 0.24), e.CraterRadius * 3)
-                : e.CraterRadius * 4;
-            _blast = RenderAssets.Material("Blast");
-            _blastT = Child("Blast", MeshFactory.Sphere(32), _blast, out _blastR);
-            _flash = RenderAssets.Material("Glow");
-            _flash.SetFloat("_Falloff", Big(e) ? 1.1f : 1.6f);
-            _flash.SetFloat("_Pull", 1.2f);
-            _flashT = Child("Flash", MeshFactory.Quad(), _flash, out _flashR);
+            if (_scene.IsNova)
+            {
+                _blast = RenderAssets.Material("Blast");
+                _blastT = Child("Blast", MeshFactory.Sphere(32), _blast, out _blastR);
+            }
+            if (e.Kind != AttackKind.Shell && (_scene.IsNova || e.Target.Kind != BodyKind.Star)) // 태양 위에서는 햇빛에 묻힌다
+            {
+                _flash = RenderAssets.Material("Glow");
+                _flash.SetFloat("_Falloff", _scene.IsNova ? 2.4f : 1.3f);
+                _flash.SetFloat("_Pull", 1.2f);
+                _flashT = Child("Flash", MeshFactory.Quad(), _flash, out _flashR);
+            }
             if (!_scene.IsNova && e.Kind != AttackKind.Shell)
                 BuildEmitters();
             if (e.Destroys && !Fluid)
@@ -250,11 +250,6 @@ namespace SolarVoyage.Client.Render
 
         // ── 매 프레임 ───────────────────────────────────────
 
-        /// <summary>섬광이 지금 주변을 비추는 세기 (0 = 없음).</summary>
-        public float FlashPower { get; private set; }
-        public Vec3d FlashAt { get; private set; }
-        public double FlashReach { get; private set; }
-
         /// <param name="quality">입자를 그리는 비율 0 ~ 1 (느린 컴퓨터에서 줄인다).</param>
         public void Sync(double now, Vec3d cam, float pixelsPerRadian, float realTime, float quality)
         {
@@ -262,7 +257,6 @@ namespace SolarVoyage.Client.Render
             var target = Event.Target.Position;
             var rel = target - cam;
             var alive = now >= Event.Launch;
-            FlashPower = 0;
             if (_missile != null)
             {
                 _missile.Show(alive && s < 0);
@@ -276,23 +270,14 @@ namespace SolarVoyage.Client.Render
             }
             if (_chunks != null)
                 SyncChunks(s, rel);
-            var visible = alive && s >= 0;
-            if (!visible)
-            {
-                _blastR.enabled = _flashR.enabled = false;
+            if (_scene.IsNova)
+                SyncNova(s - _scene.Swell, rel, alive && s >= 0);
+            else if (_flash != null)
+                SyncFlash(s, rel);
+            if (!alive || s < 0)
                 return;
-            }
             // 맞은 곳 (지금 시각의 자전만큼 돌아간 자리)
-            var normal = Event.Destroys ? Event.Normal : Vec3d.Rotate(Event.Target.Orientation, Event.LocalHit).Normalized;
-            var at = rel + normal * R;
-            SyncFlash(s, at, normal, pixelsPerRadian);
-            if (Event.Kind == AttackKind.Shell && !Event.Destroys)
-                _blastR.enabled = false;
-            else
-                SyncBlast(s, at, rel, normal);
-            var n = normal.ToVector3();
-            if (_blastR.enabled)
-                BlastPass.Instance.Add(_blastR, _blast);
+            var n = (Event.Destroys ? Event.Normal : Vec3d.Rotate(Event.Target.Orientation, Event.LocalHit).Normalized).ToVector3();
             foreach (var e in _emitters)
             {
                 var t = (float)(s / e.Unit);
@@ -311,167 +296,56 @@ namespace SolarVoyage.Client.Render
             }
         }
 
-        private void SyncFlash(double s, Vec3d at, Vec3d normal, float pixelsPerRadian)
+        /// <summary>지금 주변을 비추는 밝기 (가장 밝은 것 하나만 비춘다) · 빛나는 곳 (카메라 기준).</summary>
+        public double Light { get; private set; }
+        public Vec3d FlashAt { get; private set; }
+
+        /// <summary>3000 K는 주황빛, 7000 K는 흰빛.</summary>
+        public Color FlashColor => Event.Flash.Kelvin > 5000 ? new Color(1f, 0.97f, 0.95f) : new Color(1f, 0.62f, 0.33f);
+
+        /// <summary>충돌의 빛: 실제 빠르기로 커지면서 밝아지고 천천히 식는다.</summary>
+        private void SyncFlash(double s, Vec3d rel)
         {
-            if (_scene.IsNova)
-            {
-                // 부푸는 동안 조금씩 밝아지다가, 터지는 순간 화면이 하얘지고, 며칠에 걸쳐 어두워진다
-                var b = s - _scene.Swell;
-                var day = (float)(b / Units.Day);
-                var k = b < 0 ? 0 : Mathf.Exp(-day * 70) + 0.16f * Mathf.Exp(-day * 1.4f);
-                _flashR.enabled = k > 0.01f;
-                if (!_flashR.enabled)
-                    return;
-                _flashT.position = at.ToVector3() - (normal * R).ToVector3();
-                _flash.SetFloat("_WorldRadius", (float)(R * (4 + 6 * k) + b * ImpactSystem.ShellSpeed(Event) * 1.3));
-                _flash.SetFloat("_MinPixels", 46f * Mathf.Sqrt(k));
-                _flash.SetFloat("_Falloff", 2.4f);
-                _flash.SetColor("_Color", Color.Lerp(new Color(1f, 0.6f, 0.4f), new Color(0.92f, 0.95f, 1f), k) * (k * 7f));
-                FlashPower = k * 1.5f;
-                FlashAt = at - normal * R;
-                FlashReach = 1; // 천체를 비추는 빛은 햇빛 세기로 따로 다룬다
+            var f = Event.Flash;
+            var power = (float)f.PowerAt(s);
+            var r = f.RadiusAt(s);
+            Light = power * r * r * f.SunsAtRadius;
+            _flashR.enabled = power > 0.003f;
+            if (!_flashR.enabled)
                 return;
-            }
-            if (Event.Kind == AttackKind.Shell)
-            {
-                _flashR.enabled = false;
-                return;
-            }
-            var big = Event.Grade >= 3;
-            var fast = _scene.Length * (Nuke && Event.Grade < 5 ? 0.012 : 0.02);
-            var f = (float)(System.Math.Exp(-s / fast) * 1.0 + System.Math.Exp(-s / (fast * 6)) * 0.22);
-            if (f < 0.004f)
-            {
-                _flashR.enabled = false;
-                return;
-            }
-            var reach = big ? System.Math.Max(Event.CraterRadius * 3, R * 0.8) : _blastScale * 1.4;
-            var p = at + normal * (_blastScale * 0.08);
-            _flashR.enabled = true;
-            _flashT.position = p.ToVector3();
-            _flash.SetFloat("_WorldRadius", (float)(reach * (0.4 + 0.6 * f)));
-            _flash.SetFloat("_MinPixels", 26f * Mathf.Sqrt(f));
-            _flash.SetColor("_Color", Color.Lerp(new Color(1f, 0.45f, 0.16f), new Color(1f, 0.95f, 0.88f), f) * (f * (big ? 4.5f : 6f)));
-            FlashPower = f * (big ? Fluid ? 0.5f : 1.6f : 1f);
-            FlashAt = at + normal * (_blastScale * (Nuke && Air ? 0.35 : 0.5));
-            FlashReach = _blastScale * (big ? 2.2 : 1.2);
+            var normal = Event.Destroys ? Event.Normal : Vec3d.Rotate(Event.Target.Orientation, Event.LocalHit).Normalized;
+            FlashAt = rel + normal * (R + r * 0.3);
+            _flashT.position = FlashAt.ToVector3();
+            _flash.SetFloat("_WorldRadius", (float)(r * 1.7)); // 빛 번짐까지
+            _flash.SetFloat("_MinPixels", 14f * Mathf.Sqrt(power));
+            _flash.SetColor("_Color", FlashColor * (power * Mathf.Lerp(5f, 0.9f, Mathf.Clamp01((float)(r / R) * 2))));
         }
 
-        private void SyncBlast(double s, Vec3d at, Vec3d rel, Vec3d normal)
+        /// <summary>초신성: 부푼 별이 터져 화면이 하얘지고, 둥근 껍질이 퍼지고, 식으면서 실가닥이 얽힌 성운이 된다.</summary>
+        private void SyncNova(double s, Vec3d rel, bool on)
         {
-            var x = s / _scene.Length;
-            float heat, dens, radius;
-            Vector3 center;
-            Vec3d origin;
-            double scale;
-            var dust = new Color(0.62f, 0.56f, 0.5f);
-            float mode, ball;
-            Vector4 p;
-            var t = (float)(x * 12);
-            if (Event.Grade >= 5)
-            {
-                if (_scene.IsNova)
-                {
-                    SyncNova(s - _scene.Swell, rel);
-                    return;
-                }
-                var planet = R > 2e5;
-                var u = s / _scene.BurstTime;
-                var a = (float)_scene.Expand(System.Math.Max(u * 1.08 - 0.15, 0));
-                mode = 2; ball = 0; scale = R; origin = rel; center = Vector3.zero;
-                p = new Vector4(a * 0.9f, 0, 0, 0);
-                radius = a * 1.5f;
-                heat = (planet ? 0.78f : 0.65f) * Mathf.Exp(-(float)u / (planet ? 9f : 1.6f));
-                dens = Mathf.Clamp01(((float)u - 0.5f) * 0.5f) * (planet ? 0.95f : 0.7f) / Mathf.Pow(a, 1.1f);
-                dust = planet ? new Color(0.34f, 0.26f, 0.21f) : new Color(0.36f, 0.33f, 0.3f);
-                t = (float)u;
-                if (Fluid)
-                {
-                    // 가스 행성: 조각 없이 통째로 빛나는 가스로 부푼다
-                    dens = Mathf.Clamp01((float)u * 2 + 0.4f) * 5f / Mathf.Pow(a, 1.2f);
-                    heat = 0.95f * Mathf.Exp(-(float)u / 9f);
-                    var tint = _targetView.Visual.DotColor;
-                    dust = new Color(tint.r * 0.5f, tint.g * 0.42f, tint.b * 0.36f);
-                }
-            }
-            else if (Mushroom)
-            {
-                // 버섯구름: 시간은 장면 길이에 맞춰 자란다
-                var k = (float)(x * 4.2);
-                var rise = 1.15f * (1 - Mathf.Exp(-k * 0.95f)) + 0.05f;
-                var ring = 0.06f + 0.56f * (1 - Mathf.Exp(-k * 0.6f));
-                var thick = 0.075f + 0.24f * (1 - Mathf.Exp(-k * 0.8f));
-                mode = 0; scale = _blastScale; origin = at; ball = (float)(R / scale);
-                p = new Vector4(rise, ring, thick, 0.06f + 0.05f * (1 - Mathf.Exp(-k)));
-                center = new Vector3(0, rise * 0.55f, 0);
-                radius = Mathf.Max(rise * 0.6f, ring + thick) + 0.32f;
-                heat = 1.35f * Mathf.Exp(-k * 3.2f) + 0.25f * Mathf.Exp(-k * 0.9f);
-                dens = 3.6f * Mathf.Exp(-Mathf.Max(0, (float)x - 1.1f) * 1.2f);
-                t = k * 2;
-            }
-            else
-            {
-                var k = (float)(x * 6);
-                mode = 1; scale = _blastScale; origin = at; ball = (float)(R / scale);
-                var r = 0.12f + (Air ? 1.2f : 2.2f) * (1 - Mathf.Exp(-k * 0.9f));
-                p = new Vector4(r, 0, 0, 0);
-                center = Vector3.zero;
-                radius = r * 1.3f;
-                if (Event.Target.Kind == BodyKind.Star)
-                    k *= 0.6f;
-                heat = (Event.Grade >= 3 ? 0.85f : 1.0f) * Mathf.Exp(-k * (Event.Grade >= 3 ? 0.45f : 1.5f));
-                if (Fluid)
-                    dust = Event.Target.Kind == BodyKind.Star ? new Color(1.6f, 0.5f, 0.18f) : new Color(0.42f, 0.30f, 0.22f);
-                dens = (Event.Grade >= 4 ? 0.7f : Air ? 1.8f : 1.0f) * Mathf.Exp(-k * (Air ? 0.35f : 0.8f)) / (0.4f + r * r * 0.7f);
-            }
-            var on = dens > 0.015f && radius * scale / System.Math.Max((origin).Magnitude, 1) * 900 > 1.2;
-            _blastR.enabled = on;
-            if (!on)
-                return;
-            // 장면 축: y = 수직
-            var ay = mode > 1.5f ? Vector3.up : normal.ToVector3();
-            var ax = Vector3.Cross(ay, Mathf.Abs(ay.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-            var az = Vector3.Cross(ax, ay);
-            var cam = origin * (-1 / scale);
-            var d = cam.ToVector3();
-            _blast.SetVector("_Cam", new Vector3(Vector3.Dot(d, ax), Vector3.Dot(d, ay), Vector3.Dot(d, az)));
-            _blast.SetVector("_AxX", ax);
-            _blast.SetVector("_AxY", ay);
-            _blast.SetVector("_AxZ", az);
-            _blast.SetVector("_Bounds", new Vector4(center.x, center.y, center.z, radius));
-            _blast.SetVector("_T", new Vector4(t, heat, dens, Event.Seed * 0.37f % 1));
-            _blast.SetVector("_P", p);
-            _blast.SetVector("_Dust", dust);
-            var shade = Vec3d.Dot(normal, -Event.Target.Position.Normalized) > -0.1 || mode > 1.5f ? 1f : 0.03f;
-            _blast.SetVector("_Ball", new Vector4(0, ball, 0, shade));
-            _blast.SetFloat("_Scale", (float)scale);
-            _blast.SetFloat("_Mode", mode);
-            var c = origin.ToVector3() + (ax * center.x + ay * center.y + az * center.z) * (float)scale;
-            _blastT.position = c;
-            _blastT.localScale = Vector3.one * (radius * (float)scale * 1.03f);
-        }
-
-        /// <summary>초신성: 부푼 별이 터져 둥근 껍질이 퍼지고, 식으면서 실가닥이 얽힌 성운이 된다.</summary>
-        private void SyncNova(double s, Vec3d rel)
-        {
-            _blastR.enabled = s > 0;
-            if (s <= 0)
-                return;
             var day = (float)(s / Units.Day);
+            var k = !on || s < 0 ? 0 : Mathf.Exp(-day * 70) + 0.16f * Mathf.Exp(-day * 1.4f); // 며칠에 걸쳐 어두워진다
+            k *= 1 - Mathf.Exp(-(float)(s / (R / Units.C))); // 별 전체가 밝아지는 데 빛이 반지름을 건너는 시간이 걸린다
+            _flashR.enabled = k > 0.01f;
+            if (_flashR.enabled)
+            {
+                _flashT.position = rel.ToVector3();
+                _flash.SetFloat("_WorldRadius", (float)(R * (4 + 6 * k) + s * ImpactSystem.ShellSpeed(Event) * 1.3));
+                _flash.SetFloat("_MinPixels", 46f * Mathf.Sqrt(k));
+                _flash.SetColor("_Color", Color.Lerp(new Color(1f, 0.6f, 0.4f), new Color(0.92f, 0.95f, 1f), k) * (k * 7f));
+            }
+            _blastR.enabled = on && s > 0;
+            if (!_blastR.enabled)
+                return;
+            BlastPass.Instance.Add(_blastR, _blast);
             var radius = (float)(1.45 + s * ImpactSystem.ShellSpeed(Event) / R);
             var nebula = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.1f, 3f, day));
             var scale = R * radius; // 껍질 = 1
-            var d = (rel * (-1 / scale)).ToVector3();
-            _blast.SetVector("_Cam", d);
-            _blast.SetVector("_AxX", Vector3.right);
-            _blast.SetVector("_AxY", Vector3.up);
-            _blast.SetVector("_AxZ", Vector3.forward);
-            _blast.SetVector("_Bounds", new Vector4(0, 0, 0, 1.32f));
+            _blast.SetVector("_Cam", (rel * (-1 / scale)).ToVector3());
             _blast.SetVector("_T", new Vector4(0, 1.15f * Mathf.Exp(-day * 1.1f), Mathf.Lerp(1.6f, 0.22f, nebula), Event.Seed * 0.37f % 1));
             _blast.SetVector("_P", new Vector4(1, nebula, 1.5f * nebula * (0.45f + 0.55f * Mathf.Exp(-Mathf.Max(day - 4, 0) * 0.1f)), 0));
-            _blast.SetVector("_Ball", Vector4.zero);
             _blast.SetFloat("_Scale", (float)scale);
-            _blast.SetFloat("_Mode", 3);
             _blastT.position = rel.ToVector3();
             _blastT.localScale = Vector3.one * (float)(scale * 1.36);
         }
@@ -482,8 +356,10 @@ namespace SolarVoyage.Client.Render
             Object.Destroy(_root);
             foreach (var e in _emitters)
                 Object.Destroy(e.Mat);
-            Object.Destroy(_blast);
-            Object.Destroy(_flash);
+            if (_blast != null)
+                Object.Destroy(_blast);
+            if (_flash != null)
+                Object.Destroy(_flash);
             if (_chunkMat != null)
                 Object.Destroy(_chunkMat);
         }

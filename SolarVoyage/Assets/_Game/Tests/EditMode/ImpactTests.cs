@@ -157,5 +157,29 @@ namespace SolarVoyage.Tests
             s.Impacts.RestoreAll();
             Assert.AreEqual(1, earth.Position.Magnitude / Units.AU, 0.02);
         }
+
+        [Test]
+        public void Flash_GrowsAtRealSpeed_ThenFades()
+        {
+            var s = NewSystem();
+            var earth = s.Find("earth");
+            var rock = Impactor.Asteroid(1e4, RockKind.Rock);
+            foreach (var e in new[]
+            {
+                s.Impacts.Summon(earth, rock, 11_200, new Vec3d(1, 0, 0), new Vec3d(0, 0, 1), T0),
+                s.Impacts.Nuke(earth, new Vec3d(1, 0, 0), new Vec3d(2e7, 0, 0), T0, 4),
+                s.Impacts.Summon(earth, Impactor.Copy(s.Find("mars")), 11_000, new Vec3d(1, 0, 0), new Vec3d(0, 0, 1), T0),
+            })
+            {
+                var f = e.Flash;
+                TestContext.WriteLine($"{e.Kind} {e.Energy:E1} J: 반지름 {f.Radius / 1000:0.0} km, 가장 밝은 때 {f.Peak:0.0} s, 식는 시간 {f.Fade:0.0} s");
+                Assert.AreEqual(0, f.PowerAt(0));
+                Assert.Less(f.PowerAt(f.Peak * 0.1), 0.05, "한순간에 밝아지지 않는다");
+                Assert.AreEqual(1, f.PowerAt(f.Peak), 1e-6);
+                Assert.Less(f.PowerAt(f.Peak + f.Fade * 6), 0.05);
+                Assert.Greater(f.Peak, 1);
+                Assert.LessOrEqual(f.Radius, earth.Radius);
+            }
+        }
     }
 }

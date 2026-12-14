@@ -148,7 +148,7 @@ Shader "SolarVoyage/Planet"
                             col0 += float3(2.6, 2.0, 1.5) * _HitA[k].y * (exp(-pow(d / clamp(_HitDir[k].w * 2, 0.012, 0.16), 2)) + 0.3 * exp(-d / clamp(_HitDir[k].w * 4, 0.03, 0.22)));
                         }
                     }
-                    return float4(col0 * _SV_Exposure, 1);
+                    return float4(col0, 1);
                 }
 
                 SV_Damage dmg = (SV_Damage)0;
@@ -229,7 +229,7 @@ Shader "SolarVoyage/Planet"
                 }
 
                 col += dmg.glow;
-                return float4(col * _SV_Exposure, 1);
+                return float4(col, 1);
             }
             ENDHLSL
         }

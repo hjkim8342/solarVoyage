@@ -59,7 +59,7 @@ Shader "SolarVoyage/Points"
                 float r2 = dot(i.uv, i.uv);
                 if (r2 > 1) discard;
                 float g = exp(-r2 * 4.5);
-                return float4(i.color.rgb * g * _Intensity * _SV_Exposure, 0);
+                return float4(i.color.rgb * g * _Intensity, 0);
             }
             ENDHLSL
         }

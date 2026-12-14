@@ -78,6 +78,9 @@ namespace SolarVoyage.Core.Impact
         private ImpactScene _scene;
         public ImpactScene Scene => _scene ??= new ImpactScene(this);
 
+        private ImpactFlash _flash;
+        public ImpactFlash Flash => _flash ??= new ImpactFlash(this);
+
         public bool Destroys => Grade >= 5;
 
         /// <summary>떨어지는 것의 중심 (목표 중심 기준, m). 닿기 전 · 파고드는 동안.</summary>

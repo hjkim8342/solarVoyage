@@ -63,7 +63,7 @@ Shader "SolarVoyage/Glow"
                 float edge = 1 - r * r;
                 g *= edge * edge; // 사각형 끝에서 빛이 끊겨 테두리가 보이지 않게
                 g *= lerp(1, 0.22, _SunDim * SV_SunNear());
-                return float4(_Color.rgb * g * _SV_Exposure, 0);
+                return float4(_Color.rgb * g, 0);
             }
             ENDHLSL
         }

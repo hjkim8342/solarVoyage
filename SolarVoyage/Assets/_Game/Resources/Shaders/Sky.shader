@@ -47,7 +47,7 @@ Shader "SolarVoyage/Sky"
                 float u = frac(0.5 - ra / (2 * PI));
                 float v = 0.5 + dec / PI;
                 float3 c = SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_MainTex, float2(u, v), 0).rgb;
-                return float4(c * _Exposure * _SV_Exposure, 1);
+                return float4(c * _Exposure, 1);
             }
             ENDHLSL
         }

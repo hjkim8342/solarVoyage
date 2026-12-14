@@ -723,7 +723,6 @@ namespace SolarVoyage.Client
             Shader.SetGlobalFloat("_SV_SunRadius", (float)System.Sun.Radius);
             Impacts.Sync(camPos, pixelsPerRadian, realDt);
             Shader.SetGlobalVector("_SV_SunColor", (Vector4)(new Color(1f, 0.97f, 0.93f, 1f) * Impacts.SunLight));
-            Shader.SetGlobalFloat("_SV_Exposure", Impacts.Exposure);
 
             _shipView.Root.SetPositionAndRotation((Ship.Position - camPos).ToVector3(), Ship.Rotation);
             // 조종석 시점: 우주선 전체(선체 · 불꽃 · 항해등 · 엔진 빛)를 숨긴다. 매 프레임 시점으로 정하므로 나오면 바로 다시 보인다.

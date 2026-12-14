@@ -54,7 +54,7 @@ Shader "SolarVoyage/Clouds"
                 float keep = _Fade;
                 if (_HitCount > 0) keep *= 1 - SV_Cleared(normalize(i.os));
                 float a = c * keep * _Opacity * smoothstep(0.0, 0.08, mu + 0.02);
-                return float4(col * _SV_Exposure, a); // 색은 a로 섞는다
+                return float4(col, a); // 색은 a로 섞는다
             }
             ENDHLSL
         }

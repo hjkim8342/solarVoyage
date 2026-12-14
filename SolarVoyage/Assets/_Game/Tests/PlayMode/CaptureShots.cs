@@ -172,6 +172,29 @@ namespace SolarVoyage.Tests
             _g.Weapons.Trigger(false, false);
         }
 
+        /// <summary>충돌의 빛: 실제 빠르기로 커지고 식는다 (닿고 나서 몇 초인지).</summary>
+        [UnityTest]
+        public IEnumerator AttackFlash()
+        {
+            yield return StartScenes();
+            foreach (var (target, choose, name, zoom, at) in new (string, System.Action<Weapons>, string, float, double[])[]
+            {
+                ("earth", Rock(1e4, 0), "90_flash_rock", 1f, new[] { 0.1, 1, 3, 8, 20, 60 }),
+                ("earth", Nuke, "91_flash_nuke", 0.375f, new[] { 0.1, 1, 2.5, 5, 12, 40 }),
+                ("earth", Drop("화성", 0), "92_flash_mars", 1.3f, new[] { 1.0, 60, 200, 600, 1500, 4000 }),
+                ("sat_301", Rock(1e4, 0), "93_flash_moon", 1f, new[] { 0.1, 1, 5, 15, 40, 100 }),
+            })
+            {
+                yield return Scene(target, choose, name, zoom);
+                var e = _g.System.Impacts.Events[0];
+                for (var i = 0; i < at.Length; i++)
+                {
+                    _g.Clock.JumpTo(e.Time + at[i]);
+                    yield return Settle($"{name}_{i}_{at[i]:0.0}s");
+                }
+            }
+        }
+
         [UnityTest]
         public IEnumerator AttackGas()
         {
@@ -199,6 +222,12 @@ namespace SolarVoyage.Tests
                 _g.Clock.JumpTo(nova.Time + nova.Scene.Swell + day * Units.Day);
                 _g.System.Update(_g.Clock.Seconds);
                 yield return Near(earth, 3, 0.2, 0, 0, 1f, $"89_nova_from_earth_{day * 100:0000}");
+                // 우주선은 성운보다 앞에 보여야 한다
+                var sun = _g.System.Sun;
+                _g.Rig.SetMode(ViewMode.Free, _g.Ship.Rotation, _g.Ship.Position, null);
+                _g.Rig.Zoom = 1;
+                _g.LookAt(sun);
+                yield return Settle($"89_nova_ship_{day * 100:0000}");
             }
         }
 

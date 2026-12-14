@@ -16,22 +16,28 @@ Shader "SolarVoyage/BlastJoin"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            TEXTURE2D_FLOAT(_SV_Depth); // 불투명한 것들의 깊이 (BlastPass가 넣는다)
+            float Eye(float2 uv)
+            {
+                float2 size;
+                _SV_Depth.GetDimensions(size.x, size.y);
+                float r = LOAD_TEXTURE2D(_SV_Depth, min(uv * size, size - 1)).r;
+                return r > 0 ? LinearEyeDepth(r, _ZBufferParams) : 1e18;
+            }
             TEXTURE2D(_SV_BlastTex); SAMPLER(sampler_SV_BlastTex);
             float4 _SV_BlastTex_TexelSize;
-            struct V { float4 cs : SV_POSITION; float4 sp : TEXCOORD0; };
+            struct V { float4 cs : SV_POSITION; };
             V vert(uint id : SV_VertexID)
             {
                 V o;
                 o.cs = float4(id == 1 ? 3 : -1, id == 2 ? 3 : -1, 0.5, 1);
-                o.sp = ComputeScreenPos(o.cs);
                 return o;
             }
-            float Eye(float2 uv) { float r = SampleSceneDepth(uv); return r > 0 ? LinearEyeDepth(r, _ZBufferParams) : 1e18; }
             float4 frag(V i) : SV_Target
             {
-                float2 uv = i.sp.xy / i.sp.w;
-                float2 size;
+                float2 full, size;
+                _SV_Depth.GetDimensions(full.x, full.y);
+                float2 uv = i.cs.xy / full;
                 _SV_BlastTex.GetDimensions(size.x, size.y);
                 float2 g = uv * size - 0.5, f = frac(g);
                 g = floor(g);

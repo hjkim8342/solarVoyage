@@ -119,7 +119,7 @@ Shader "SolarVoyage/Atmosphere"
                 float g = _MieG;
                 float phaseM = 3.0 / (8.0 * PI) * ((1 - g * g) * (1 + mu * mu)) / ((2 + g * g) * pow(max(1 + g * g - 2 * g * mu, 1e-4), 1.5));
                 float3 col = (sumR * _Rayleigh.xyz * phaseR + sumM * _Mie * phaseM * _MieColor.rgb) * _Intensity;
-                col *= SV_SunIntensity(center) * _SV_SunColor.rgb * _SV_Exposure;
+                col *= SV_SunIntensity(center) * _SV_SunColor.rgb;
                 return float4(col, 0);
             }
             ENDHLSL

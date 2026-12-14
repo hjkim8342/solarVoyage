@@ -55,7 +55,7 @@ Shader "SolarVoyage/Asteroids"
                 float r2 = dot(i.uv, i.uv);
                 if (r2 > 1) discard;
                 float g = exp(-r2 * 4);
-                return float4(float3(1.0, 0.93, 0.82) * g * i.b * _Intensity * _SV_Exposure, 0);
+                return float4(float3(1.0, 0.93, 0.82) * g * i.b * _Intensity, 0);
             }
             ENDHLSL
         }

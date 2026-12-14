@@ -59,7 +59,7 @@ Shader "SolarVoyage/Ring"
                 else
                     col = t.rgb * alpha * (1 - alpha) * 2.2 + t.rgb * 0.03;
                 col *= shadow * SV_SunIntensity(i.ws) * _SV_SunColor.rgb * _Brightness;
-                return float4(col * _SV_Exposure, alpha);
+                return float4(col, alpha);
             }
             ENDHLSL
         }
