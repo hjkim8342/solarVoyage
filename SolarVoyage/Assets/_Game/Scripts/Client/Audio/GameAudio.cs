@@ -17,7 +17,8 @@ namespace SolarVoyage.Client.Audio
 
         private readonly Transform _root;
         private readonly Dictionary<string, AudioClip> _clips = new();
-        private readonly AudioSource _music, _hum, _engine, _boost;
+        private readonly AudioSource _music, _hum, _engine, _boost, _laser, _rumble, _shot;
+        private float _laserLevel, _rumbleLevel;
         private readonly AudioClip[] _tracks;
         private int _track;
         private float _engineLevel, _boostLevel, _shipNear;
@@ -44,6 +45,12 @@ namespace SolarVoyage.Client.Audio
             _boost = Source("Ship Boost", Clip("ship_boost"), true);
             for (var i = 0; i < _voices.Length; i++)
                 _voices[i] = new Voice { Source = Source("Body " + i, null, true) };
+            _laser = Source("Laser", Clip("attack_laser"), true);
+            _rumble = Source("Rumble", Clip("attack_rumble"), true);
+            _shot = Source("Shot", null, false);
+            _shot.volume = 1;
+            _laser.Play();
+            _rumble.Play();
             _music.Play();
             _hum.Play();
             _engine.Play();
@@ -93,6 +100,24 @@ namespace SolarVoyage.Client.Audio
             UpdateMusic();
             UpdateShip(cameraToShip, engine, boosting, dt);
             UpdateBodies(views, camRotation, dt);
+        }
+
+        /// <summary>레이저를 쏘는 소리와, 충돌 뒤에 이어지는 무너지는 소리 (rumble 0 ~ 1).</summary>
+        public void UpdateAttack(bool lasing, float rumble, float dt)
+        {
+            var gain = SoundSettings.Gain(SoundGroup.Ship);
+            _laserLevel = Mathf.MoveTowards(_laserLevel, lasing ? 1 : 0, dt * 6);
+            _rumbleLevel = Mathf.MoveTowards(_rumbleLevel, rumble, dt * (rumble > _rumbleLevel ? 2.5f : 0.4f));
+            _laser.volume = gain * _laserLevel * 0.7f;
+            _rumble.volume = gain * _rumbleLevel;
+        }
+
+        /// <summary>한 번 나는 소리: 발사 · 등급별 충돌.</summary>
+        public void Play(string clip, float volume)
+        {
+            var c = Clip(clip);
+            if (c != null)
+                _shot.PlayOneShot(c, volume * SoundSettings.Gain(SoundGroup.Ship));
         }
 
         private void UpdateMusic()

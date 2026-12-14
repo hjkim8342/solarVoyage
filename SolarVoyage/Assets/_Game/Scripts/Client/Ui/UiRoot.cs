@@ -35,7 +35,7 @@ namespace SolarVoyage.Client.Ui
         private VisualElement _card, _cardRows;
         private Label _cardKind, _cardName, _cardEn, _cardDist, _cardLight;
         // 이동 · 시점 패널 (카드 아래)
-        private VisualElement _nav, _actApproach, _actOrbit, _actPlan;
+        private VisualElement _nav, _actApproach, _actOrbit, _actPlan, _actAttack;
         private Label _navTrip;
         private VisualElement _navMove, _navActions;
         private readonly Dictionary<ViewMode, VisualElement> _viewSeg = new();
@@ -47,6 +47,7 @@ namespace SolarVoyage.Client.Ui
         // 목록
         private ReplayUi _replay;
         private PlanUi _plan;
+        private AttackUi _attack;
         private Label _gravity;
         private VisualElement _prograde;
         private VisualElement _speedPanel;
@@ -134,6 +135,7 @@ namespace SolarVoyage.Client.Ui
             BuildHints(top);
             BuildList(top);
             _replay = new ReplayUi(top);
+            _attack = new AttackUi(top);
             _plan = new PlanUi(top);
             _toasts = Box(top, "toasts");
             _toasts.pickingMode = PickingMode.Ignore;
@@ -239,6 +241,7 @@ namespace SolarVoyage.Client.Ui
             _actApproach = Action(actions, "F", "가기", () => GameRoot.Instance.CmdApproach());
             _actOrbit = Action(actions, "G", "선회", () => GameRoot.Instance.CmdOrbit());
             _actPlan = Action(actions, "O", "궤도 계산", () => GameRoot.Instance.CmdPlan());
+            _actAttack = Action(actions, "C", "공격", () => GameRoot.Instance.CmdAttack());
             var vh = Box(_nav, "nav-head", "nav-head-view", "row");
             Text(vh, "caps", "시점");
             Key(vh, "V");
@@ -431,7 +434,7 @@ namespace SolarVoyage.Client.Ui
                 var t = g.System.Time;
                 var pos = body != null ? body.Position
                     : g.System.Sun.Position + (it.Minor >= 0 ? g.Catalog.HeliocentricPosition(it.Minor, t) : g.Comets.HeliocentricPosition(it.Comet, t));
-                dist.text = Fmt.Distance((pos - g.FocusPosition).Magnitude - (body?.Radius ?? 0));
+                dist.text = body is { Destroyed: true } ? "파괴됨" : Fmt.Distance((pos - g.FocusPosition).Magnitude - (body?.Radius ?? 0));
             }
             var sel = Selection.Body;
             r.EnableInClassList("selected", it.Group == null && ((body != null && body == sel) || (it.Belt != null && it.Belt == Selection.Belt)
@@ -554,6 +557,11 @@ namespace SolarVoyage.Client.Ui
             {
                 (new[] { ",", "." }, "배속 내림 / 올림 (최대 1분 = 1년)"),
                 (new[] { "/" }, "실시간으로"),
+            }),
+            ("공격", new[]
+            {
+                (new[] { "C" }, "공격 창 — 레이저 · 핵 · 소환. 표면을 누르면 맞을 곳을 정한다"),
+                (new[] { "Z" }, "발사 (레이저는 누르는 동안)"),
             }),
         };
 
@@ -744,7 +752,8 @@ namespace SolarVoyage.Client.Ui
                 _list.style.bottom = 24 + wh + 12; // 왼쪽 아래 상태창 바로 위까지
             _replay.Update(g);
             _plan.Update(g);
-            _where.style.display = g.ProbesOpen || g.PlanOpen && g.Replay == null ? DisplayStyle.None : DisplayStyle.Flex; // 궤도 계산 · 탐사선 창은 아래까지 쓴다
+            _attack.Update(g);
+            _where.style.display = g.ProbesOpen || (g.PlanOpen || g.AttackOpen) && g.Replay == null ? DisplayStyle.None : DisplayStyle.Flex; // 궤도 계산 · 탐사선 창은 아래까지 쓴다
             _toasts.EnableInClassList("high", g.Replay != null);
             _speedPanel.style.display = g.Replay != null ? DisplayStyle.None : DisplayStyle.Flex;
             _list.EnableInClassList("hidden", false);
@@ -768,8 +777,8 @@ namespace SolarVoyage.Client.Ui
             _date.text = Fmt.Date(c.JulianDate);
             _clock.text = Fmt.Clock(c.JulianDate);
             for (var i = 0; i < _warpTicks.Count; i++)
-                _warpTicks[i].EnableInClassList("on", i <= c.WarpIndex);
-            _warpLabel.text = Fmt.Warp(c.Warp);
+                _warpTicks[i].EnableInClassList("on", c.SceneWarp > 0 ? WorldTuning.WarpSteps[i] <= c.SceneWarp * 1.001 || i == 0 : i <= c.WarpIndex);
+            _warpLabel.text = c.SceneWarp > 0 ? Fmt.Warp(c.Warp) + "  ·  자동" : Fmt.Warp(c.Warp);
             _epochDot.EnableInClassList("estimated", !c.IsRealPosition);
             _epochLabel.text = c.IsRealPosition ? "실제 위치" : "추정 위치";
         }
@@ -936,6 +945,8 @@ namespace SolarVoyage.Client.Ui
             var selIsTarget = Selection.Body != null ? ship.Target == Selection.Body : Selection.Belt != null && ship.TargetBelt == Selection.Belt;
             _actApproach.EnableInClassList("on", ship.Autopilot == AutopilotMode.Approach && selIsTarget);
             _actPlan.EnableInClassList("on", g.PlanOpen || ship.Autopilot == AutopilotMode.Route);
+            _actAttack.EnableInClassList("on", g.AttackOpen);
+            _actAttack.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
             _actPlan.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
             _actOrbit.EnableInClassList("on", ship.Autopilot == AutopilotMode.Orbit && selIsTarget);
             _actOrbit.EnableInClassList("pulse", pulse && ship.Autopilot == AutopilotMode.None);

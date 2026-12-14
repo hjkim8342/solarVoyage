@@ -29,18 +29,15 @@ namespace SolarVoyage.Tests
             }
         }
 
-        public static SolarSystem System
+        public static SolarSystem System => _system ??= LoadSystem();
+
+        /// <summary>새로 만든 태양계 (공격처럼 상태가 바뀌는 시험용).</summary>
+        public static SolarSystem LoadSystem()
         {
-            get
-            {
-                if (_system != null)
-                    return _system;
-                var dir = Path.Combine(Application.streamingAssetsPath, "data");
-                _system = SolarSystem.Build(File.ReadAllText(Path.Combine(dir, "satellites.json")),
-                    File.ReadAllText(Path.Combine(dir, "minor_named.json")),
-                    PreciseEphemeris.Load(Path.Combine(dir, "ephemeris.bin")));
-                return _system;
-            }
+            var dir = Path.Combine(Application.streamingAssetsPath, "data");
+            return SolarSystem.Build(File.ReadAllText(Path.Combine(dir, "satellites.json")),
+                File.ReadAllText(Path.Combine(dir, "minor_named.json")),
+                PreciseEphemeris.Load(Path.Combine(dir, "ephemeris.bin")));
         }
     }
 }

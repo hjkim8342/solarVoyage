@@ -8,6 +8,7 @@ Shader "SolarVoyage/Glow"
         _MinPixels ("Min radius (px)", Float) = 40
         _Falloff ("Falloff", Float) = 3
         _SunDim ("Dim when the Sun is near", Float) = 0
+        _Pull ("Pull toward camera (radii)", Float) = 0
     }
     SubShader
     {
@@ -26,7 +27,7 @@ Shader "SolarVoyage/Glow"
             #include "SVCommon.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color;
-                float _WorldRadius, _MinPixels, _Falloff, _SunDim;
+                float _WorldRadius, _MinPixels, _Falloff, _SunDim, _Pull;
             CBUFFER_END
             struct A { float4 p : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 cs : SV_POSITION; float2 uv : TEXCOORD0; float scale : TEXCOORD1; };
@@ -42,6 +43,14 @@ Shader "SolarVoyage/Glow"
                 o.cs = c;
                 o.cs.xy += SV_PixelToClip(corner * px, c);
                 // 깊이: 중심 깊이로 (가려지면 사라진다). 뒤쪽 반은 태양 몸체가 가린다.
+                if (_Pull > 0)
+                {
+                    // 표면 위의 빛: 둥근 땅에 반쯤 묻히지 않게 깊이만 카메라 쪽으로 당긴다
+                    float rw = px * c.w / (abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y * 0.5) * _Pull;
+                    float d = length(center);
+                    float4 c2 = TransformWorldToHClip(center * max(1 - rw / d, 0.05));
+                    o.cs.z = c2.z / c2.w * c.w;
+                }
                 o.uv = corner;
                 o.scale = worldPx / px;
                 return o;

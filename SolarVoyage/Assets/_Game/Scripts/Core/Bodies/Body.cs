@@ -50,6 +50,27 @@ namespace SolarVoyage.Core.Bodies
         public Vec3d Velocity { get; internal set; }
         public Quaternion Orientation { get; internal set; } = Quaternion.identity;
 
+        /// <summary>공격으로 부서지는 시각 (09 문서). 안 부서지면 무한.</summary>
+        public double DestroyedAt { get; internal set; } = double.PositiveInfinity;
+        /// <summary>원래 궤도를 벗어나 있다 (지금 시각).</summary>
+        public bool Drifting { get; internal set; }
+        /// <summary>지금 부서져 있다. 위치는 파편 구름의 중심으로 계속 계산한다.</summary>
+        public bool Destroyed { get; internal set; }
+        private List<SolarVoyage.Core.Impact.FreeMotion> _free;
+
+        /// <summary>원래 궤도를 벗어나 있으면 그 움직임, 아니면 null.</summary>
+        public SolarVoyage.Core.Impact.FreeMotion FreeAt(double t)
+        {
+            if (_free != null)
+                for (var i = _free.Count - 1; i >= 0; i--)
+                    if (t >= _free[i].Since)
+                        return _free[i];
+            return null;
+        }
+
+        internal void AddFree(SolarVoyage.Core.Impact.FreeMotion m) => (_free ??= new()).Add(m);
+        internal void ClearFree() => _free = null;
+
         /// <summary>목록(트리) 순서용: 태양에서의 궤도 긴반지름 또는 부모에서의 거리 (m).</summary>
         public double SortKey { get; }
 

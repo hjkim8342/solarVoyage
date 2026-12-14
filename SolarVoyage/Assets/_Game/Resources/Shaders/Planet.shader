@@ -23,6 +23,9 @@ Shader "SolarVoyage/Planet"
         _RingTex ("Ring texture", 2D) = "black" {}
         _RingInner ("Ring inner (eq radii)", Float) = 0
         _RingOuter ("Ring outer (eq radii)", Float) = 0
+        _HitCount ("Hits", Float) = 0
+        _BurnCount ("Laser burns", Float) = 0
+        _Fluid ("Fluid: 1 gas, 2 star", Float) = 0
     }
     SubShader
     {
@@ -36,6 +39,7 @@ Shader "SolarVoyage/Planet"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "SVCommon.hlsl"
+            #include "Impact.hlsl"
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_NightTex); SAMPLER(sampler_NightTex);
@@ -73,7 +77,7 @@ Shader "SolarVoyage/Planet"
             Varyings vert(Attributes v)
             {
                 Varyings o;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                VertexPositionInputs p = GetVertexPositionInputs(_HitCount > 0 ? SV_DentVertex(v.positionOS.xyz) : v.positionOS.xyz);
                 VertexNormalInputs n = GetVertexNormalInputs(v.normalOS, v.tangentOS);
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
@@ -104,6 +108,12 @@ Shader "SolarVoyage/Planet"
                 float sun = SV_SunIntensity(i.positionWS);
 
                 float3 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).rgb * _Tint.rgb;
+                if (_Fluid > 0.5 && _HitCount > 0)
+                {
+                    float3 sw = SV_Swirl(normalize(i.positionOS));
+                    float2 su = float2(atan2(sw.z, sw.x) / (2 * PI) + 0.5, asin(clamp(sw.y, -1, 1)) / PI + 0.5);
+                    albedo = SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_MainTex, su, 0.5).rgb * _Tint.rgb;
+                }
                 if (_ProcNoise > 0)
                 {
                     float3 q = normalize(i.positionOS) * _NoiseScale;
@@ -123,7 +133,33 @@ Shader "SolarVoyage/Planet"
                     float3 q = normalize(i.positionOS);
                     float grain = SV_Fbm(q * 60) * 0.6 + SV_Fbm(q * 190) * 0.4; // 쌀알 무늬 (가까이서만)
                     limb *= lerp(1, 0.7 + grain * 0.6, near);
-                    return float4(albedo * lerp(_Emission, 1.9, near) * limb, 1);
+                    float3 col0 = albedo * lerp(_Emission, 1.9, near) * limb;
+                    if (_HitCount > 0)
+                    {
+                        // 맞은 별: 밝은 점, 표면을 따라 퍼지는 물결, 들끓는 얼룩
+                        for (int k = 0; k < (int)_HitCount; k++)
+                        {
+                            float d = SV_Angle(q, _HitDir[k].xyz);
+                            float x = d - _HitA[k].z;
+                            float wave = (sin(x * 34) * exp(-abs(x) * 5) + 0.6 * exp(-x * x * 160)) * _HitA[k].w;
+                            float boil = SV_Fbm(q * 13 + _HitB[k].z + _HitA[k].z * 2) * 2 - 1;
+                            float zone = exp(-pow(d / max(_HitB[k].x, 0.02), 2)) * saturate(_HitB[k].x * 20);
+                            col0 *= max(1 + wave * 0.9 + boil * zone * 1.3 * _HitA[k].y, 0.1);
+                            col0 += float3(2.6, 2.0, 1.5) * _HitA[k].y * (exp(-pow(d / clamp(_HitDir[k].w * 2, 0.012, 0.16), 2)) + 0.3 * exp(-d / clamp(_HitDir[k].w * 4, 0.03, 0.22)));
+                        }
+                    }
+                    return float4(col0 * _SV_Exposure, 1);
+                }
+
+                SV_Damage dmg = (SV_Damage)0;
+                if (_HitCount + _BurnCount > 0)
+                {
+                    dmg = SV_GetDamage(normalize(i.positionOS));
+                    float3 burnt = albedo * 0.16 + float3(0.012, 0.010, 0.009);
+                    if (_Airless > 0) albedo = lerp(albedo, albedo * 1.35 + 0.05, dmg.bright);
+                    albedo = lerp(albedo, burnt, dmg.scorch);
+                    float3 rock = float3(0.055, 0.045, 0.040) * (0.6 + SV_Fbm(normalize(i.positionOS) * 23) * 0.9);
+                    albedo = lerp(albedo, rock, dmg.melt);
                 }
 
                 float3 N = Ng;
@@ -134,6 +170,8 @@ Shader "SolarVoyage/Planet"
                     float3 B = cross(Ng, T) * i.tangentWS.w;
                     N = normalize(tn.x * T + tn.y * B + tn.z * Ng);
                 }
+
+                if (_HitCount > 0) N = normalize(N + TransformObjectToWorldDir(dmg.slope, false) / max(length(TransformObjectToWorldDir(normalize(i.positionOS), false)), 1e-6));
 
                 float ndlGeo = dot(Ng, L);
                 float ndl = dot(N, L);
@@ -161,13 +199,14 @@ Shader "SolarVoyage/Planet"
                 }
 
                 float3 col = albedo * diffuse * shadow * sun * _SV_SunColor.rgb;
+                col += albedo * SV_FlashLight(i.positionWS, N);
 
                 if (_Limb > 0)
                     col *= lerp(1, pow(max(mu, 0.02), 0.35), _Limb);
 
                 if (_SpecStrength > 0)
                 {
-                    float mask = SAMPLE_TEXTURE2D(_SpecTex, sampler_SpecTex, i.uv).r;
+                    float mask = SAMPLE_TEXTURE2D(_SpecTex, sampler_SpecTex, i.uv).r * (1 - dmg.melt) * (1 - dmg.scorch);
                     float3 H = normalize(L + V);
                     float spec = pow(saturate(dot(Ng, H)), 600) * 1.6 + pow(saturate(dot(Ng, H)), 60) * 0.05;
                     float fres = 0.04 + 0.96 * pow(1 - mu, 5);
@@ -177,7 +216,7 @@ Shader "SolarVoyage/Planet"
                 if (_NightStrength > 0)
                 {
                     float night = 1 - smoothstep(-0.12, 0.05, ndlGeo);
-                    float3 lights = SAMPLE_TEXTURE2D(_NightTex, sampler_NightTex, i.uv).rgb;
+                    float3 lights = SAMPLE_TEXTURE2D(_NightTex, sampler_NightTex, i.uv).rgb * (1 - max(dmg.melt, dmg.scorch));
                     col += lights * lights * night * _NightStrength * float3(1.0, 0.82, 0.55);
                 }
 
@@ -189,6 +228,7 @@ Shader "SolarVoyage/Planet"
                     col = lerp(col, col * (1 - _AtmoColor.a * 0.3) + _AtmoColor.rgb * _AtmoColor.a * 0.12 * saturate(ndlGeo) * sun, 0.5);
                 }
 
+                col += dmg.glow;
                 return float4(col * _SV_Exposure, 1);
             }
             ENDHLSL
@@ -203,7 +243,9 @@ Shader "SolarVoyage/Planet"
             #pragma vertex v
             #pragma fragment f
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            float4 v(float4 p : POSITION) : SV_POSITION { return TransformObjectToHClip(p.xyz); }
+            #include "SVCommon.hlsl"
+            #include "Impact.hlsl"
+            float4 v(float4 p : POSITION) : SV_POSITION { return TransformObjectToHClip(_HitCount > 0 ? SV_DentVertex(p.xyz) : p.xyz); }
             half4 f() : SV_Target { return 0; }
             ENDHLSL
         }

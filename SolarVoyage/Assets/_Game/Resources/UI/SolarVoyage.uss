@@ -438,3 +438,40 @@
     color: var(--warm); background-color: rgba(255, 180, 107, 0.10);
 }
 .route-better:hover { background-color: rgba(255, 180, 107, 0.22); }
+
+/* ── 공격 (C) ───────────────────────────── */
+.attack-tabs { margin: 2px 6px 8px 6px; flex-shrink: 0; }
+.attack-about { font-size: 12px; color: rgb(184, 197, 215); margin: 4px 10px 8px 10px; white-space: normal; flex-shrink: 0; }
+.attack-summon { flex-grow: 1; flex-shrink: 1; }
+.attack-body { flex-direction: row; justify-content: space-between; align-items: center; padding: 7px 12px; margin-bottom: 4px; }
+.attack-body.on, .route.on .seg { border-color: rgba(255, 140, 90, 0.8); }
+.attack-note { font-size: 11px; color: var(--dim); }
+.attack-size { flex-direction: row; align-items: center; justify-content: space-between; margin: 8px 0; }
+.attack-size-text { font-size: 14px; -unity-text-align: middle-center; flex-grow: 1; }
+.attack-foot { flex-shrink: 0; margin: 10px 8px 0 8px; }
+.attack-row { flex-direction: row; align-items: center; }
+.attack-key { font-size: 12px; color: var(--dim); width: 40px; }
+.attack-speeds { flex-grow: 1; }
+.attack-speed-text { font-size: 12px; color: rgb(184, 197, 215); margin: 6px 0 8px 40px; }
+.attack-meter { flex-direction: row; margin: 8px 0 6px 0; }
+.attack-step { flex-grow: 1; height: 5px; border-radius: 3px; margin-right: 4px; background-color: rgba(255, 255, 255, 0.10); }
+.attack-step.on.g1 { background-color: rgb(150, 205, 235); }
+.attack-step.on.g2 { background-color: rgb(250, 220, 130); }
+.attack-step.on.g3 { background-color: rgb(255, 170, 80); }
+.attack-step.on.g4 { background-color: rgb(255, 115, 70); }
+.attack-step.on.g5 { background-color: rgb(255, 70, 70); }
+.attack-grade { font-size: 15px; }
+.attack-ratio { font-size: 11px; color: var(--dim); margin-top: 3px; white-space: normal; }
+.attack-fire { flex-direction: row; background-color: rgba(255, 110, 70, 0.20); border-color: rgba(255, 130, 90, 0.65); }
+.attack-fire:hover { background-color: rgba(255, 110, 70, 0.36); }
+.attack-fire.firing { background-color: rgba(255, 90, 50, 0.60); }
+.attack-fire-text { margin-left: 8px; }
+.attack-undo { flex-direction: row; justify-content: center; flex-shrink: 0; margin: 8px 4px 2px 4px; }
+.attack-undo .plan-step { padding: 5px 10px; }
+.aim {
+    position: absolute; width: 26px; height: 26px; translate: -50% -50%;
+    border-width: 1.5px; border-color: rgba(255, 140, 100, 0.95); border-radius: 13px;
+    align-items: center; justify-content: center;
+}
+.aim-dot { width: 4px; height: 4px; border-radius: 2px; background-color: rgb(255, 150, 110); }
+.aim-text { position: absolute; left: 32px; font-size: 12px; color: rgb(255, 190, 160); white-space: nowrap; }

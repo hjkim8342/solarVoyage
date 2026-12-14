@@ -12,7 +12,22 @@ namespace SolarVoyage.Core.Time
     {
         public double Seconds { get; private set; }
         public int WarpIndex { get; private set; }
-        public double Warp => WorldTuning.WarpSteps[WarpIndex];
+        public double Warp => SceneWarp > 0 ? SceneWarp : WorldTuning.WarpSteps[WarpIndex];
+        /// <summary>공격 장면에 맞춘 자동 배속 (0 = 안 씀). 배속 키를 누르면 풀린다.</summary>
+        public double SceneWarp { get; set; }
+
+        /// <summary>자동 배속을 풀고 가장 가까운 단계에서 이어 간다.</summary>
+        private void LeaveScene()
+        {
+            if (SceneWarp <= 0)
+                return;
+            var best = 0;
+            for (var i = 1; i < WorldTuning.WarpSteps.Length; i++)
+                if (System.Math.Abs(System.Math.Log(WorldTuning.WarpSteps[i] / SceneWarp)) < System.Math.Abs(System.Math.Log(WorldTuning.WarpSteps[best] / SceneWarp)))
+                    best = i;
+            WarpIndex = best;
+            SceneWarp = 0;
+        }
 
         /// <summary>탐사선 재현에서 시간을 잠깐 멈춤.</summary>
         public bool Paused { get; set; }
@@ -50,9 +65,23 @@ namespace SolarVoyage.Core.Time
             return dt;
         }
 
-        public void WarpUp() => WarpIndex = System.Math.Min(WarpIndex + 1, WorldTuning.WarpSteps.Length - 1);
-        public void WarpDown() => WarpIndex = System.Math.Max(WarpIndex - 1, 0);
-        public void WarpReset() => WarpIndex = 0;
+        public void WarpUp()
+        {
+            LeaveScene();
+            WarpIndex = System.Math.Min(WarpIndex + 1, WorldTuning.WarpSteps.Length - 1);
+        }
+
+        public void WarpDown()
+        {
+            LeaveScene();
+            WarpIndex = System.Math.Max(WarpIndex - 1, 0);
+        }
+
+        public void WarpReset()
+        {
+            SceneWarp = 0;
+            WarpIndex = 0;
+        }
 
         /// <summary>서기 연도 (소수, 율리우스년 기준).</summary>
         public double YearDecimal => 2000.0 + Seconds / Units.Year;

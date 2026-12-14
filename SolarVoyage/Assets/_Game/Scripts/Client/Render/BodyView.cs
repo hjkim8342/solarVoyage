@@ -14,7 +14,12 @@ namespace SolarVoyage.Client.Render
         public Vector3 CameraRelative { get; private set; }
         public double Distance { get; private set; }
         /// <summary>부서져서 더는 천체로 그리지 않는다 (09 문서).</summary>
-        public bool Destroyed { get; private set; }
+        public bool Destroyed => Body.Destroyed;
+        /// <summary>부서지는 시각 뒤에도 부풀며 남아 있는 시간 (터지는 별, 초).</summary>
+        public double SwellSeconds { get; set; }
+        public Mesh SurfaceMesh { get; }
+        private readonly Vector3[] _rock;
+        private float _clouds01 = 1, _dust;
 
         private readonly GameObject _root;
         private readonly Transform _surface, _clouds, _atmo, _ring, _glow, _glow2;
@@ -32,6 +37,9 @@ namespace SolarVoyage.Client.Render
 
             var detail = body.Radius > 1_000_000 ? 256 : body.Radius > 200_000 ? 128 : 64;
             var mesh = Visual.Irregular ? MeshFactory.Rock(body.Id.GetHashCode()) : MeshFactory.Sphere(detail);
+            SurfaceMesh = mesh;
+            if (Visual.Irregular)
+                _rock = mesh.vertices;
             _surface = Child("Surface", mesh, _surfaceM = SurfaceMaterial(), out _surfaceR);
 
             if (!string.IsNullOrEmpty(Visual.Clouds))
@@ -123,11 +131,66 @@ namespace SolarVoyage.Client.Render
             m.SetFloat("_Airless", v.Kind == SurfaceKind.Airless ? 1 : 0);
             m.SetFloat("_Limb", v.Kind == SurfaceKind.Gas ? 1 : 0);
             m.SetColor("_AtmoColor", v.RimColor);
+            m.SetFloat("_Fluid", v.Kind == SurfaceKind.Star ? 2 : Core.Impact.ImpactMath.IsGas(Body) ? 1 : 0);
             m.SetFloat("_ProcNoise", v.ProcNoise);
             m.SetFloat("_NoiseScale", Visual.Irregular ? 3f : 6f);
             if (v.Kind == SurfaceKind.Star)
                 m.SetFloat("_Emission", 14f);
             return m;
+        }
+
+        /// <summary>이 방향(천체에 붙은 좌표)의 표면까지 거리 (m). 울퉁불퉁한 천체는 그 모양대로.</summary>
+        public double SurfaceAt(Vec3d local)
+        {
+            if (_rock == null)
+                return Body.Radius;
+            var d = local.ToVector3();
+            float best = -2, r = 1;
+            foreach (var v in _rock)
+            {
+                var m = v.magnitude;
+                var k = Vector3.Dot(v, d) / m;
+                if (k > best)
+                    (best, r) = (k, m);
+            }
+            return Body.Radius * r;
+        }
+
+        /// <summary>그리지 않게 (날아와 부딪힌 천체).</summary>
+        public void SetShown(bool on) => _root.SetActive(on);
+
+        /// <summary>공격 자국 (ImpactView가 매 프레임 계산). clouds = 남은 구름, dust = 하늘을 덮은 먼지 0 ~ 1.</summary>
+        public void SetDamage(int hits, Vector4[] dir, Vector4[] a, Vector4[] b, int burns, Vector4[] burn, Vector4[] heat, float clouds, float dust)
+        {
+            foreach (var m in new[] { _surfaceM, _cloudsM })
+            {
+                if (m == null)
+                    continue;
+                m.SetFloat("_HitCount", hits);
+                m.SetVectorArray("_HitDir", dir);
+                m.SetVectorArray("_HitA", a);
+                m.SetVectorArray("_HitB", b);
+            }
+            _surfaceM.SetFloat("_BurnCount", burns);
+            _surfaceM.SetVectorArray("_Burn", burn);
+            _surfaceM.SetVectorArray("_BurnHeat", heat);
+            _clouds01 = clouds;
+            if (_cloudsM != null)
+            {
+                _cloudsM.SetFloat("_Fade", clouds);
+                _surfaceM.SetFloat("_CloudShadow", 0.55f * clouds);
+            }
+            if (_atmoM != null && !Mathf.Approximately(dust, _dust))
+            {
+                // 먼지로 흐려진 하늘: 푸른 산란이 줄고 누런 먼지가 가득 찬다
+                _dust = dust;
+                var s = Visual.Atmosphere;
+                var r = (float)Body.Radius;
+                _atmoM.SetVector("_Rayleigh", s.Rayleigh * (r * Mathf.Lerp(1, 0.25f, dust)));
+                _atmoM.SetFloat("_Mie", Mathf.Max(s.Mie, 2e-6f) * r * Mathf.Lerp(1, 9f, dust));
+                _atmoM.SetFloat("_MieH", Mathf.Lerp(s.MieScaleHeight, 9000, dust) / r);
+                _atmoM.SetColor("_MieColor", Color.Lerp(s.MieColor, new Color(0.95f, 0.62f, 0.38f), dust));
+            }
         }
 
         private static Material AtmosphereMaterial(AtmosphereSpec a, float radius)
@@ -153,16 +216,20 @@ namespace SolarVoyage.Client.Render
             CameraRelative = rel.ToVector3();
             var radius = Body.EquatorialRadius;
             PixelRadius = Distance > radius ? (float)(System.Math.Asin(radius / Distance) * pixelsPerRadian) : 1e5f;
-            var visible = PixelRadius > 0.35f;
+            var gone = Body.Destroyed && time >= Body.DestroyedAt + SwellSeconds;
+            var swell = Body.Destroyed && !gone ? (float)((time - Body.DestroyedAt) / SwellSeconds) : 0;
+            var visible = PixelRadius > 0.35f && !gone;
             _root.transform.SetPositionAndRotation(CameraRelative, Body.Orientation);
             _surfaceR.enabled = visible;
             var eq = (float)Body.EquatorialRadius;
             var pol = (float)Body.PolarRadius;
             _surface.localScale = Visual.Irregular ? Vector3.one * (float)Body.Radius : new Vector3(eq, pol, eq);
+            if (swell > 0)
+                _surface.localScale *= 1 + 0.45f * swell * swell + 0.02f * Mathf.Sin(swell * 40) * swell; // 부풀며 울렁인다
 
             if (_clouds != null)
             {
-                _cloudsR.enabled = visible && PixelRadius > 2;
+                _cloudsR.enabled = visible && PixelRadius > 2 && _clouds01 > 0.01f;
                 _clouds.localScale = new Vector3(eq, pol, eq) * 1.0035f;
                 var offset = (float)(time / (_cloudPeriodDays * Units.Day) % 1.0);
                 _cloudsM.SetFloat("_Offset", offset);
@@ -172,7 +239,7 @@ namespace SolarVoyage.Client.Render
             {
                 var top = (float)(Body.Radius + Visual.Atmosphere.Height);
                 _atmo.localScale = Vector3.one * top;
-                _atmoR.enabled = PixelRadius > 1.5f;
+                _atmoR.enabled = visible && PixelRadius > 1.5f;
                 var inside = Distance < top;
                 _atmoM.SetFloat("_Inside", inside ? 1 : 0);
                 _atmoM.SetFloat("_Cull", inside ? 1 : 2);
@@ -180,12 +247,11 @@ namespace SolarVoyage.Client.Render
             if (_ring != null)
             {
                 _ring.localScale = Vector3.one * Visual.Ring.Outer;
-                _ringR.enabled = PixelRadius * Visual.Ring.Outer / eq > 1f;
+                _ringR.enabled = !Body.Destroyed && PixelRadius * Visual.Ring.Outer / eq > 1f;
             }
             if (_glow != null)
             {
-                _glowR.enabled = true;
-                _glow2R.enabled = true;
+                _glowR.enabled = _glow2R.enabled = !gone;
             }
         }
 
@@ -233,7 +299,7 @@ namespace SolarVoyage.Client.Render
             ShowMoonOrbit = b.Kind == BodyKind.Moon && label && (b.Radius >= 50_000 || isSel);
 
             DotRadius = 0;
-            if (!Shown || b.Kind == BodyKind.Star || PixelRadius >= 3f)
+            if (!Shown || b.Destroyed || b.Kind == BodyKind.Star || PixelRadius >= 3f)
                 return;
             var sunDistAu = System.Math.Max(b.Position.Magnitude / Units.AU, 0.05);
             var ratio = b.Radius / System.Math.Max(Distance, 1);

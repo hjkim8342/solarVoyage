@@ -277,12 +277,19 @@ namespace SolarVoyage.Core.Flight
             return System.Math.Clamp(s * 1.05, Units.Year, 5 * Units.Year);
         }
 
+        private static bool Broken(Body b) => b != null && (b.Destroyed || b.Drifting);
+
         // ── 계산 ──
 
         /// <summary>네 가지 길을 모두 계산한다.</summary>
         public List<Route> Plan(System.Threading.CancellationToken cancel = default)
         {
             var list = new List<Route> { Straight() };
+            if (_sun.Destroyed || Broken(_target) || Broken(_goal) || Broken(_start.Origin))
+            {
+                list.Add(new Route { Kind = RouteKind.Transfer, Target = _target, Problem = "부서졌거나 궤도를 벗어난 천체가 있어 계산할 수 없습니다" });
+                return list;
+            }
             if (_goal == _sun || _goal == _start.Origin)
             {
                 var why = _goal == _sun ? "태양은 직선으로만 갈 수 있습니다" : "이미 이 천체 곁에 있습니다 — G로 선회하세요";

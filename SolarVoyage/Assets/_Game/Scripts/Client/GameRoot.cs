@@ -80,6 +80,12 @@ namespace SolarVoyage.Client
         /// <summary>궤도 계산 (O).</summary>
         public FlightPlan Plan { get; private set; }
         public bool PlanOpen { get; set; }
+        /// <summary>공격 (C 창 · Z 발사).</summary>
+        public Weapons Weapons { get; private set; }
+        public bool AttackOpen { get; set; }
+        /// <summary>공격 창의 발사 단추를 누르고 있는 동안.</summary>
+        public bool FireButton { get; set; }
+        public ImpactView Impacts { get; private set; }
         public Transform World => _world;
         /// <summary>화면의 중심: 내 우주선, 재현 중에는 탐사선.</summary>
         public Vec3d FocusPosition => Replay?.Position ?? Ship.Position;
@@ -89,9 +95,10 @@ namespace SolarVoyage.Client
         public void StartReplay(Probe p)
         {
             EndReplay();
+            System.Impacts.SetSuspended(true); // 과거의 일이다: 모든 천체가 멀쩡하다
             Replay = new ProbeReplay(this, p);
             ProbesOpen = true;
-            ListOpen = PlanOpen = false;
+            ListOpen = PlanOpen = AttackOpen = false;
         }
 
         public void ExitReplay()
@@ -108,6 +115,7 @@ namespace SolarVoyage.Client
             if (r == null)
                 return;
             Replay = null;
+            System.Impacts.SetSuspended(false);
             r.Exit();
             Ship.Step(default, 0f, 0, System);
         }
@@ -150,6 +158,7 @@ namespace SolarVoyage.Client
         private bool _leftPressed, _dragging;
         private float _fpsAccum;
         private int _fpsFrames;
+        private bool _fireButtonWas;
 
         /// <summary>그리는 화면 높이 (화면 캡처 중이면 그 텍스처 높이).</summary>
         public float ViewHeight => Cam != null && Cam.targetTexture != null ? Cam.targetTexture.height : Screen.height;
@@ -198,6 +207,8 @@ namespace SolarVoyage.Client
 
             Plan = new FlightPlan(this);
             SpawnAtEarth();
+            Weapons = new Weapons(this);
+            Impacts = new ImpactView(this);
             // 갈 수 있는 끝: 목록의 어떤 천체 · 혜성이든 언제 가도 닿게 (가장 먼 원일점까지)
             Ship.BoundaryRadius = WorldTuning.BoundaryFor(global::System.Math.Max(Catalog.FarthestAphelion(), Comets.FarthestAphelion()));
             if (FindFirstObjectByType<UiRoot>() == null)
@@ -304,14 +315,14 @@ namespace SolarVoyage.Client
         public void CmdList()
         {
             ListOpen = !ListOpen;
-            if (ListOpen) ProbesOpen = PlanOpen = false;
+            if (ListOpen) ProbesOpen = PlanOpen = AttackOpen = false;
         }
 
         /// <summary>P: 탐사선 목록 · 사건 목록.</summary>
         public void CmdProbes()
         {
             ProbesOpen = !ProbesOpen;
-            if (ProbesOpen) ListOpen = PlanOpen = false;
+            if (ProbesOpen) ListOpen = PlanOpen = AttackOpen = false;
         }
 
         /// <summary>O: 궤도 계산 창. 왼쪽 창은 하나만 연다.</summary>
@@ -322,9 +333,19 @@ namespace SolarVoyage.Client
             PlanOpen = !PlanOpen;
             if (!PlanOpen)
                 return;
-            ListOpen = ProbesOpen = false;
+            ListOpen = ProbesOpen = AttackOpen = false;
             if (Selection.Body == null)
                 Notices.Show("갈 천체를 고르면 길을 계산합니다");
+        }
+
+        /// <summary>C: 공격 창.</summary>
+        public void CmdAttack()
+        {
+            if (Replay != null)
+                return;
+            AttackOpen = !AttackOpen;
+            if (AttackOpen)
+                ListOpen = ProbesOpen = PlanOpen = false;
         }
 
         /// <summary>J: 중력 비행 켜기 / 끄기.</summary>
@@ -394,6 +415,7 @@ namespace SolarVoyage.Client
             }
 
             var input = InputDisabled ? default : ReadInput();
+            Weapons.UpdateWarp();
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
             StepFocus(input, realDt, gameDt);
@@ -406,6 +428,7 @@ namespace SolarVoyage.Client
         /// <summary>테스트용: 프레임을 기다리지 않고 한 단계 진행 + 그리기 준비.</summary>
         public void StepForCapture(ShipInput input, float realDt)
         {
+            Weapons.UpdateWarp();
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
             StepFocus(input, realDt, gameDt);
@@ -515,6 +538,10 @@ namespace SolarVoyage.Client
             if (Ship.Propulsion == Propulsion.PresentDay && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame))
                 Notices.Show("현재 기술에는 부스트가 없습니다 — B로 성간 추진");
             if (kb.oKey.wasPressedThisFrame) CmdPlan();
+            if (kb.cKey.wasPressedThisFrame) CmdAttack();
+            var button = FireButton && !_fireButtonWas;
+            _fireButtonWas = FireButton;
+            Weapons.Trigger(kb.zKey.wasPressedThisFrame || button, kb.zKey.isPressed || FireButton);
             if (kb.jKey.wasPressedThisFrame) CmdGravity();
             if (kb.fKey.wasPressedThisFrame) CmdApproach();
             if (kb.gKey.wasPressedThisFrame) CmdOrbit();
@@ -616,6 +643,8 @@ namespace SolarVoyage.Client
 
         private void PickAt(Vector2 screen)
         {
+            if (AttackOpen && Replay == null && Weapons.TryAim(Cam.ScreenPointToRay(screen)))
+                return;
             BodyView best = null;
             foreach (var v in Views)
             {
@@ -661,20 +690,23 @@ namespace SolarVoyage.Client
             var sunRel = (System.Sun.Position - camPos).ToVector3();
             Shader.SetGlobalVector("_SV_SunPos", sunRel);
             Shader.SetGlobalFloat("_SV_SunRadius", (float)System.Sun.Radius);
-            Shader.SetGlobalVector("_SV_SunColor", new Vector4(1f, 0.97f, 0.93f, 1f));
-            Shader.SetGlobalFloat("_SV_Exposure", 1f);
+            Impacts.Sync(camPos, pixelsPerRadian, realDt);
+            Shader.SetGlobalVector("_SV_SunColor", (Vector4)(new Color(1f, 0.97f, 0.93f, 1f) * Impacts.SunLight));
+            Shader.SetGlobalFloat("_SV_Exposure", Impacts.Exposure);
 
             _shipView.Root.SetPositionAndRotation((Ship.Position - camPos).ToVector3(), Ship.Rotation);
             // 조종석 시점: 우주선 전체(선체 · 불꽃 · 항해등 · 엔진 빛)를 숨긴다. 매 프레임 시점으로 정하므로 나오면 바로 다시 보인다.
             _shipView.Root.gameObject.SetActive(Replay == null && !Rig.Cockpit && Rig.DistanceToShip < 2e6);
             _shipView.SetLight(NearestView(), camPos);
+            Weapons.Render(camPos, _shipView, Impacts, realDt);
+            Sound.UpdateAttack(Weapons.Lasing, Impacts.Rumble, realDt);
             _shipView.SetThrust(EngineLevel(), Ship.Boosting, Braking, Ship.Turning, realDt);
             Sound.Update(Views, Rig.Rotation, Replay != null ? 1e12 : (Ship.Position - camPos).Magnitude, EngineLevel(), Ship.Boosting, realDt);
             var sunToShip = (FocusPosition - System.Sun.Position).Normalized.ToVector3();
             _sunLight.transform.rotation = Quaternion.LookRotation(sunToShip);
             var au = (float)((FocusPosition - System.Sun.Position).Magnitude / Units.AU);
             _sunLight.intensity = 1.6f * Mathf.Clamp(Mathf.Pow(Mathf.Max(au, 0.05f), -0.5f), 0.3f, 2f);
-            _sunLight.color = new Color(1f, 0.97f, 0.93f);
+            _sunLight.color = new Color(1f, 0.97f, 0.93f) * Impacts.SunLight;
 
             _sky.Draw();
             if (Overlay)
@@ -694,6 +726,8 @@ namespace SolarVoyage.Client
                 foreach (var v in Views)
                 {
                     var b = v.Body;
+                    if (b.Destroyed || b.FreeAt(t) != null || b.Parent is { Destroyed: true })
+                        continue; // 원래 궤도를 벗어났다
                     if (b == Selection.Body)
                         _orbits.AddOrbit(b, t, camPos, OrbitLines.SelectedColor);
                     else if (b.Kind == BodyKind.Planet)

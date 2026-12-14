@@ -25,6 +25,7 @@ Shader "SolarVoyage/Asteroids"
             StructuredBuffer<float4> _Positions; // xyz = 태양 중심 위치 (m), w = 절대 등급 H
             float3 _CamHelioHi, _CamHelioLo;      // 카메라 태양 중심 위치 (hi + lo)
             float _Intensity, _PixelRadius;
+            float _SV_ShellRadius; // 터진 태양의 껍질 (m, 0 = 없음)
             struct V { float4 cs : SV_POSITION; float2 uv : TEXCOORD0; float b : TEXCOORD1; };
             static const float2 Corners[6] = { float2(-1,-1), float2(1,-1), float2(1,1), float2(-1,-1), float2(1,1), float2(-1,1) };
             V vert(uint id : SV_VertexID)
@@ -46,7 +47,7 @@ Shader "SolarVoyage/Asteroids"
                 o.cs.xy += SV_PixelToClip(corner * px, c);
                 o.uv = corner;
                 o.b = min(b, 6) * 0.45;
-                if (b < 0.0004) o.cs = float4(0, 0, -10, 1); // 너무 어두우면 버림
+                if (b < 0.0004 || length(p.xyz) < _SV_ShellRadius) o.cs = float4(0, 0, -10, 1); // 너무 어두우면 버림
                 return o;
             }
             float4 frag(V i) : SV_Target

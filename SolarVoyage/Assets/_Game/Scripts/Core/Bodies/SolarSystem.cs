@@ -50,6 +50,11 @@ namespace SolarVoyage.Core.Bodies
         public string SatelliteSource { get; private set; }
         public double Time { get; private set; } = double.NaN;
 
+        /// <summary>공격 · 충돌 기록 (09 문서).</summary>
+        public Impact.ImpactSystem Impacts { get; }
+
+        private SolarSystem() => Impacts = new Impact.ImpactSystem(this);
+
         private readonly Dictionary<string, Body> _byId = new();
         private PreciseEphemeris _precise;
 
@@ -267,6 +272,17 @@ namespace SolarVoyage.Core.Bodies
             var dt = double.IsNaN(Time) ? 0 : t - Time;
             foreach (var b in Bodies)
             {
+                b.Destroyed = t >= b.DestroyedAt;
+                var free = b.FreeAt(t);
+                b.Drifting = free != null || b.Parent is { Drifting: true };
+                if (free != null)
+                {
+                    free.At(t, out var fr, out var fv);
+                    b.Position = fr;
+                    b.Velocity = fv;
+                    b.Orientation = b.Rotation.Orientation(b, t);
+                    continue;
+                }
                 var pos = b.Parent == null ? b.Orbit.RelativePosition(t) : b.Parent.Position + b.Orbit.RelativePosition(t);
                 if (dt != 0 && System.Math.Abs(dt) < 3600)
                     b.Velocity = (pos - b.Position) / dt;
@@ -276,11 +292,27 @@ namespace SolarVoyage.Core.Bodies
                 b.Orientation = b.Rotation.Orientation(b, t);
             }
             Time = t;
+            Impacts.MoveGhosts(t);
+        }
+
+        /// <summary>천체의 궤도가 바뀐 뒤 같은 시각을 다시 계산한다.</summary>
+        internal void Refresh()
+        {
+            if (double.IsNaN(Time))
+                return;
+            var t = Time;
+            Time = double.NaN;
+            Update(t);
         }
 
         /// <summary>태양 중심 속도 (수치 미분, 1초).</summary>
         public static Vec3d VelocityAt(Body b, double t)
         {
+            if (b.FreeAt(t) is { } free)
+            {
+                free.At(t, out _, out var v);
+                return v;
+            }
             var p1 = AbsolutePosition(b, t + 0.5);
             var p0 = AbsolutePosition(b, t - 0.5);
             return p1 - p0;
@@ -291,7 +323,14 @@ namespace SolarVoyage.Core.Bodies
         {
             var p = Vec3d.Zero;
             for (var x = b; x != null; x = x.Parent)
+            {
+                if (x.FreeAt(t) is { } free)
+                {
+                    free.At(t, out var r, out _);
+                    return p + r;
+                }
                 p += x.Orbit.RelativePosition(t);
+            }
             return p;
         }
 

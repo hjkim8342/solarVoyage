@@ -44,6 +44,9 @@ namespace SolarVoyage.Core.Flight
             }
         }
 
+        /// <summary>끌어당기는 세기. 부서져 흩어진 천체는 거의 끌지 않는다.</summary>
+        private static double Pull(Body b, double t) => t >= b.DestroyedAt ? b.Gm * 1e-6 : b.Gm;
+
         public double Influence(Body b) => _influence[b];
 
         private static Vec3d Pos(Body b, double t) => SolarSystem.AbsolutePosition(b, t);
@@ -53,6 +56,11 @@ namespace SolarVoyage.Core.Flight
             var v = Vec3d.Zero;
             for (; b.Parent != null; b = b.Parent)
             {
+                if (b.FreeAt(t) is { } free)
+                {
+                    free.At(t, out _, out var fv);
+                    return v + fv;
+                }
                 var h = System.Math.Min(30, b.Orbit.Period / 5000);
                 v += (b.Orbit.RelativePosition(t + h) - b.Orbit.RelativePosition(t - h)) / (2 * h);
             }
@@ -101,8 +109,8 @@ namespace SolarVoyage.Core.Flight
             {
                 var rp = Pos(p, s.T) - at;
                 var d = rp - s.R;
-                double dm = d.Magnitude, pm = rp.Magnitude;
-                a += d * (p.Gm / (dm * dm * dm)) - rp * (p.Gm / (pm * pm * pm));
+                double dm = d.Magnitude, pm = rp.Magnitude, gm = Pull(p, s.T);
+                a += d * (gm / (dm * dm * dm)) - rp * (gm / (pm * pm * pm));
                 if (p.Parent != s.Center)
                     continue;
                 var fastest = speed + 1.5 * System.Math.Sqrt(s.Center.Gm / pm);
@@ -136,7 +144,7 @@ namespace SolarVoyage.Core.Flight
 
         private Body Step(ref GravityState s, double end, Vec3d thrust, double angle, double atLeast)
         {
-            var mu = s.Center.Gm;
+            var mu = Pull(s.Center, s.T);
             double rm = s.R.Magnitude, surface = Surface(s.Center);
             if (rm <= surface * (1 + 1e-9) + 0.5 && Vec3d.Dot(s.V, s.R) <= 0 && Vec3d.Dot(thrust, s.R) / rm < mu / (rm * rm))
             {

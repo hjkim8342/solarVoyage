@@ -5,6 +5,7 @@ using SolarVoyage.Client;
 using SolarVoyage.Client.Audio;
 using SolarVoyage.Core.Bodies;
 using SolarVoyage.Core.Flight;
+using SolarVoyage.Core.Impact;
 using SolarVoyage.Core.Math;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -68,6 +69,225 @@ namespace SolarVoyage.Tests
             _g.Rig.Orbit = new Vector2(14, _g.Ship.Rotation.eulerAngles.y + 140);
             _g.StepForCapture(default, 0.02f);
             yield return Shot("53_ship_brake");
+        }
+
+        /// <summary>공격 장면 (09 문서): 천체 앞에 서서 쏘고, 장면의 여러 시각을 찍는다. zoom = 선택 시점 거리 배수.</summary>
+        private IEnumerator Scene(string target, System.Action<Weapons> choose, string name, float zoom, params double[] at)
+        {
+            var b = _g.FindOrAdd(target);
+            _g.System.Impacts.RestoreAll();
+            _g.Clock.JumpTo(_t0);
+            _g.System.Update(_t0);
+            Selection.Select(b);
+            var toSun = b.Kind == BodyKind.Star ? new Vec3d(1, 0, 0.2).Normalized : (_g.System.Sun.Position - b.Position).Normalized;
+            var side = Vec3d.Cross(Vec3d.Up, toSun).Normalized;
+            _g.Ship.CancelAutopilot();
+            _g.Ship.Teleport(b.Position + (toSun * 0.8 + side * 0.6 + Vec3d.Up * 0.15).Normalized * System.Math.Max(b.Radius * 3, 400), Quaternion.LookRotation(side.ToVector3(), Vector3.up));
+            _g.Ship.StopHere(_g.System);
+            _g.Rig.SetMode(ViewMode.Selected, _g.Ship.Rotation, _g.Ship.Position, b);
+            _g.Rig.PivotZoom = zoom;
+            _g.Rig.Orbit += new Vector2(0, 12);
+            for (var i = 0; i < 3; i++) { _g.StepForCapture(default, 0.0001f); yield return null; }
+            choose(_g.Weapons);
+            _g.Weapons.Fire();
+            var e = _g.System.Impacts.Events[0];
+            TestContext.WriteLine($"{name}: {e.Grade}등급 비율 {e.Ratio:E2} 크레이터 {e.CraterRadius:0} m, 장면 {e.Scene.Length:0} s, 흩어짐 {e.Scene.Burst:0} m/s");
+            _g.Rig.Orbit += zoom < 0.5f ? new Vector2(1.2f, -1.5f) : new Vector2(14, -30); // 조금 옆에서
+            foreach (var x in at)
+            {
+                _g.Clock.SceneWarp = 0;
+                _g.Clock.JumpTo(x < 0 ? e.Time + (e.Time - e.Launch) * x : e.Time + e.Scene.Length * x);
+                yield return Settle($"{name}_{(x < 0 ? "a" : "b")}{System.Math.Abs(x) * 1000:0000}");
+            }
+        }
+
+        private double _t0;
+
+        private static System.Action<Weapons> Nuke => w => w.Kind = AttackKind.Nuke;
+
+        private static System.Action<Weapons> Drop(string name, int speed) => w =>
+        {
+            w.Kind = AttackKind.Summon;
+            w.Chosen = w.Catalog.Find(x => x.Name == name);
+            w.SpeedIndex = speed;
+        };
+
+        private static System.Action<Weapons> Rock(double diameter, int speed) => w =>
+        {
+            w.Kind = AttackKind.Summon;
+            w.Chosen = null;
+            w.StepSize(System.Array.IndexOf(Weapons.Sizes, diameter) - w.SizeIndex);
+            w.SpeedIndex = speed;
+        };
+
+        private IEnumerator StartScenes()
+        {
+            yield return Load();
+            _t0 = _g.Clock.Seconds;
+            _g.UiHidden = true; _g.Overlay = false; _g.Labels = false;
+            for (var i = 0; i < 60; i++) yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator AttackSmall()
+        {
+            yield return StartScenes();
+            yield return Scene("earth", Nuke, "60_nuke_earth", 1f, 0.004, 0.1);
+            yield return Scene("earth", Nuke, "61_nuke_near", 0.375f, 0.002, 0.03, 0.15, 0.5, 1.0);
+            yield return Scene("sat_301", Nuke, "62_nuke_moon", 0.5001f, 0.005, 0.1, 0.4, 2.0);
+            yield return Scene("mp_101955", Nuke, "63_nuke_bennu", 1f, -0.3, 0.004, 0.05, 0.15, 0.4, 1.0);
+            // 레이저
+            _g.System.Impacts.RestoreAll();
+            var earth = _g.System.Find("earth");
+            foreach (var (id, name) in new[] { ("earth", "64_laser_earth"), ("mp_101955", "65_laser_bennu") })
+            {
+                var b = _g.System.Find(id);
+                Selection.Select(b);
+                _g.Rig.SetMode(ViewMode.Free, _g.Ship.Rotation, _g.Ship.Position, null);
+                var toSun = (_g.System.Sun.Position - b.Position).Normalized;
+                var pos = b.Position + (toSun + Vec3d.Cross(Vec3d.Up, toSun) * 0.7).Normalized * System.Math.Max(b.Radius * 3, 900);
+                _g.Ship.Teleport(pos, Quaternion.LookRotation((b.Position - pos).ToVector3().normalized, Vector3.up));
+                _g.Ship.StopHere(_g.System);
+                _g.Rig.Zoom = 1.2f;
+                _g.LookAt(b);
+                _g.Rig.Orbit += new Vector2(6, 14);
+                _g.Weapons.Kind = AttackKind.Laser;
+                for (var i = 0; i < 30; i++)
+                {
+                    _g.Weapons.Trigger(i == 0, true);
+                    _g.StepForCapture(new ShipInput { Yaw = 0 }, 0.05f);
+                    yield return null;
+                }
+                _g.Weapons.Trigger(false, true);
+                yield return Settle(name);
+            }
+            _g.UiHidden = false; _g.Labels = true; _g.Overlay = true;
+            _g.CmdAttack();
+            Selection.Select(earth);
+            _g.Weapons.Kind = AttackKind.Summon;
+            _g.Weapons.Chosen = _g.Weapons.Catalog.Find(x => x.Name == "화성");
+            _g.Weapons.SpeedIndex = 1;
+            yield return Near(earth, 3, 0.8, 0, 0, 1f, "66_ui_attack");
+            Assert.AreEqual(5, _g.Weapons.Predict().grade);
+            _g.Weapons.Trigger(false, false);
+        }
+
+        [UnityTest]
+        public IEnumerator AttackGas()
+        {
+            yield return StartScenes();
+            yield return Scene("jupiter", Rock(1e5, 0), "80_jup_100km", 0.8f, 0.03, 0.3, 1.5);
+            yield return Scene("jupiter", Drop("지구", 0), "81_jup_earth", 1f, 0.03, 0.15, 0.6);
+            yield return Scene("jupiter", Drop("토성", 0), "82_jup_saturn", 1.2f, 0.03, 0.15, 0.6);
+            yield return Scene("jupiter", Drop("토성", 1), "83_jup_boom", 1.6f, 0.02, 0.08, 0.2, 0.5, 1.0);
+            yield return Scene("sun", Drop("지구", 0), "84_sun_earth", 1f, 0.05, 0.3);
+            yield return Scene("sun", Drop("목성", 0), "85_sun_jup", 1f, 0.05, 0.3);
+            yield return Scene("sun", Drop("적색왜성", 0), "86_sun_dwarf", 1.2f, -0.1, 0.05, 0.3);
+            yield return Scene("sun", Drop("적색왜성", 1), "87_nova", 1.6f, 0.0002);
+            foreach (var (d, zoom) in new[] { (0.00045, 1.6f), (0.0008, 1.6f), (0.00095, 1.6f), (0.002, 2.5f), (0.005, 4f), (0.02, 14f), (0.08, 45f), (0.25, 130f), (0.6, 300f), (1.0, 480f) })
+            {
+                var e = _g.System.Impacts.Events[0];
+                _g.Clock.SceneWarp = 0;
+                _g.Clock.JumpTo(e.Time + e.Scene.Length * d);
+                _g.Rig.PivotZoom = zoom;
+                yield return Settle($"88_nova_{d * 100000:000000}");
+            }
+            // 지구에서 본 모습
+            var earth = _g.System.Find("earth");
+            var nova = _g.System.Impacts.Nova;
+            foreach (var day in new[] { 0.01, 0.3, 6.0 })
+            {
+                _g.Clock.JumpTo(nova.Time + nova.Scene.Swell + day * Units.Day);
+                _g.System.Update(_g.Clock.Seconds);
+                yield return Near(earth, 3, 0.2, 0, 0, 1f, $"89_nova_from_earth_{day * 100:0000}");
+            }
+        }
+
+        /// <summary>발사부터 장면 끝까지 실제 시간으로 흘려 본다: 자동 배속, 카메라, 되돌리기.</summary>
+        [UnityTest]
+        public IEnumerator AttackFlow()
+        {
+            yield return StartScenes();
+            foreach (var (target, choose, real) in new (string, System.Action<Weapons>, int)[]
+                { ("sat_301", Nuke, 60), ("earth", Drop("화성", 1), 70), ("sun", Drop("적색왜성", 1), 105) })
+            {
+                yield return Scene(target, choose, "flow_" + target, 1.2f);
+                var e = _g.System.Impacts.Events[0];
+                double hit = -1, end = -1;
+                for (var i = 0; i < real * 30; i++)
+                {
+                    _g.StepForCapture(default, 1 / 30f);
+                    if (hit < 0 && _g.Clock.Seconds >= e.Time) hit = i / 30.0;
+                    if (end < 0 && _g.Clock.Seconds >= e.Time + e.Scene.Length) end = i / 30.0;
+                    if (i % 300 == 0)
+                        TestContext.WriteLine($"FLOW {target} {i / 30} s: 닿은 뒤 {_g.Clock.Seconds - e.Time:0} s, 배속 {_g.Clock.SceneWarp:0.0}, 거리 {_g.Rig.PivotZoom:0.0}");
+                    if (i % 4 == 0) yield return null;
+                }
+                TestContext.WriteLine($"FLOW {target}: 닿기까지 {hit:0.0} s, 장면 끝 {end:0.0} s");
+                Assert.Greater(hit, 0);
+                Assert.Greater(end, hit);
+                _g.System.Impacts.RestoreAll();
+                _g.StepForCapture(default, 1 / 30f);
+                Assert.IsFalse(_g.System.Find(target).Destroyed);
+            }
+        }
+
+        /// <summary>무거운 공격 장면의 그리기 시간 (1920×1080, GPU가 끝날 때까지). 60프레임 = 16.7 ms.</summary>
+        [UnityTest]
+        public IEnumerator AttackPerf()
+        {
+            yield return StartScenes();
+            foreach (var (target, choose, zoom, at) in new (string, System.Action<Weapons>, float, double[])[]
+            {
+                ("earth", Drop("화성", 0), 1.3f, new[] { -0.5, 0.06, 0.5, 1.2 }),
+                ("earth", Drop("화성", 1), 1.5f, new[] { 0.025, 0.08, 0.25, 1.0 }),
+                ("jupiter", Drop("토성", 1), 1.6f, new[] { 0.08, 0.5 }),
+                ("sun", Drop("적색왜성", 0), 1.2f, new[] { 0.05, 0.3 }),
+                ("sat_301", Rock(1e4, 0), 0.7f, new[] { 0.02, 0.5 }),
+                ("sun", Drop("적색왜성", 1), 1.6f, new[] { 0.0005, 0.002, 0.02, 0.6 }),
+            })
+            {
+                yield return Scene(target, choose, "perf", zoom);
+                var e = _g.System.Impacts.Events[0];
+                foreach (var x in at)
+                {
+                    _g.Clock.SceneWarp = 0;
+                    _g.Clock.JumpTo(x < 0 ? e.Time + (e.Time - e.Launch) * x : e.Time + e.Scene.Length * x);
+                    for (var i = 0; i < 4; i++) { _g.StepForCapture(default, 0.0001f); yield return null; }
+                    var rt = new RenderTexture(1920, 1080, 24);
+                    var tex = new Texture2D(1, 1, TextureFormat.RGB24, false);
+                    _g.Cam.targetTexture = rt;
+                    RenderTexture.active = rt;
+                    double cpu = 0, all = 0;
+                    const int n = 12;
+                    for (var i = -3; i < n; i++)
+                    {
+                        var w = System.Diagnostics.Stopwatch.StartNew();
+                        _g.StepForCapture(default, 0.0001f);
+                        var c = w.Elapsed.TotalMilliseconds;
+                        _g.Cam.Render();
+                        RenderTexture.active = rt;
+                        tex.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+                        if (i >= 0) { cpu += c; all += w.Elapsed.TotalMilliseconds; }
+                        yield return null;
+                    }
+                    RenderTexture.active = null;
+                    _g.Cam.targetTexture = null;
+                    rt.Release();
+                    TestContext.WriteLine($"PERF {target} {e.Grade}등급 {x}: 계산 {cpu / n:0.0} ms, 전체 {all / n:0.0} ms");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AttackBig()
+        {
+            yield return StartScenes();
+            yield return Scene("earth", Rock(1e4, 0), "70_rock10km", 0.6f, -0.1, 0.005, 0.08, 0.3, 1.0);
+            yield return Scene("sat_301", Rock(1e4, 0), "71_moon10km", 0.7f, 0.02, 0.15, 0.5, 2.0);
+            yield return Scene("earth", Rock(5e5, 0), "72_rock500km", 1f, -0.08, 0.01, 0.08, 0.3, 1.0);
+            yield return Scene("earth", Drop("화성", 0), "73_mars_fall", 1.3f, -0.1, 0.01, 0.06, 0.2, 0.5, 1.2);
+            yield return Scene("earth", Drop("화성", 1), "74_mars_3x", 1.5f, 0.01, 0.025, 0.045, 0.08, 0.14, 0.25, 0.5, 1.0);
         }
 
         /// <summary>태양 원반과 빛 번짐: 가까이 · 수성 거리 · 지구 거리.</summary>

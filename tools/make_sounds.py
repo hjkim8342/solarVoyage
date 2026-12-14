@@ -390,7 +390,74 @@ def body_comet():
     m.save(m.reverb(m.wide(one, .7) + d * .25, 4, .6, 5000), -23)
 
 
-ALL = [music_drift, music_horizon, ship_hum, ship_engine, ship_boost, body_sun, body_mercury, body_venus, body_earth, body_mars,
+# ── 공격 (한 번 나는 소리는 끝에서 소리가 0이라 감기지 않는다) ─────────
+
+def hit(name, sec, low, drop, crack, body, level):
+    """충돌: 낮게 떨어지는 쿵 + 갈라지는 잡음 + 길게 구르는 소리."""
+    m = Maker(name, sec)
+    t = m.t
+    tail = np.clip((sec - t) / (sec * .3), 0, 1) ** 1.5
+    f = low * (1 + drop * np.exp(-t * 5))
+    boom = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 3.2 / sec * 2) * np.minimum(t / .004, 1)
+    sub = np.sin(2 * np.pi * np.cumsum(f * .5) / SR + .6) * np.exp(-t * 2.2 / sec * 2) * np.minimum(t / .02, 1)
+    def one():
+        n = m.noise(brown(260)) * np.exp(-t * 2.6 / sec * 2) * body * np.minimum(t / .03, 1) * m.slow(9, .45, 1)
+        c = m.noise(bp(1500, 1.3)) * np.exp(-t * 9) * crack + m.noise(hp(3000)) * np.exp(-t * 26) * crack * .7
+        return n + c
+    m.save((m.wide(one, .6) + (boom * 1.5 + sub * 1.1)) * tail, level, -1)
+
+
+def attack_hit_small(): hit("attack_hit_small", 4, 62, 2.2, .5, .5, -19)
+def attack_hit_mid(): hit("attack_hit_mid", 8, 44, 2.4, .45, .8, -18)
+def attack_hit_big(): hit("attack_hit_big", 14, 31, 2.6, .5, 1.1, -17)
+
+
+def attack_nova():
+    m = Maker("attack_nova", 20)
+    t = m.t
+    tail = np.clip((20 - t) / 8, 0, 1) ** 1.5
+    f = 26 * (1 + 3.5 * np.exp(-t * 2.5))
+    boom = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * .28) * np.minimum(t / .01, 1)
+    def one():
+        wash = m.noise(bp(900, 1.6)) * np.exp(-t * .5) * np.minimum(t / .05, 1) * .5
+        air = m.noise(hp(2500)) * np.exp(-t * 1.6) * .3
+        return m.noise(brown(180)) * np.exp(-t * .22) * m.slow(5, .5, 1) * 1.1 + wash + air
+    shine = sum(np.sin(2 * np.pi * h * t + i) * np.exp(-t * (.25 + i * .06)) * .07 for i, h in enumerate((110, 164.8, 220, 329.6, 440, 659)))
+    m.save((m.wide(one, .7) + boom * 1.7 + shine) * tail, -16, -1)
+
+
+def attack_launch():
+    m = Maker("attack_launch", 4)
+    t = m.t
+    env = np.minimum(t / .03, 1) * np.exp(-t * .9) * np.clip((4 - t) / 1.5, 0, 1)
+    def one(): return m.noise(bp(420, 1.4)) * env + m.noise(hp(2000)) * env * np.exp(-t * 1.5) * .35
+    thump = np.sin(2 * np.pi * np.cumsum(70 * (1 + np.exp(-t * 14))) / SR) * np.exp(-t * 7)
+    m.save(m.wide(one, .5) + thump * 1.2, -19, -1.5)
+
+
+def attack_summon():
+    m = Maker("attack_summon", 5)
+    t = m.t
+    env = np.sin(np.pi * np.clip(t / 5, 0, 1)) ** 1.5
+    tones = sum(np.sin(2 * np.pi * h * t * (1 - .02 * t / 5) + i * 1.3) * g for i, (h, g) in enumerate(((55, .8), (82.4, .5), (110.6, .4), (165, .2), (233, .12))))
+    def one(): return m.noise(bp(300, 1.1)) * .5 * m.slow(3, .4, 1)
+    m.save((m.wide(one, .7) + tones) * env, -21, -2)
+
+
+def attack_laser():
+    m = Maker("attack_laser", 4)
+    buzz = sum(m.tone(110 * k) / k ** .8 for k in (1, 2, 3, 4, 6, 8)) * .35 + m.tone(1320) * .06 + m.tone(1327) * .06
+    def one(): return m.noise(bp(3200, .7)) * m.slow(14, .3, 1) * .35 + m.noise(bp(500, .8)) * .25
+    m.save(m.wide(one, .5) + buzz * m.slow(11, .75, 1), -20)
+
+
+def attack_rumble():
+    m = Maker("attack_rumble", 16)
+    def one(): return m.noise(brown(120)) * m.slow(2, .4, 1) + m.noise(bp(240, .8)) * m.slow(5, 0, 1, 3) * .4 + m.noise(bp(900, .9)) * m.slow(8, 0, 1, 6) * .25
+    m.save(m.wide(one, .65), -18)
+
+
+ALL = [attack_hit_small, attack_hit_mid, attack_hit_big, attack_nova, attack_launch, attack_summon, attack_laser, attack_rumble, music_drift, music_horizon, ship_hum, ship_engine, ship_boost, body_sun, body_mercury, body_venus, body_earth, body_mars,
        body_jupiter, body_saturn, body_uranus, body_neptune, body_rocky, body_ice, body_comet]
 
 if __name__ == "__main__":
