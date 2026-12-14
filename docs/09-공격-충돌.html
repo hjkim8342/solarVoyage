@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>09. 공격 · 충돌 · 둥근 우주선</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#2f5fd0;--code:#f5f5f7;--quote:#f3f6fd}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#e8e8ed;--muted:#9a9aa2;--line:#2c2c31;--accent:#7aa2ff;--code:#1e1e22;--quote:#1a1f2b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all}
+.wrap{display:flex;max-width:1200px;margin:0 auto}
+nav{width:230px;flex-shrink:0;padding:32px 20px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);font-size:14px}
+nav h2{font-size:13px;color:var(--muted);margin:0 0 12px;text-transform:uppercase;letter-spacing:.05em}
+nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav a:hover{background:var(--code)}
+nav a.cur{background:var(--quote);color:var(--accent);font-weight:600}
+main{flex:1;min-width:0;padding:32px 48px 80px;max-width:1000px}
+main img{width:100%;border-radius:6px;display:block;margin-bottom:4px}
+h1{font-size:28px;margin:0 0 20px;line-height:1.3}
+h2{font-size:21px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--accent)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+blockquote{margin:16px 0;padding:12px 18px;background:var(--quote);border-left:3px solid var(--accent);border-radius:0 6px 6px 0}
+blockquote p{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--code);font-weight:600;white-space:nowrap}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.45}
+pre code{background:none;padding:0;font-family:ui-monospace,"SF Mono",Menlo,"D2Coding",monospace}
+ul,ol{padding-left:24px}
+li{margin:3px 0}
+@media (max-width:800px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><h2>태양계 둘러보기 기획</h2>
+<a href="00-기획.html">태양계 둘러보기 — 기획 초안</a>
+<a href="01-리소스-엔진.html">01. 리소스 예상 · 엔진 검토</a>
+<a href="02-근접관찰-데이터.html">02. 위성 · 소행성까지 근접 관찰 — 가능한가, 데이터는 얼마나</a>
+<a href="03-데이터갱신-하늘배경.html">03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</a>
+<a href="04-UI-천체목록.html">04. UI — 천체 목록 (트리)</a>
+<a href="05-속도-시간배속.html">05. 속도 · 시간 배속</a>
+<a href="06-조작법.html">06. 조작법</a>
+<a href="07-구현.html">07. 구현 — 첫 번째 플레이 가능한 버전</a>
+<a href="08-궤도계산-탐사선.html">08. 궤도 계산 · 실제 탐사선 재현</a>
+<a href="09-공격-충돌.html" class=cur>09. 공격 · 충돌 · 둥근 우주선</a>
+</nav>
+<main>
+<h1>09. 공격 · 충돌 · 둥근 우주선</h1>
+<blockquote>
+<p>📝 <strong>기획 단계. 아직 구현하지 않았다 (2026-12-15).</strong></p>
+<ul>
+<li>정한 것 (사용자 결정)
+<ul>
+<li>레이저와 핵은 실제 위력대로. 지구 같은 큰 천체에는 작은 효과만 보인다.</li>
+<li>소행성 · 행성 · 항성을 소환해 부딪치게 한다. 충돌 크기에 따라 등급별로 다른 장면이 나온다.</li>
+<li>태양이 터지면 초신성 폭발처럼 보여 준다.</li>
+<li>목표보다 큰 천체로는 공격할 수 없다.</li>
+<li>우주선은 아무 영향도 받지 않는다.</li>
+<li>우주선을 둥근 모양으로 바꾸고, 롤(Z · C)을 없앤 자리에 새 기능을 넣는다.</li>
+</ul></li>
+<li>💡 표시는 아직 정하지 않은 제안이다. 8번에 모았다.</li>
+</ul>
+</blockquote>
+<hr />
+<h2>1. 공격하는 방법</h2>
+<ol>
+<li>천체를 고르고 <strong>C</strong>를 눌러 공격 창을 연다.</li>
+<li>레이저, 핵, 소환 중 하나를 고른다. 소환이면 천체와 속도도 고른다.</li>
+<li>창에 예상 등급이 나온다. 맞을 곳은 천체 표면을 눌러 정한다. 누르지 않으면 우주선에서 보이는 면의 한가운데다.</li>
+<li><strong>Z</strong>를 눌러 발사한다.</li>
+</ol>
+<svg viewBox="0 0 900 400" role="img" aria-label="공격 창 예시 화면" style="width:100%;border-radius:8px;display:block" font-family="-apple-system,'Apple SD Gothic Neo',sans-serif">
+<defs><radialGradient id="pl" cx=".35" cy=".35" r=".75"><stop offset="0" stop-color="#8fc3ee"/><stop offset=".5" stop-color="#2f6ba8"/><stop offset="1" stop-color="#050b16"/></radialGradient><radialGradient id="mr" cx=".35" cy=".35" r=".75"><stop offset="0" stop-color="#e2a27c"/><stop offset=".6" stop-color="#9a5232"/><stop offset="1" stop-color="#1c0b06"/></radialGradient></defs>
+<rect width="900" height="400" fill="#04060b"/>
+<g fill="#fff" opacity=".6"><circle cx="420" cy="50" r="1"/><circle cx="510" cy="340" r="1.2"/><circle cx="860" cy="60" r="1"/><circle cx="460" cy="180" r=".9"/><circle cx="820" cy="350" r="1.1"/><circle cx="610" cy="40" r=".8"/></g>
+<circle cx="720" cy="215" r="105" fill="url(#pl)"/>
+<circle cx="440" cy="110" r="40" fill="url(#mr)"/>
+<path d="M480 122 Q570 145 632 177" fill="none" stroke="#ffb46b" stroke-width="2" stroke-dasharray="7 6"/>
+<g stroke="#ffb46b" fill="none" stroke-width="1.6"><circle cx="634" cy="178" r="10"/><path d="M634 162v8M634 186v8M618 178h8M642 178h8"/></g>
+<text x="440" y="172" fill="#ffb46b" font-size="13" text-anchor="middle">소환한 화성</text>
+<text x="720" y="345" fill="#dfe9f7" font-size="13" text-anchor="middle">지구</text>
+<rect x="24" y="24" width="320" height="352" rx="14" fill="#0a101b" stroke="#2c3646"/>
+<text x="44" y="60" fill="#fff" font-size="20">지구 공격</text>
+<g font-size="13" text-anchor="middle"><rect x="44" y="78" width="88" height="32" rx="8" fill="#1a2332"/><text x="88" y="99" fill="#c3cede">레이저</text><rect x="140" y="78" width="88" height="32" rx="8" fill="#1a2332"/><text x="184" y="99" fill="#c3cede">핵</text><rect x="236" y="78" width="88" height="32" rx="8" fill="#b5652a"/><text x="280" y="99" fill="#fff">소환</text></g>
+<g font-size="13"><text x="44" y="142" fill="#8a99ad">천체</text><text x="110" y="142" fill="#fff">화성 · 지름 6,779 km</text>
+<text x="44" y="172" fill="#8a99ad">속도</text><rect x="110" y="156" width="66" height="24" rx="6" fill="#1a2332"/><text x="143" y="173" fill="#c3cede" text-anchor="middle">낙하</text><rect x="182" y="156" width="66" height="24" rx="6" fill="#b5652a"/><text x="215" y="173" fill="#fff" text-anchor="middle">3배</text><rect x="254" y="156" width="66" height="24" rx="6" fill="#1a2332"/><text x="287" y="173" fill="#c3cede" text-anchor="middle">10배</text>
+<text x="110" y="202" fill="#c3cede">28.5 km/s</text>
+<path d="M44 220H324" stroke="#2c3646"/>
+<text x="44" y="246" fill="#8a99ad">예상</text><text x="110" y="246" fill="#ffb46b" font-size="15">5등급 · 파괴</text>
+<text x="110" y="270" fill="#c3cede">지구를 묶는 에너지의 1.05배</text></g>
+<g><rect x="44" y="292" width="280" height="8" rx="4" fill="#1a2332"/><rect x="44" y="292" width="266" height="8" rx="4" fill="#ffb46b"/></g>
+<rect x="44" y="322" width="280" height="38" rx="9" fill="#b5652a"/><text x="184" y="346" fill="#fff" font-size="14" text-anchor="middle">Z  발사</text>
+</svg>
+<h3>공격 수단</h3>
+<table>
+<thead><tr><th>수단</th><th>위력</th><th>보이는 모습</th></tr></thead>
+<tbody>
+<tr><td>레이저</td><td>표면 한 점만 달군다</td><td>가는 빛줄기, 닿은 곳이 빨갛게 달아올라 녹음, 증기와 불꽃, 식으면서 남는 그을린 자국. 누르고 있는 동안 계속 쏜다</td></tr>
+<tr><td>핵</td><td>50메가톤 (실제로 터뜨린 가장 큰 핵폭탄)</td><td>우주선에서 미사일이 날아가고, 섬광 → 불덩어리 → 먼지로 이어진다. 대기가 있으면 버섯구름과 충격파 고리, 대기가 없으면 사방으로 퍼지는 먼지</td></tr>
+<tr><td>소환</td><td>천체의 질량과 속도로 계산</td><td>등급별 장면 (3번)</td></tr>
+</tbody>
+</table>
+<ul>
+<li>핵은 지구에서는 수십 km 크기의 작은 점으로만 보인다. <strong>지름 1 km쯤까지의 소행성은 핵으로도 부서진다.</strong> 게임에 있는 베누(490 m), 류구(900 m), 이토카와(330 m)가 여기에 든다.</li>
+<li>레이저로는 어떤 천체도 부서지지 않는다.</li>
+</ul>
+<h2>2. 소환</h2>
+<table>
+<thead><tr><th>종류</th><th>고를 수 있는 것</th></tr></thead>
+<tbody>
+<tr><td>소행성 · 혜성</td><td>크기를 직접 정한다 (지름 10 m ~ 1,000 km). 암석 · 철 · 얼음 중 선택</td></tr>
+<tr><td>위성 · 왜행성 · 행성</td><td>게임에 있는 천체의 복제본. 원래 천체는 제자리에 그대로 있다</td></tr>
+<tr><td>항성</td><td>적색왜성(프록시마 센타우리, 태양 지름의 0.15배), 태양과 같은 별</td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>크기 제한:</strong> 소환할 천체의 지름이 목표의 지름보다 크면 고를 수 없다. 같은 크기까지는 된다. 목록에서 흐리게 하고 「목표보다 큽니다」라고 적는다.</li>
+<li>적색왜성도 목성보다 크다. 그래서 <strong>항성은 태양에만</strong> 떨어뜨릴 수 있다.</li>
+<li>💡 <strong>속도</strong>는 세 단계다. 「낙하」는 두 천체가 서로의 중력으로 떨어질 때의 속도이고, 「3배」 「10배」를 더 고를 수 있다.</li>
+<li>소환한 천체는 목표 근처, 맞을 곳이 잘 보이는 쪽에 나타난다. 날아오는 길과 남은 시간을 표시한다.</li>
+</ul>
+<h2>3. 등급과 장면</h2>
+<p>충돌 에너지를 「목표를 중력으로 묶고 있는 에너지」와 비교해 등급을 정한다. 1배를 넘으면 흩어진다. 작은 소행성은 중력보다 암석의 단단함이 더 중요해서, 둘을 더한 값과 비교한다.</p>
+<svg viewBox="0 0 900 215" role="img" aria-label="등급 1부터 5까지의 모습" style="width:100%;border-radius:8px;display:block" font-family="-apple-system,'Apple SD Gothic Neo',sans-serif">
+<defs><radialGradient id="p9" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#8fc3ee"/><stop offset=".5" stop-color="#2f6ba8"/><stop offset="1" stop-color="#071020"/></radialGradient><radialGradient id="hot"><stop offset="0" stop-color="#fff6d8"/><stop offset=".35" stop-color="#ffb347"/><stop offset=".75" stop-color="#d2401a"/><stop offset="1" stop-color="#d2401a" stop-opacity="0"/></radialGradient><radialGradient id="lava" cx=".4" cy=".4" r=".75"><stop offset="0" stop-color="#ffd27a"/><stop offset=".45" stop-color="#e2571e"/><stop offset="1" stop-color="#3a0c05"/></radialGradient></defs>
+<rect width="900" height="215" fill="#04060b"/>
+<circle cx="90" cy="95" r="52" fill="url(#p9)"/><circle cx="76" cy="82" r="7" fill="url(#hot)"/>
+<circle cx="270" cy="95" r="52" fill="url(#p9)"/><circle cx="256" cy="80" r="26" fill="url(#hot)"/><g fill="none" stroke="#ffcf9a"><circle cx="256" cy="80" r="23" opacity=".6"/></g><circle cx="270" cy="95" r="52" fill="#5a4636" opacity=".35"/>
+<circle cx="450" cy="95" r="52" fill="url(#lava)"/><g fill="none" stroke="#33100a" stroke-width="3" opacity=".7"><path d="M412 92l18 8 12-12 20 14 14-9 18 10"/><path d="M430 60l10 16 20-6 12 10"/><path d="M425 128l16-10 18 12 20-8"/></g>
+<ellipse cx="630" cy="95" rx="84" ry="16" fill="none" stroke="#ffa552" stroke-width="3" stroke-dasharray="3 5" opacity=".85" transform="rotate(-14 630 95)"/><path d="M584 78a50 50 0 1 0 62-32q-6 22-24 24t-38 8z" fill="url(#lava)"/><g fill="#e2571e"><circle cx="596" cy="46" r="7"/><circle cx="612" cy="32" r="4"/><circle cx="578" cy="58" r="4"/><circle cx="700" cy="60" r="4"/></g>
+<circle cx="810" cy="95" r="62" fill="url(#hot)" opacity=".75"/><g fill="#5b3626" stroke="#ff9a4a" stroke-width="1.5"><path d="M776 60l18-8 10 16-14 14-16-6z"/><path d="M820 46l20 6 2 18-20 4-10-14z"/><path d="M848 84l16 8-4 18-18-2-4-14z"/><path d="M820 120l20 4-2 18-18 4-10-14z"/><path d="M776 108l20-2 6 18-16 12-14-12z"/><path d="M752 84l12-4 4 14-10 8-10-8z"/></g>
+<g fill="#dfe9f7" font-size="14" text-anchor="middle"><text x="90" y="182">1등급 · 크레이터</text><text x="270" y="182">2등급 · 큰 충돌</text><text x="450" y="182">3등급 · 표면이 녹음</text><text x="630" y="182">4등급 · 크게 부서짐</text><text x="810" y="182">5등급 · 파괴</text></g>
+</svg>
+<h3>암석 천체 (지구, 달, 화성, 소행성)</h3>
+<table>
+<thead><tr><th>등급</th><th>묶는 에너지 대비</th><th>장면</th><th>남는 것</th></tr></thead>
+<tbody>
+<tr><td>1 크레이터</td><td>100억분의 1 미만</td><td>섬광, 불덩어리, 튀어 오르는 흙먼지</td><td>크레이터와 그을린 자국</td></tr>
+<tr><td>2 큰 충돌</td><td>100억분의 1 ~ 10만분의 1</td><td>대기에 구멍이 뚫리고 충격파가 표면을 따라 퍼진다. 튄 암석이 다시 떨어지며 곳곳이 빛난다</td><td>큰 크레이터, 먼지로 흐려진 하늘</td></tr>
+<tr><td>3 표면이 녹음</td><td>10만분의 1 ~ 20분의 1</td><td>충돌한 곳부터 지각이 갈라지고 용암이 번진다. 바다와 구름이 증발한다</td><td>검은 지각과 붉은 균열</td></tr>
+<tr><td>4 크게 부서짐</td><td>20분의 1 ~ 1배</td><td>한쪽이 뜯겨 나가고 전체가 출렁인다. 파편이 궤도를 돌다 일부는 다시 떨어진다</td><td>녹은 천체와 파편 고리</td></tr>
+<tr><td>5 파괴</td><td>1배 이상</td><td>충격이 반대편까지 지나가고, 금이 벌어지며 속의 맨틀과 핵이 드러난 뒤 조각나 흩어진다</td><td>퍼져 나가는 파편 구름</td></tr>
+</tbody>
+</table>
+<h3>가스 행성 (목성, 토성, 천왕성, 해왕성)</h3>
+<ul>
+<li><strong>1 · 2등급:</strong> 불기둥이 솟고 구름에 검은 자국이 남는다. 1994년 슈메이커-레비 9 혜성이 목성에 충돌했을 때와 같다.</li>
+<li><strong>3 · 4등급:</strong> 구름 띠가 뒤틀리고 안쪽이 밝게 드러난다. 가스가 크게 뿜어져 나온다.</li>
+<li><strong>5등급:</strong> 조각나지 않고, 빛나는 가스로 부풀어 흩어진다.</li>
+</ul>
+<h3>태양</h3>
+<ul>
+<li><strong>1 · 2등급:</strong> 표면에 밝은 점과 물결이 생긴다.</li>
+<li><strong>3 · 4등급:</strong> 거대한 플레어와 홍염이 솟고, 표면 전체가 흔들린다.</li>
+<li><strong>5등급 (초신성):</strong>
+<ol>
+<li>표면이 울렁이며 부풀어 오른다.</li>
+<li>화면이 하얘질 만큼 밝은 섬광이 터진다.</li>
+<li>충격파가 둥근 껍질로 퍼져 나간다.</li>
+<li>식으면서 붉은색 · 푸른색 실가닥이 얽힌 성운이 된다 (게성운과 같은 모습).</li>
+</ol></li>
+<li>실제 태양은 가벼워서 스스로 초신성이 되지 않는다. 여기서는 충돌로 흩어지는 것을 초신성 모습으로 그린다.</li>
+</ul>
+<h3>조합별 결과 (계산한 값)</h3>
+<table>
+<thead><tr><th>목표</th><th>떨어뜨리는 것</th><th>낙하 속도</th><th>3배</th><th>10배</th></tr></thead>
+<tbody>
+<tr><td>지구</td><td>소행성 10 km</td><td>2 큰 충돌 (11 km/s)</td><td>2 큰 충돌</td><td>2 큰 충돌</td></tr>
+<tr><td>지구</td><td>소행성 500 km</td><td>3 표면이 녹음 (11 km/s)</td><td>3 표면이 녹음</td><td>3 표면이 녹음</td></tr>
+<tr><td>지구</td><td>달</td><td>3 표면이 녹음 (10 km/s)</td><td>4 크게 부서짐</td><td><strong>5 파괴</strong></td></tr>
+<tr><td>지구</td><td>화성</td><td>4 크게 부서짐 (10 km/s)</td><td><strong>5 파괴</strong></td><td><strong>5 파괴</strong></td></tr>
+<tr><td>지구</td><td>지구 복제본</td><td>4 크게 부서짐 (11 km/s)</td><td><strong>5 파괴</strong></td><td><strong>5 파괴</strong></td></tr>
+<tr><td>달</td><td>소행성 10 km</td><td>2 큰 충돌 (2 km/s)</td><td>2 큰 충돌</td><td>2 큰 충돌</td></tr>
+<tr><td>달</td><td>세레스</td><td>3 표면이 녹음 (2 km/s)</td><td>4 크게 부서짐</td><td><strong>5 파괴</strong></td></tr>
+<tr><td>목성</td><td>소행성 10 km</td><td>1 검은 자국 (60 km/s)</td><td>1 검은 자국</td><td>2 큰 검은 자국</td></tr>
+<tr><td>목성</td><td>지구</td><td>3 구름이 뒤틀림 (58 km/s)</td><td>3 구름이 뒤틀림</td><td>4 가스가 뿜어짐</td></tr>
+<tr><td>목성</td><td>토성</td><td>4 가스가 뿜어짐 (51 km/s)</td><td><strong>5 파괴</strong></td><td><strong>5 파괴</strong></td></tr>
+<tr><td>목성</td><td>목성 복제본</td><td>4 가스가 뿜어짐 (60 km/s)</td><td><strong>5 파괴</strong></td><td><strong>5 파괴</strong></td></tr>
+<tr><td>태양</td><td>지구</td><td>2 표면 물결 (615 km/s)</td><td>3 거대 플레어</td><td>3 거대 플레어</td></tr>
+<tr><td>태양</td><td>목성</td><td>3 거대 플레어 (589 km/s)</td><td>3 거대 플레어</td><td>4 전체가 흔들림</td></tr>
+<tr><td>태양</td><td>적색왜성</td><td>4 전체가 흔들림 (609 km/s)</td><td><strong>5 초신성</strong></td><td><strong>5 초신성</strong></td></tr>
+<tr><td>태양</td><td>태양과 같은 별</td><td>4 전체가 흔들림 (618 km/s)</td><td><strong>5 초신성</strong></td><td><strong>5 초신성</strong></td></tr>
+</tbody>
+</table>
+<h2>4. 자세히 보이게 하는 방법</h2>
+<table>
+<thead><tr><th>보이는 것</th><th>만드는 방법</th></tr></thead>
+<tbody>
+<tr><td>큰 조각</td><td>천체를 불규칙한 조각 약 200개로 나눈다. 바깥면은 원래 표면 그림 그대로, 잘린 면은 지각 → 맨틀 → 핵 순서의 층과 빛나는 용암</td></tr>
+<tr><td>작은 파편 · 먼지</td><td>그래픽 카드로 계산하는 입자 수십만 개. 목표와 남은 큰 조각의 중력을 받아 휘고, 다시 떨어진다</td></tr>
+<tr><td>표면 손상</td><td>크레이터, 균열, 용암, 그을음을 표면 위에 덧그린다. 가까이 가도 뭉개지지 않게 충돌 지점은 따로 세밀하게 그린다</td></tr>
+<tr><td>열</td><td>온도에 따라 흰색 → 노란색 → 주황색 → 검붉은색으로 식는다</td></tr>
+<tr><td>빛</td><td>폭발이 주변 천체와 우주선을 비춘다. 강한 섬광에는 화면 밝기가 눈처럼 적응한다</td></tr>
+<tr><td>충격파 · 가스</td><td>대기와 표면을 따라 퍼지는 고리, 두께가 느껴지는 연기와 성운</td></tr>
+<tr><td>소리</td><td>발사, 충돌, 무너지는 소리를 등급별로 만든다. 지금처럼 코드로 합성한다</td></tr>
+</tbody>
+</table>
+<h3>시간</h3>
+<ul>
+<li>크기와 속도가 진짜이므로 큰 충돌은 느리다. 지구가 부서져 조각이 지구 지름만큼 벌어지는 데 실제로 수십 분이 걸린다.</li>
+<li>💡 발사하면 배속을 자동으로 맞춰, 날아오는 데 약 10초, 장면 전체를 1 ~ 2분 안에 보여 준다. 배속 키( , . / )를 누르면 직접 조절로 바뀐다.</li>
+</ul>
+<h2>5. 부서진 뒤</h2>
+<ul>
+<li><strong>우주선:</strong> 폭발, 파편, 열, 섬광의 영향을 받지 않는다. 파편은 우주선을 그냥 지나간다. 소환한 천체의 중력도 받지 않는다.</li>
+<li>부서진 천체를 선회하거나 따라가던 중이면, 파편 구름의 중심을 기준으로 계속 움직인다.</li>
+<li><strong>행성이 부서지면:</strong> 그 위성은 그때의 속도 그대로 태양 둘레를 돈다.</li>
+<li><strong>태양이 터지면:</strong> 햇빛이 사라지고 성운의 빛만 남는다. 행성들은 붙잡아 주던 중력이 약해져 바깥으로 흩어진다. 폭발의 충격이 닿는 시각과 세기도 거리로 계산해, 가까운 행성은 표면이 녹거나 부서진다.</li>
+<li>부서진 천체는 목록에 「파괴됨」으로 남고, 궤도 계산(O)의 목적지에서 빠진다.</li>
+<li>💡 <strong>되돌리기:</strong> 공격 창에 「이 천체 되돌리기」와 「모두 되돌리기」를 둔다. 게임을 다시 켜도 처음 상태로 돌아온다.</li>
+<li>탐사선 재현(P)은 과거로 가므로, 재현하는 동안에는 모든 천체가 멀쩡하다.</li>
+</ul>
+<h2>6. 둥근 우주선</h2>
+<svg viewBox="0 0 900 300" role="img" aria-label="둥근 우주선의 앞, 옆, 뒤 모습" style="width:100%;border-radius:8px;display:block" font-family="-apple-system,'Apple SD Gothic Neo',sans-serif">
+<defs><radialGradient id="hull" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#b9c4d2"/><stop offset="1" stop-color="#252d3a"/></radialGradient><radialGradient id="gl" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#5fa6cf"/><stop offset=".5" stop-color="#123049"/><stop offset="1" stop-color="#040a12"/></radialGradient><radialGradient id="en"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#7fd4ff"/><stop offset="1" stop-color="#2a6cff" stop-opacity="0"/></radialGradient><linearGradient id="fl" x1="1" x2="0"><stop offset="0" stop-color="#bdeaff"/><stop offset="1" stop-color="#2a6cff" stop-opacity="0"/></linearGradient><clipPath id="sd"><circle cx="470" cy="135" r="88"/></clipPath></defs>
+<rect width="900" height="300" fill="#04060b"/>
+<circle cx="170" cy="135" r="88" fill="url(#hull)"/><g fill="none" stroke="#5d6a7c" stroke-width="1.3" opacity=".7"><circle cx="170" cy="135" r="66"/><path d="M170 47v22M170 201v22M82 135h22M236 135h22M108 73l15 15M232 197l-15-15M232 73l-15 15M108 197l15-15"/></g><circle cx="170" cy="135" r="46" fill="url(#gl)" stroke="#dfe7f0" stroke-width="4"/><circle cx="170" cy="135" r="77" fill="none" stroke="#7fd4ff" stroke-width="3" opacity=".85"/>
+<path d="M398 92L270 108v54l128 16z" fill="url(#fl)" opacity=".75"/><circle cx="470" cy="135" r="88" fill="url(#hull)"/><g clip-path="url(#sd)"><path d="M530 60q36 75 0 150h60V60z" fill="url(#gl)" stroke="#dfe7f0" stroke-width="4"/><g fill="none" stroke="#5d6a7c" stroke-width="1.3" opacity=".7"><path d="M470 47q24 88 0 176M430 50q14 85 0 170"/></g><path d="M500 45q32 90 0 180" fill="none" stroke="#7fd4ff" stroke-width="3" opacity=".85"/><path d="M405 60q-22 75 0 150" fill="none" stroke="#3b4759" stroke-width="10"/></g>
+<circle cx="770" cy="135" r="88" fill="url(#hull)"/><circle cx="770" cy="135" r="58" fill="#1a2230" stroke="#6c7a8d" stroke-width="4"/><g fill="url(#en)"><circle cx="770" cy="135" r="25"/><circle cx="770" cy="95" r="15"/><circle cx="770" cy="175" r="15"/><circle cx="735" cy="115" r="15"/><circle cx="805" cy="115" r="15"/><circle cx="735" cy="155" r="15"/><circle cx="805" cy="155" r="15"/></g>
+<g fill="#dfe9f7" font-size="14" text-anchor="middle"><text x="170" y="262">앞 — 둥근 조종석 창</text><text x="470" y="262">옆 — 왼쪽이 뒤, 오른쪽이 앞</text><text x="770" y="262">뒤 — 엔진 7개</text></g>
+</svg>
+<ul>
+<li>💡 <strong>공 모양</strong>으로 한다. 앞에서 보면 위아래와 좌우가 같아서 롤이 필요 없다. 앞은 둥근 조종석 창, 뒤는 엔진으로 구분한다.</li>
+<li>겉면은 이음매가 있는 밝은 판이고, 창 둘레에 빛나는 고리가 있다. 가까이서 보면 판 이음매, 작은 분사구, 흠집까지 보인다.</li>
+<li>레이저는 앞쪽 고리에서, 미사일은 아래쪽 문에서 나간다.</li>
+<li>방향 전환(W S A D)은 그대로다. 롤이 없으니 <strong>화면의 위쪽은 늘 자동으로 맞춘다.</strong> 선회 중에는 지금처럼 천체 반대쪽이 위다.</li>
+<li>조종석 시점(Y)도 그대로다.</li>
+</ul>
+<h2>7. 키</h2>
+<table>
+<thead><tr><th>키</th><th>지금</th><th>바뀌는 것</th></tr></thead>
+<tbody>
+<tr><td>Z</td><td>왼쪽 롤</td><td>💡 발사 (레이저는 누르고 있는 동안)</td></tr>
+<tr><td>C</td><td>오른쪽 롤</td><td>💡 공격 창 열기 / 닫기</td></tr>
+<tr><td>R</td><td>수평 맞추기</td><td>💡 없앤다. 자동으로 맞으므로 필요 없다</td></tr>
+</tbody>
+</table>
+<h2>8. 정할 것</h2>
+<p>따로 말이 없으면 제안대로 만든다.</p>
+<table>
+<thead><tr><th>항목</th><th>제안</th></tr></thead>
+<tbody>
+<tr><td>우주선 모양</td><td>공 모양 (6번 그림)</td></tr>
+<tr><td>키</td><td>Z 발사, C 공격 창, R은 비움</td></tr>
+<tr><td>소환 속도</td><td>낙하 · 3배 · 10배</td></tr>
+<tr><td>배속</td><td>발사하면 장면에 맞게 자동 조절</td></tr>
+<tr><td>되돌리기</td><td>공격 창의 단추로. 게임을 다시 켜면 처음 상태</td></tr>
+</tbody>
+</table>
+<h2>9. 만드는 순서</h2>
+<p>단계가 끝날 때마다 배포한다.</p>
+<table>
+<thead><tr><th>단계</th><th>내용</th><th>끝났다고 보는 기준</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>둥근 우주선, 롤 없애기</td><td>어느 방향으로 돌아도 화면이 뒤집히거나 튀지 않음</td></tr>
+<tr><td>2</td><td>공격 창, 레이저, 핵, 표면 자국</td><td>지구에는 작은 자국만 남고, 베누는 핵으로 부서짐</td></tr>
+<tr><td>3</td><td>소환, 등급 계산, 1 ~ 3등급 장면</td><td>3번 표와 등급이 같음. 목표보다 큰 천체는 소환되지 않음</td></tr>
+<tr><td>4</td><td>암석 천체 4 · 5등급 (조각, 파편, 고리)</td><td>가까이서도 조각의 층과 용암이 보이고 60프레임 유지</td></tr>
+<tr><td>5</td><td>가스 행성, 태양 초신성, 부서진 뒤의 궤도 변화</td><td>태양이 터진 뒤 행성과 위성의 움직임이 계산과 맞음</td></tr>
+</tbody>
+</table>
+</main>
+</div>
+</body>
+</html>
