@@ -7,6 +7,7 @@ Shader "SolarVoyage/Glow"
         _WorldRadius ("World radius (m)", Float) = 7000000000
         _MinPixels ("Min radius (px)", Float) = 40
         _Falloff ("Falloff", Float) = 3
+        _SunDim ("Dim when the Sun is near", Float) = 0
     }
     SubShader
     {
@@ -25,7 +26,7 @@ Shader "SolarVoyage/Glow"
             #include "SVCommon.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color;
-                float _WorldRadius, _MinPixels, _Falloff;
+                float _WorldRadius, _MinPixels, _Falloff, _SunDim;
             CBUFFER_END
             struct A { float4 p : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 cs : SV_POSITION; float2 uv : TEXCOORD0; float scale : TEXCOORD1; };
@@ -36,7 +37,7 @@ Shader "SolarVoyage/Glow"
                 float4 c = TransformWorldToHClip(center);
                 float2 corner = a.uv * 2 - 1;
                 // 실제 크기 (클립 공간)
-                float worldPx = _WorldRadius / max(c.w, 1e-3) * UNITY_MATRIX_P[1][1] * _ScreenParams.y * 0.5;
+                float worldPx = _WorldRadius / max(c.w, 1e-3) * abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y * 0.5;
                 float px = max(worldPx, _MinPixels);
                 o.cs = c;
                 o.cs.xy += SV_PixelToClip(corner * px, c);
@@ -50,6 +51,9 @@ Shader "SolarVoyage/Glow"
                 float r = length(i.uv);
                 if (r > 1) discard;
                 float g = exp(-r * _Falloff * 2.5) * 1.2 + pow(saturate(1 - r), 6) * 0.6;
+                float edge = 1 - r * r;
+                g *= edge * edge; // 사각형 끝에서 빛이 끊겨 테두리가 보이지 않게
+                g *= lerp(1, 0.22, _SunDim * SV_SunNear());
                 return float4(_Color.rgb * g * _SV_Exposure, 0);
             }
             ENDHLSL

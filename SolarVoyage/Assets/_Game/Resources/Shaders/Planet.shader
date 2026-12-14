@@ -116,7 +116,14 @@ Shader "SolarVoyage/Planet"
                     // 태양: 주변 감광 (limb darkening)
                     float mu = saturate(dot(Ng, V));
                     float limb = 1 - 0.6 * (1 - pow(mu, 0.5));
-                    return float4(albedo * _Emission * limb, 1);
+                    float near = SV_SunNear();
+                    float heat = dot(albedo, float3(0.4, 0.4, 0.2));
+                    albedo = lerp(lerp(albedo, float3(1, 0.96, 0.88), 0.3), // 멀리서는 흰빛 (둘레 빛 번짐보다 어둡지 않게)
+                                  lerp(float3(1, 0.36, 0.07), float3(1, 0.8, 0.42), saturate(heat * 1.6 - 0.2)), near);
+                    float3 q = normalize(i.positionOS);
+                    float grain = SV_Fbm(q * 60) * 0.6 + SV_Fbm(q * 190) * 0.4; // 쌀알 무늬 (가까이서만)
+                    limb *= lerp(1, 0.7 + grain * 0.6, near);
+                    return float4(albedo * lerp(_Emission, 1.9, near) * limb, 1);
                 }
 
                 float3 N = Ng;

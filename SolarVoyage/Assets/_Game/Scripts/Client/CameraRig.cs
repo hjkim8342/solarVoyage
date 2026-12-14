@@ -33,8 +33,8 @@ namespace SolarVoyage.Client
             ViewMode.Chase => "고정 시점", ViewMode.Selected => "선택 시점", ViewMode.Cockpit => "조종석 시점", _ => "자유 시점",
         };
 
-        /// <summary>조종석 눈 위치 (우주선 기준, m): 기수 끝 (ShipMeshes.Fuselage 앞끝 z 21) 조금 앞. 우주선은 숨긴다.</summary>
-        public static readonly Vec3d CockpitEye = new(0, 0, 21.5);
+        /// <summary>조종석 눈 위치 (우주선 기준, m): 앞쪽 창 바로 앞. 우주선은 숨긴다.</summary>
+        public static readonly Vec3d CockpitEye = new(0, 0, FlightTuning.ShipRadius + 0.5);
         /// <summary>선택 시점의 중심 천체.</summary>
         public Body Pivot { get; private set; }
         /// <summary>선택 시점 거리 배수 (1 = 천체 반지름의 3배).</summary>

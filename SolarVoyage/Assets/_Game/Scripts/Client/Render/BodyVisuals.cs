@@ -27,6 +27,8 @@ namespace SolarVoyage.Client.Render
         public bool Irregular;
         /// <summary>점으로 보일 때 색.</summary>
         public Color DotColor = new(1f, 0.95f, 0.88f);
+        /// <summary>우주선 겉면에 비치는 색.</summary>
+        public Color ReflectColor => Tint == Color.white ? DotColor : Color.Lerp(Tint, Color.white, 0.2f);
         /// <summary>반사율 (점 밝기 계산).</summary>
         public float Albedo01 = 0.3f;
     }

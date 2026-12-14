@@ -28,13 +28,16 @@ namespace SolarVoyage.Core.Data.Tuning
 
 
         /// <summary>회전 최대 각속도 (도/초) · 각가속도 (도/초²).</summary>
-        public const float PitchRate = 40f, YawRate = 40f, RollRate = 70f;
+        public const float PitchRate = 40f, YawRate = 40f;
         public const float AngularAccel = 120f;
-        /// <summary>수평 맞추기(R) 회전 속도 (도/초).</summary>
+        /// <summary>화면 위쪽을 자동으로 맞추는 가장 빠른 속도 (도/초).</summary>
         public const float LevelRate = 45f;
+        /// <summary>기수를 바로 위 · 아래로 세울 수 있는 끝 (88°).</summary>
+        public const float MaxForwardY = 0.99939f;
 
-        /// <summary>우주선 크기: 길이 (m). 충돌 · 카메라 거리 기준.</summary>
+        /// <summary>우주선 카메라 거리 기준 길이 (m).</summary>
         public const float ShipLength = 42f;
-        public const float ShipRadius = 21f;
+        /// <summary>둥근 우주선의 반지름 (m).</summary>
+        public const float ShipRadius = 12f;
     }
 }

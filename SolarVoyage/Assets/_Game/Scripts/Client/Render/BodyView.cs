@@ -13,6 +13,8 @@ namespace SolarVoyage.Client.Render
         public float PixelRadius { get; private set; }
         public Vector3 CameraRelative { get; private set; }
         public double Distance { get; private set; }
+        /// <summary>부서져서 더는 천체로 그리지 않는다 (09 문서).</summary>
+        public bool Destroyed { get; private set; }
 
         private readonly GameObject _root;
         private readonly Transform _surface, _clouds, _atmo, _ring, _glow, _glow2;
@@ -62,16 +64,18 @@ namespace SolarVoyage.Client.Render
             if (Visual.Kind == SurfaceKind.Star)
             {
                 var g = RenderAssets.Material("Glow");
-                g.SetColor("_Color", new Color(1f, 0.85f, 0.65f) * 4f);
+                g.SetColor("_Color", new Color(1f, 0.85f, 0.65f) * 2.5f);
                 g.SetFloat("_WorldRadius", (float)body.Radius * 5f);
                 g.SetFloat("_MinPixels", 3f); // 아주 멀면 밝은 별처럼 작은 점만 남는다
                 g.SetFloat("_Falloff", 2.2f);
+                g.SetFloat("_SunDim", 1);
                 _glow = Child("Glow", MeshFactory.Quad(), g, out _glowR);
                 var g2 = RenderAssets.Material("Glow");
                 g2.SetColor("_Color", new Color(1f, 0.72f, 0.45f) * 0.5f);
                 g2.SetFloat("_WorldRadius", (float)body.Radius * 18f);
                 g2.SetFloat("_MinPixels", 0f); // 실제 크기대로 (거리에 따라 작아진다)
                 g2.SetFloat("_Falloff", 1.2f);
+                g2.SetFloat("_SunDim", 0.7f);
                 _glow2 = Child("Glow2", MeshFactory.Quad(), g2, out _glow2R);
             }
         }

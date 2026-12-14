@@ -7,6 +7,25 @@ float  _SV_SunRadius;     // 태양 반지름 (m)
 float4 _SV_SunColor;      // 빛 색 · 세기 (HDR)
 float  _SV_Exposure;      // 전체 노출
 
+float4 _SV_FlashPos;      // 폭발 섬광 위치 (카메라 기준, m), w = 빛이 세기 1이 되는 거리 (0 = 없음)
+float4 _SV_FlashColor;    // 섬광 색 · 세기 (HDR)
+
+// 폭발 섬광이 비추는 빛 (거리 제곱에 반비례, 가까우면 한도)
+float3 SV_FlashLight(float3 worldPos, float3 n)
+{
+    if (_SV_FlashPos.w <= 0) return 0;
+    float3 d = _SV_FlashPos.xyz - worldPos;
+    float r = max(length(d), 1);
+    float k = _SV_FlashPos.w / r;
+    return _SV_FlashColor.rgb * min(k * k, 4) * saturate(dot(n, d / r) * 0.9 + 0.1);
+}
+
+// 태양이 화면에서 크게 보이는 정도 (0 = 멀다, 1 = 가깝다). 가까우면 눈부심을 줄여 표면이 보이게 한다.
+float SV_SunNear()
+{
+    return smoothstep(0.015, 0.2, _SV_SunRadius / max(length(_SV_SunPos), 1));
+}
+
 float3 SV_SunDir(float3 worldPos)
 {
     return normalize(_SV_SunPos - worldPos);

@@ -605,28 +605,28 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
-        public void Roll_DuringApproachAndOrbit_KeepsAutopilot()
+        public void Up_StaysUpright_WithoutFlips()
         {
-            var s = TestData.System;
-            s.Update(0);
-            var ship = NewShip();
-            var jupiter = s.Find("jupiter");
-            ship.ToggleApproach(jupiter, null);
-            var up0 = ship.Rotation * UnityEngine.Vector3.up;
-            for (var i = 0; i < 100; i++)
-                ship.Step(new ShipInput { Roll = 1 }, 0.02f, 0.02, s);
-            Assert.AreEqual(AutopilotMode.Approach, ship.Autopilot, "Z/C 롤은 F를 풀지 않는다");
-            Assert.Greater(UnityEngine.Vector3.Angle(up0, ship.Rotation * UnityEngine.Vector3.up), 10f, "롤은 된다");
-
-            ship.StartOrbitAt(jupiter);
-            ship.Step(default, 0.02f, 0.02, s);
-            var fwd0 = ship.Rotation * UnityEngine.Vector3.forward;
-            var orbitUp0 = ship.Rotation * UnityEngine.Vector3.up;
-            for (var i = 0; i < 100; i++)
-                ship.Step(new ShipInput { Roll = -1 }, 0.02f, 0.02, s);
-            Assert.IsTrue(ship.Orbiting, "Z/C 롤은 선회를 풀지 않는다");
-            Assert.Less(UnityEngine.Vector3.Angle(fwd0, ship.Rotation * UnityEngine.Vector3.forward), 1f, "기수는 그대로");
-            Assert.Greater(UnityEngine.Vector3.Angle(orbitUp0, ship.Rotation * UnityEngine.Vector3.up), 10f, "선회 중에도 롤은 된다");
+            var ship = new ShipFlight(new Vec3d(1.2 * Units.AU, 0, 0), UnityEngine.Quaternion.Euler(10, 30, 170)); // 거의 거꾸로 시작
+            var last = ship.Rotation;
+            void Run(ShipInput input, int steps)
+            {
+                for (var i = 0; i < steps; i++)
+                {
+                    ship.Step(input, 0.02f, 0.02, TestData.System);
+                    Assert.Less(UnityEngine.Quaternion.Angle(last, ship.Rotation), 2.5f, "한 번에 튀지 않는다");
+                    last = ship.Rotation;
+                }
+            }
+            Run(default, 400);
+            Assert.Greater((ship.Rotation * UnityEngine.Vector3.up).y, 0.9f, "거꾸로 있어도 위쪽이 맞춰진다");
+            foreach (var input in new[] { new ShipInput { Pitch = -1 }, new ShipInput { Pitch = -1, Yaw = 1 }, new ShipInput { Yaw = 1 },
+                new ShipInput { Pitch = 1 }, new ShipInput { Pitch = 1, Yaw = -1 }, new ShipInput { Pitch = -1 } })
+            {
+                Run(input, 500); // 10초: 바로 위 · 아래까지 밀어붙인다
+                Assert.Greater((ship.Rotation * UnityEngine.Vector3.up).y, -0.02f, "거꾸로 넘어가지 않는다");
+            }
+            Assert.Greater((ship.Rotation * UnityEngine.Vector3.forward).y, 0.99f, "거의 바로 위까지 볼 수 있다");
         }
 
         [Test]

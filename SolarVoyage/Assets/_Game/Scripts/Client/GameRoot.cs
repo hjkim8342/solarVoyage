@@ -446,6 +446,28 @@ namespace SolarVoyage.Client
             return Mathf.Max(Mathf.Abs(Ship.Throttle), moving ? 0.35f : 0f);
         }
 
+        /// <summary>감속하는 중: 주 엔진 대신 앞쪽 분사구가 뿜는다.</summary>
+        private bool Braking => !Ship.Boosting && !Ship.Orbiting && !Ship.Burning && Ship.Autopilot != AutopilotMode.Route
+            && (Ship.FastStopping && Ship.RelativeVelocity.Magnitude > 1 || Ship.Throttle < -0.01f);
+
+        /// <summary>우주선에서 가장 크게 보이는 천체 (선체에 비치는 빛 · 풍경).</summary>
+        private BodyView NearestView()
+        {
+            BodyView best = null;
+            var bestSize = 0.0;
+            foreach (var v in Views)
+            {
+                if (v.Body.Kind == BodyKind.Star)
+                    continue;
+                var size = v.Body.Radius / global::System.Math.Max((v.Body.Position - Ship.Position).Magnitude, 1);
+                if (size <= bestSize)
+                    continue;
+                bestSize = size;
+                best = v;
+            }
+            return best;
+        }
+
         private ShipInput ReadInput()
         {
             var kb = Keyboard.current;
@@ -499,12 +521,10 @@ namespace SolarVoyage.Client
 
             input.Pitch = (kb.sKey.isPressed ? 1 : 0) - (kb.wKey.isPressed ? 1 : 0);
             input.Yaw = (kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0);
-            input.Roll = (kb.cKey.isPressed ? 1 : 0) - (kb.zKey.isPressed ? 1 : 0);
             input.ThrottleUp = kb.qKey.isPressed;
             input.ThrottleDown = kb.eKey.isPressed;
             input.Stop = kb.xKey.wasPressedThisFrame;
             input.Boost = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-            input.Level = kb.rKey.isPressed;
 
             if (mouse != null)
                 ReadMouse(mouse);
@@ -647,7 +667,8 @@ namespace SolarVoyage.Client
             _shipView.Root.SetPositionAndRotation((Ship.Position - camPos).ToVector3(), Ship.Rotation);
             // 조종석 시점: 우주선 전체(선체 · 불꽃 · 항해등 · 엔진 빛)를 숨긴다. 매 프레임 시점으로 정하므로 나오면 바로 다시 보인다.
             _shipView.Root.gameObject.SetActive(Replay == null && !Rig.Cockpit && Rig.DistanceToShip < 2e6);
-            _shipView.SetThrust(EngineLevel(), Ship.Boosting, realDt);
+            _shipView.SetLight(NearestView(), camPos);
+            _shipView.SetThrust(EngineLevel(), Ship.Boosting, Braking, Ship.Turning, realDt);
             Sound.Update(Views, Rig.Rotation, Replay != null ? 1e12 : (Ship.Position - camPos).Magnitude, EngineLevel(), Ship.Boosting, realDt);
             var sunToShip = (FocusPosition - System.Sun.Position).Normalized.ToVector3();
             _sunLight.transform.rotation = Quaternion.LookRotation(sunToShip);

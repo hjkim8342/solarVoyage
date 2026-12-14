@@ -22,6 +22,73 @@ namespace SolarVoyage.Tests
 
         private GameRoot _g;
 
+        /// <summary>둥근 우주선 (10 문서): 앞 · 뒤 · 멈춤 · 비행 · 부스트 · 감속 · 방향 전환.</summary>
+        [UnityTest]
+        public IEnumerator Ship()
+        {
+            yield return Load();
+            var earth = _g.System.Find("earth");
+            _g.Ship.CancelAutopilot();
+            var toSun = (_g.System.Sun.Position - earth.Position).Normalized;
+            var side = Vec3d.Cross(Vec3d.Up, toSun).Normalized;
+            _g.Ship.Teleport(earth.Position + (toSun * 0.6 + side * 0.8) * (earth.Radius * 3), Quaternion.LookRotation((toSun * 0.5 - side).ToVector3(), Vector3.up));
+            _g.Ship.StopHere(_g.System);
+            for (var i = 0; i < 30; i++) { _g.StepForCapture(default, 0.05f); yield return null; }
+            var yaw = _g.Ship.Rotation.eulerAngles.y;
+            _g.UiHidden = true; _g.Overlay = false; _g.Labels = false;
+            _g.Rig.Zoom = 0.75f;
+            foreach (var (name, pitch, turn) in new[] { ("front", 12f, 160f), ("side", 8f, 80f), ("back", 10f, 25f), ("below", -50f, 120f) })
+            {
+                _g.Rig.Orbit = new Vector2(pitch, yaw + turn);
+                yield return Settle("50_ship_" + name);
+            }
+            {
+                var sunDir = (_g.System.Sun.Position - _g.Ship.Position).Normalized;
+                _g.Rig.Orbit = new Vector2(2, (float)(System.Math.Atan2(sunDir.x, sunDir.z) * Units.RadToDeg) + 16);
+                yield return Settle("50_ship_sun");
+            }
+            _g.Rig.Zoom = 0.6f;
+            _g.Rig.Orbit = new Vector2(4, yaw + 178);
+            yield return Settle("50_ship_window");
+            _g.Rig.Zoom = 1f;
+            IEnumerator Run(ShipInput input, string name, float turn)
+            {
+                for (var i = 0; i < 40; i++) { _g.StepForCapture(input, 0.05f); yield return null; }
+                _g.Rig.Orbit = new Vector2(14, _g.Ship.Rotation.eulerAngles.y + turn);
+                _g.StepForCapture(input, 0.02f);
+                yield return Shot(name);
+            }
+            yield return Run(new ShipInput { ThrottleUp = true }, "51_ship_cruise", 50);
+            yield return Run(new ShipInput { Yaw = 1, Pitch = 1 }, "51b_ship_turn", 150);
+            _g.Rig.Zoom = 1.6f;
+            yield return Run(new ShipInput { Boost = true }, "52_ship_boost", 60);
+            _g.Ship.StopHere(_g.System);
+            _g.Rig.Zoom = 1f;
+            for (var i = 0; i < 12; i++) { _g.StepForCapture(default, 0.05f); yield return null; }
+            _g.Rig.Orbit = new Vector2(14, _g.Ship.Rotation.eulerAngles.y + 140);
+            _g.StepForCapture(default, 0.02f);
+            yield return Shot("53_ship_brake");
+        }
+
+        /// <summary>태양 원반과 빛 번짐: 가까이 · 수성 거리 · 지구 거리.</summary>
+        [UnityTest]
+        public IEnumerator Sun()
+        {
+            yield return Load();
+            _g.UiHidden = true; _g.Overlay = false; _g.Labels = false;
+            var sun = _g.System.Sun;
+            foreach (var (name, k) in new[] { ("near", 4.0), ("mercury", 83.0), ("earth", 215.0) })
+            {
+                _g.Ship.CancelAutopilot();
+                var dir = new Vec3d(1, 0.05, 0.3).Normalized;
+                _g.Ship.Teleport(sun.Position + dir * (sun.Radius * k), Quaternion.LookRotation((dir * -1).ToVector3(), Vector3.up));
+                _g.Ship.StopHere(_g.System);
+                _g.Rig.Zoom = 1f;
+                _g.Rig.Orbit = new Vector2(2, (float)(System.Math.Atan2(-dir.x, -dir.z) * Units.RadToDeg) + 14);
+                yield return Settle("54_sun_" + name);
+            }
+        }
+
         [UnityTest]
         public IEnumerator Capture()
         {
@@ -517,6 +584,20 @@ namespace SolarVoyage.Tests
             var p = -(float)(System.Math.Asin(look.y) * Units.RadToDeg) + pitch * 0.3f;
             _g.Rig.Orbit = new Vector2(p, yaw);
             yield return Settle(name);
+        }
+
+        private IEnumerator Load()
+        {
+            Directory.CreateDirectory(Dir);
+            SceneManager.LoadScene("Main");
+            yield return null;
+            for (var i = 0; i < 300 && (GameRoot.Instance == null || !GameRoot.Instance.Ready); i++)
+                yield return null;
+            _g = GameRoot.Instance;
+            Assert.IsNotNull(_g);
+            _g.InputDisabled = true;
+            for (var i = 0; i < 10; i++)
+                yield return null;
         }
 
         private IEnumerator Settle(string name)

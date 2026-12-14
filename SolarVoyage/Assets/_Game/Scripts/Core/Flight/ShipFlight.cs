@@ -70,7 +70,8 @@ namespace SolarVoyage.Core.Flight
         public event Action<Body> Arrived;
 
         private Vector3 _angularVelocity; // 로컬, 도/초
-        private float _orbitRoll; // 선회 중 Z/C로 돌린 롤 (도)
+        /// <summary>지금 돌고 있는 빠르기 −1 ~ 1 (x = 기수 아래 +, y = 오른쪽 +).</summary>
+        public Vector2 Turning => new(_angularVelocity.x / FlightTuning.PitchRate, _angularVelocity.y / FlightTuning.YawRate);
 
         /// <summary>갈 수 있는 끝 (태양에서, m). 기본 100 AU, 게임은 가장 먼 천체가 가는 곳까지 넓힌다 (WorldTuning.BoundaryFor).</summary>
         public double BoundaryRadius { get; set; } = WorldTuning.BoundaryRadius;
@@ -202,7 +203,6 @@ namespace SolarVoyage.Core.Flight
             _orbitE1 = route.OrbitE1;
             _orbitE2 = route.OrbitE2;
             Orbiting = true;
-            _orbitRoll = 0;
             _orbitAngle = 0;
             SetFrame(goal);
             StepOrbit(t - route.Arrive);
@@ -587,11 +587,11 @@ namespace SolarVoyage.Core.Flight
         {
             if (Propulsion == Propulsion.PresentDay)
                 input.Boost = false; // 현재 기술에는 부스트가 없다
-            // 자동 이동 중 Shift는 부스트 (취소하지 않는다). 롤(Z/C)은 기수 방향을 바꾸지 않아 그대로 둔다.
+            // 자동 이동 중 Shift는 부스트 (취소하지 않는다).
             // 선회 중이거나 다른 조종 키는 자동 이동을 푼다.
             if (input.Stop)
                 StopHere(system);
-            var manual = (Orbiting ? input : input.WithoutBoost()).WithoutRoll().AnyManual;
+            var manual = (Orbiting ? input : input.WithoutBoost()).AnyManual;
             if (manual && Autopilot != AutopilotMode.None)
                 CancelAutopilot();
 
@@ -645,32 +645,38 @@ namespace SolarVoyage.Core.Flight
                 _time = system.Time;
         }
 
+        /// <summary>W/S · A/D로 기수를 돌린다. 우주선은 둥글어서 롤이 없고, 위쪽은 늘 자동으로 맞춘다 (10 문서).</summary>
         private void Rotate(ShipInput input, float dt)
         {
-            var step = FlightTuning.AngularAccel * dt;
             if (Autopilot != AutopilotMode.None)
             {
-                // 자동 이동 · 선회 중에는 롤만: 기수는 자동 이동이 정하고, 그 축 둘레로만 돌린다.
-                _angularVelocity = Vector3.MoveTowards(new Vector3(0, 0, _angularVelocity.z),
-                    new Vector3(0, 0, -input.Roll * FlightTuning.RollRate), step);
-                var roll = _angularVelocity.z * dt;
-                if (Orbiting)
-                    _orbitRoll = Mathf.Repeat(_orbitRoll + roll + 180f, 360f) - 180f; // 선회는 매 단계 방향을 다시 정하므로 따로 쌓는다
-                else
-                    Rotation = Normalize(Rotation * Quaternion.Euler(0, 0, roll)); // 기수 맞추기가 지금 위쪽을 쓰므로 그대로 남는다
+                _angularVelocity = Vector3.zero; // 기수는 자동 이동이 정한다
+                if (!Orbiting) // 선회 중에는 천체 반대쪽이 위 (StepOrbit)
+                    Rotation = Normalize(Upright(Rotation, dt));
                 return;
             }
-            var target = new Vector3(input.Pitch * FlightTuning.PitchRate, input.Yaw * FlightTuning.YawRate, -input.Roll * FlightTuning.RollRate);
-            _angularVelocity = Vector3.MoveTowards(_angularVelocity, target, step);
+            _angularVelocity = Vector3.MoveTowards(_angularVelocity,
+                new Vector3(input.Pitch * FlightTuning.PitchRate, input.Yaw * FlightTuning.YawRate, 0), FlightTuning.AngularAccel * dt);
             var q = Rotation * Quaternion.Euler(_angularVelocity * dt);
-            if (input.Level && input.Pitch == 0 && input.Roll == 0)
+            // 바로 위 · 아래를 넘어가면 화면이 거꾸로 되므로 그 앞에서 멈춘다.
+            float before = Mathf.Abs((Rotation * Vector3.forward).y), after = Mathf.Abs((q * Vector3.forward).y);
+            if (after > FlightTuning.MaxForwardY && after > before)
             {
-                var fwd = q * Vector3.forward;
-                var flat = new Vector3(fwd.x, 0, fwd.z);
-                if (flat.sqrMagnitude > 1e-6)
-                    q = Quaternion.RotateTowards(q, Quaternion.LookRotation(flat.normalized, Vector3.up), FlightTuning.LevelRate * dt);
+                _angularVelocity.x = 0;
+                q = Rotation * Quaternion.Euler(0, _angularVelocity.y * dt, 0);
             }
-            Rotation = Normalize(q);
+            Rotation = Normalize(Upright(q, dt));
+        }
+
+        /// <summary>기수 방향은 그대로 두고, 화면 위쪽이 황도면 위쪽을 향하게 천천히 돌린다 (거의 수직으로 볼 때는 그대로).</summary>
+        private static Quaternion Upright(Quaternion q, float dt)
+        {
+            var fwd = q * Vector3.forward;
+            if (Mathf.Abs(fwd.y) > 0.9998f)
+                return q;
+            var want = Quaternion.LookRotation(fwd, Vector3.up);
+            var rate = Mathf.Clamp(Quaternion.Angle(q, want) * 3f, 2f, FlightTuning.LevelRate);
+            return Quaternion.RotateTowards(q, want, rate * dt);
         }
 
         private static Quaternion Normalize(Quaternion q)
@@ -969,7 +975,6 @@ namespace SolarVoyage.Core.Flight
         private void StartOrbit()
         {
             Orbiting = true;
-            _orbitRoll = 0;
             SetFrame(Target);
             FollowBody = null;
             _orbitE1 = _orbitE2 = null;
@@ -1041,7 +1046,7 @@ namespace SolarVoyage.Core.Flight
             var tangent = e2 * System.Math.Cos(_orbitAngle) - e1 * System.Math.Sin(_orbitAngle);
             Position = Target.Position + radial * OrbitRadius;
             Speed = Kepler.CircularSpeed(Target.Gm, OrbitRadius);
-            Rotation = Quaternion.LookRotation(tangent.ToVector3(), radial.ToVector3()) * Quaternion.Euler(0, 0, _orbitRoll);
+            Rotation = Quaternion.LookRotation(tangent.ToVector3(), radial.ToVector3());
             _offset = Position - Target.Position;
         }
 
