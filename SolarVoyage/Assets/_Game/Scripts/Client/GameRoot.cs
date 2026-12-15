@@ -243,20 +243,13 @@ namespace SolarVoyage.Client
             var volume = go.AddComponent<Volume>();
             volume.isGlobal = true;
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(1.0f);
-            bloom.intensity.Override(0.55f);
-            bloom.scatter.Override(0.72f);
-            bloom.highQualityFiltering.Override(true);
+            // 화면에 덧씌우는 효과(빛 번짐, 가장자리 어둡게)는 쓰지 않는다: 고개를 돌리면 티가 난다
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);
             color.postExposure.Override(0.35f);
             color.contrast.Override(8f);
             color.saturation.Override(6f);
-            var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.22f);
-            vignette.smoothness.Override(0.5f);
             volume.profile = profile;
         }
 
@@ -746,7 +739,7 @@ namespace SolarVoyage.Client
             foreach (var v in Views)
             {
                 v.UpdateVisibility(Selection.Body, Ship, pixelsPerRadian);
-                if (Overlay && v.DotRadius > 0)
+                if ((Overlay || v.Body.Kind == BodyKind.Star) && v.DotRadius > 0)
                     _dots.Add(v.CameraRelative, v.DotRadius, v.DotColor);
             }
             Replay?.Render(camPos, pixelsPerRadian, Overlay, _dots);

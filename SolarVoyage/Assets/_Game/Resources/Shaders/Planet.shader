@@ -128,7 +128,7 @@ Shader "SolarVoyage/Planet"
                     float limb = 1 - 0.6 * (1 - pow(mu, 0.5));
                     float near = SV_SunNear();
                     float heat = dot(albedo, float3(0.4, 0.4, 0.2));
-                    albedo = lerp(lerp(albedo, float3(1, 0.96, 0.88), 0.3), // 멀리서는 흰빛 (둘레 빛 번짐보다 어둡지 않게)
+                    albedo = lerp(lerp(albedo, float3(1, 0.96, 0.88), 0.3), // 멀리서는 흰빛
                                   lerp(float3(1, 0.36, 0.07), float3(1, 0.8, 0.42), saturate(heat * 1.6 - 0.2)), near);
                     float3 q = normalize(i.positionOS);
                     float grain = SV_Fbm(q * 60) * 0.6 + SV_Fbm(q * 190) * 0.4; // 쌀알 무늬 (가까이서만)

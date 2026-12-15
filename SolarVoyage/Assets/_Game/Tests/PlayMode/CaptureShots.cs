@@ -471,14 +471,14 @@ namespace SolarVoyage.Tests
             }
         }
 
-        /// <summary>태양 원반과 빛 번짐: 가까이 · 수성 거리 · 지구 거리.</summary>
+        /// <summary>태양 원반: 가까이 · 수성 거리 · 지구 거리 · 목성 거리 · 해왕성 거리.</summary>
         [UnityTest]
         public IEnumerator Sun()
         {
             yield return Load();
             _g.UiHidden = true; _g.Overlay = false; _g.Labels = false;
             var sun = _g.System.Sun;
-            foreach (var (name, k) in new[] { ("near", 4.0), ("mercury", 83.0), ("earth", 215.0) })
+            foreach (var (name, k) in new[] { ("near", 4.0), ("mercury", 83.0), ("earth", 215.0), ("jupiter", 1118.0), ("neptune", 6460.0) })
             {
                 _g.Ship.CancelAutopilot();
                 var dir = new Vec3d(1, 0.05, 0.3).Normalized;

@@ -1,4 +1,4 @@
-// 태양 코로나 · 빛 번짐 (화면을 향한 사각형, 더하기). 멀리서도 최소 크기를 유지해 밝은 별처럼 보인다.
+// 뜨거운 것의 빛: 엔진 · 미사일 · 폭발 · 항법등 (화면을 향한 사각형, 더하기).
 Shader "SolarVoyage/Glow"
 {
     Properties
@@ -7,7 +7,6 @@ Shader "SolarVoyage/Glow"
         _WorldRadius ("World radius (m)", Float) = 7000000000
         _MinPixels ("Min radius (px)", Float) = 40
         _Falloff ("Falloff", Float) = 3
-        _SunDim ("Dim when the Sun is near", Float) = 0
         _Pull ("Pull toward camera (radii)", Float) = 0
     }
     SubShader
@@ -27,7 +26,7 @@ Shader "SolarVoyage/Glow"
             #include "SVCommon.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color;
-                float _WorldRadius, _MinPixels, _Falloff, _SunDim, _Pull;
+                float _WorldRadius, _MinPixels, _Falloff, _Pull;
             CBUFFER_END
             struct A { float4 p : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 cs : SV_POSITION; float2 uv : TEXCOORD0; float scale : TEXCOORD1; };
@@ -62,7 +61,6 @@ Shader "SolarVoyage/Glow"
                 float g = exp(-r * _Falloff * 2.5) * 1.2 + pow(saturate(1 - r), 6) * 0.6;
                 float edge = 1 - r * r;
                 g *= edge * edge; // 사각형 끝에서 빛이 끊겨 테두리가 보이지 않게
-                g *= lerp(1, 0.22, _SunDim * SV_SunNear());
                 return float4(_Color.rgb * g, 0);
             }
             ENDHLSL

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace SolarVoyage.Client.Render
 {
-    /// <summary>천체 하나의 그림: 표면 · 구름 · 대기 · 고리 · (태양) 빛 번짐. 위치는 카메라 기준으로 매 프레임 놓는다.</summary>
+    /// <summary>천체 하나의 그림: 표면 · 구름 · 대기 · 고리. 위치는 카메라 기준으로 매 프레임 놓는다.</summary>
     public sealed class BodyView
     {
         public Body Body { get; }
@@ -22,8 +22,8 @@ namespace SolarVoyage.Client.Render
         private float _clouds01 = 1, _dust;
 
         private readonly GameObject _root;
-        private readonly Transform _surface, _clouds, _atmo, _ring, _glow, _glow2;
-        private readonly Renderer _surfaceR, _cloudsR, _atmoR, _ringR, _glowR, _glow2R;
+        private readonly Transform _surface, _clouds, _atmo, _ring;
+        private readonly Renderer _surfaceR, _cloudsR, _atmoR, _ringR;
         private readonly Material _surfaceM, _cloudsM, _atmoM;
         private readonly float _cloudPeriodDays = 6f;
 
@@ -67,24 +67,6 @@ namespace SolarVoyage.Client.Render
                 _surfaceM.SetTexture("_RingTex", tex);
                 _surfaceM.SetFloat("_RingInner", (float)(Visual.Ring.Inner / body.EquatorialRadius));
                 _surfaceM.SetFloat("_RingOuter", (float)(Visual.Ring.Outer / body.EquatorialRadius));
-            }
-
-            if (Visual.Kind == SurfaceKind.Star)
-            {
-                var g = RenderAssets.Material("Glow");
-                g.SetColor("_Color", new Color(1f, 0.85f, 0.65f) * 2.5f);
-                g.SetFloat("_WorldRadius", (float)body.Radius * 5f);
-                g.SetFloat("_MinPixels", 3f); // 아주 멀면 밝은 별처럼 작은 점만 남는다
-                g.SetFloat("_Falloff", 2.2f);
-                g.SetFloat("_SunDim", 1);
-                _glow = Child("Glow", MeshFactory.Quad(), g, out _glowR);
-                var g2 = RenderAssets.Material("Glow");
-                g2.SetColor("_Color", new Color(1f, 0.72f, 0.45f) * 0.5f);
-                g2.SetFloat("_WorldRadius", (float)body.Radius * 18f);
-                g2.SetFloat("_MinPixels", 0f); // 실제 크기대로 (거리에 따라 작아진다)
-                g2.SetFloat("_Falloff", 1.2f);
-                g2.SetFloat("_SunDim", 0.7f);
-                _glow2 = Child("Glow2", MeshFactory.Quad(), g2, out _glow2R);
             }
         }
 
@@ -252,10 +234,6 @@ namespace SolarVoyage.Client.Render
                 _ring.localScale = Vector3.one * Visual.Ring.Outer;
                 _ringR.enabled = !Body.Destroyed && PixelRadius * Visual.Ring.Outer / eq > 1f;
             }
-            if (_glow != null)
-            {
-                _glowR.enabled = _glow2R.enabled = !gone;
-            }
         }
 
         // ── 점 · 이름표 표시 규칙 ─────────────────────────────
@@ -302,8 +280,15 @@ namespace SolarVoyage.Client.Render
             ShowMoonOrbit = b.Kind == BodyKind.Moon && label && (b.Radius >= 50_000 || isSel);
 
             DotRadius = 0;
-            if (!Shown || b.Destroyed || b.Kind == BodyKind.Star || PixelRadius >= 3f)
+            if (!Shown || b.Destroyed || PixelRadius >= 3f)
                 return;
+            if (b.Kind == BodyKind.Star)
+            {
+                // 원반이 몇 픽셀도 안 될 만큼 멀면 가장 밝은 별로 보인다
+                DotRadius = 3.8f;
+                DotColor = Visual.DotColor * (14f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.2f, 3f, PixelRadius))));
+                return;
+            }
             var sunDistAu = System.Math.Max(b.Position.Magnitude / Units.AU, 0.05);
             var ratio = b.Radius / System.Math.Max(Distance, 1);
             var flux = Visual.Albedo01 * ratio * ratio / (sunDistAu * sunDistAu);
