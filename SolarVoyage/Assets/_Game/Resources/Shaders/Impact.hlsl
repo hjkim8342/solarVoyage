@@ -12,6 +12,8 @@ float4 _Burn[SV_MAX_BURNS];  // 레이저: xyz 방향, w 반지름
 float4 _BurnHeat[SV_MAX_BURNS]; // x 열
 float _HitCount, _BurnCount;
 float _Fluid; // 0 암석, 1 가스 행성, 2 별
+float4 _CraterDepth; // x 큰 크레이터 깊이 계수 (km), y 반지름 (km). ImpactMath.CraterDepth와 같은 식
+float _Relief; // 땅이 버틸 수 있는 가장 큰 높낮이 (반지름 = 1). 0이면 한도 없음
 
 // 뜨거운 정도 h (0 = 식음, 0.3 = 검붉음, 0.6 = 주황, 1 = 흰빛) → 빛
 float3 SV_Hot(float h)
@@ -34,20 +36,35 @@ float SV_CraterHeight(float x)
     return floorPart + rim;
 }
 
+// 크레이터 깊이 · 테두리의 크기 (반지름 = 1): 작은 것은 지름에 비례하고, 큰 것은 무너져 납작해진다 (Pike 1980).
+float SV_CraterScale(float rc)
+{
+    if (_CraterDepth.x <= 0) return rc;
+    float deep = _CraterDepth.x * pow(2 * rc * _CraterDepth.y, 0.301) / _CraterDepth.y; // 반지름 = 1 단위
+    return min(rc, deep / 0.30);
+}
+
+// 새 크레이터가 앞선 지형을 얼마나 남기는지: 안쪽은 새로 판다 (0), 테두리 밖은 그대로 (1).
+float SV_CraterKeep(float x)
+{
+    return smoothstep(0.9, 1.5, x);
+}
+
 // 꼭짓점을 크레이터 모양으로 누른다 (큰 것만. 작은 것은 법선으로 그린다).
 float3 SV_DentVertex(float3 p)
 {
     float3 q = normalize(p);
     float h = 0;
-    for (int i = 0; i < (int)_HitCount; i++)
+    for (int i = 0; i < (int)_HitCount; i++) // 옛것부터: 새 크레이터 안은 새로 판 모양으로 덮는다
     {
         float rc = _HitDir[i].w;
         if (rc < 0.03) continue;
         float d = SV_Angle(q, _HitDir[i].xyz);
         if (d > rc * 3) continue;
         d *= 1 + (SV_Noise(q * (3.0 / rc) + _HitB[i].z) - 0.5) * 0.22;
-        h += SV_CraterHeight(d / rc) * rc * _HitB[i].y;
+        h = h * SV_CraterKeep(d / rc) + SV_CraterHeight(d / rc) * SV_CraterScale(rc) * _HitB[i].y;
     }
+    if (_Relief > 0) h = clamp(h, -_Relief, _Relief);
     if (_Fluid > 0.5)
         for (int j = 0; j < (int)_HitCount; j++)
         {
@@ -118,7 +135,7 @@ SV_Damage SV_GetDamage(float3 q)
         float3 local = (q - dir) * fq; // 맞은 곳 둘레 좌표 (작은 자국도 자세히)
         float warp = SV_Fbm(local * 2.3 + seed) - 0.5;
         float sx = d / max(scorchR, 1e-6) * (1 + warp * 0.9);
-        o.scorch = max(o.scorch, (1 - smoothstep(0.25, 1.0, sx)) * 0.92 * soot);
+        o.scorch = max(o.scorch, (1 - smoothstep(0.25, 1.0, sx)) * (_Fluid > 0.5 ? 0.92 : 0.6) * soot);
 
         // 방사 무늬: 맞은 곳에서 뻗는 밝고 어두운 줄기
         float3 u = normalize(cross(dir, abs(dir.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
@@ -147,15 +164,16 @@ SV_Damage SV_GetDamage(float3 q)
         if (x < 4)
         {
             float e = 0.03;
-            float dh = (SV_CraterHeight(x + e) - SV_CraterHeight(max(x - e, 0))) / (2 * e) * _HitB[i].y;
-            float rough = (SV_Fbm((q - dir) / rc * 9 + seed) - 0.5) * smoothstep(3.0, 0.6, x);
-            o.slope -= away * (dh * 1.5 + rough * 0.8);
+            float flat = SV_CraterScale(rc) / rc; // 큰 크레이터는 납작하다
+            float dh = (SV_CraterHeight(x + e) - SV_CraterHeight(max(x - e, 0))) / (2 * e) * _HitB[i].y * sqrt(flat); // 낮아도 테두리 그늘은 보인다
+            float rough = (SV_Fbm((q - dir) / rc * 9 + seed) - 0.5) * smoothstep(3.0, 0.6, x) * sqrt(flat);
+            o.slope = o.slope * SV_CraterKeep(x) - away * (dh * 1.5 + rough * 0.8);
             // 녹은 바닥: 가운데가 가장 뜨겁고, 식으면서 얼룩지고 금만 남는다
             float crust = SV_Fbm((q - dir) / rc * 6 - seed);
             float pool = saturate((1.12 - x) * 2.2);
             float hot = heat * 1.25 - crust * (1.15 - heat) * 1.1;
             o.glow += SV_Hot(left * saturate(hot) * pool);
-            o.melt = max(o.melt, pool * 0.85);
+            o.melt = max(o.melt, pool * 0.55);
         }
 
         // 넓게 갈라지고 녹은 땅 (3 · 4등급)

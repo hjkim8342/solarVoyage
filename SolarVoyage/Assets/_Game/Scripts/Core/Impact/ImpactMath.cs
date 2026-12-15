@@ -74,6 +74,31 @@ namespace SolarVoyage.Core.Impact
             return near + (3.3 - near) * k;
         }
 
+        /// <summary>
+        /// 땅이 버틸 수 있는 가장 큰 높낮이 (m). 산 · 크레이터 테두리는 암석의 세기를 넘는 무게면 무너진다:
+        /// 높이 ∝ 1/중력 (지구 에베레스트 약 9 km, 화성 올림푸스 산 약 22 km → 중력 × 높이 ≈ 10만 m²/s²). 작은 천체는 반지름의 0.3배까지.
+        /// </summary>
+        public static double MaxRelief(Body b)
+        {
+            if (IsFluid(b))
+                return 0;
+            var g = b.Gm / (b.Radius * b.Radius);
+            return System.Math.Min(1e5 / g, b.Radius * 0.3);
+        }
+
+        /// <summary>
+        /// 큰 크레이터는 무너져 납작해진다: 깊이 (m) = 1.044 km × (지름 km)^0.301 × 달 중력 ÷ 이 천체 중력
+        /// (Pike 1980, 달의 복잡 크레이터. 깊이는 중력에 반비례한다). 작은 것은 지름의 0.15배 그대로.
+        /// 셰이더에는 앞 계수 1.044 km × 1.62 / g를 넘긴다.
+        /// </summary>
+        public static double ComplexDepthKm(Body b) => IsFluid(b) ? 0 : 1.044 * 1.62 / (b.Gm / (b.Radius * b.Radius));
+
+        public static double CraterDepth(Body b, double craterRadius)
+        {
+            var simple = 0.30 * craterRadius;
+            return IsFluid(b) ? 0 : System.Math.Min(simple, ComplexDepthKm(b) * 1000 * System.Math.Pow(2 * craterRadius / 1000, 0.301));
+        }
+
         /// <summary>핵이 만드는 크레이터 반지름 (m): 같은 에너지를 주는 암석(20 km/s)으로 바꿔 계산.</summary>
         public static double NukeCrater(Body target)
         {

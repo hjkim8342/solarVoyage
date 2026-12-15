@@ -26,6 +26,7 @@ namespace SolarVoyage.Client.Render
         public ImpactEvent Event { get; }
         /// <summary>이 그림을 만들 때의 배수 (쌓인 피해가 달라지면 다시 만든다).</summary>
         public double BuiltRatio { get; }
+        public double BuiltCrater { get; }
         private readonly ImpactScene _scene;
         private readonly GameObject _root;
         private readonly List<Emitter> _emitters = new();
@@ -52,6 +53,7 @@ namespace SolarVoyage.Client.Render
         {
             Event = e;
             BuiltRatio = e.Ratio;
+            BuiltCrater = e.CraterRadius;
             _scene = e.Scene;
             _targetView = target;
             _root = new GameObject("Impact " + e.Seed);

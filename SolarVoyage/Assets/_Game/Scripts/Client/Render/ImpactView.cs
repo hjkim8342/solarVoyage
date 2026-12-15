@@ -54,7 +54,7 @@ namespace SolarVoyage.Client.Render
             var now = _g.Clock.Seconds;
             _gone.Clear();
             foreach (var (e, x) in _effects)
-                if (sys.Suspended || x.BuiltRatio != e.Ratio || e.Over(now) || !Contains(sys.Events, e))
+                if (sys.Suspended || x.BuiltRatio != e.Ratio || x.BuiltCrater != e.CraterRadius || e.Over(now) || !Contains(sys.Events, e))
                     _gone.Add(e);
             foreach (var e in _gone)
             {
@@ -174,7 +174,11 @@ namespace SolarVoyage.Client.Render
                     if (e.Target == v.Body && now >= e.Time)
                         _hits.Add(e);
                 if (_hits.Count > MaxHits) // 다 못 그리면 큰 것, 같으면 새것부터
+                {
                     _hits.Sort((a, b) => a.Grade != b.Grade ? b.Grade.CompareTo(a.Grade) : a.CraterRadius != b.CraterRadius ? b.CraterRadius.CompareTo(a.CraterRadius) : b.Time.CompareTo(a.Time));
+                    _hits.RemoveRange(MaxHits, _hits.Count - MaxHits);
+                }
+                _hits.Sort((a, b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Seed.CompareTo(b.Seed)); // 옛것부터: 새 크레이터가 옛것을 덮는다
                 for (; n < _hits.Count && n < MaxHits; n++)
                     Mark(_hits[n], now - _hits[n].Time, n, ref clouds, ref dust);
                 var burns = sys.Burns(v.Body);

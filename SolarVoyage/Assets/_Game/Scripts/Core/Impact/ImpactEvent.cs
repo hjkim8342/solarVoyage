@@ -70,6 +70,9 @@ namespace SolarVoyage.Core.Impact
         /// <summary>앞선 공격이 남긴 것까지 더한 배수. 등급과 장면은 이것으로 정한다.</summary>
         public double Ratio { get; internal set; }
         public int Grade { get; internal set; }
+        /// <summary>이 공격 하나가 판 크레이터 반지름 (m).</summary>
+        public double OwnCrater { get; internal set; }
+        /// <summary>앞선 크레이터 안을 맞히면 판 부피가 더해져 커진다 (m).</summary>
         public double CraterRadius { get; internal set; }
         public int Seed { get; internal set; }
         /// <summary>이 공격을 일으킨 공격 (태양 폭발이 행성에 준 피해). 없으면 null.</summary>
@@ -87,11 +90,12 @@ namespace SolarVoyage.Core.Impact
         public ImpactCooling Cooling => _cooling ??= new ImpactCooling(this);
 
         /// <summary>쌓인 피해가 달라져 등급을 다시 정한다.</summary>
-        internal void SetRatio(double ratio)
+        internal void SetRatio(double ratio, double crater)
         {
-            if (ratio == Ratio && Grade > 0)
+            if (ratio == Ratio && crater == CraterRadius && Grade > 0)
                 return;
             Ratio = ratio;
+            CraterRadius = crater;
             Grade = ImpactMath.Grade(ratio);
             _scene = null;
             _cooling = null;

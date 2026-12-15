@@ -196,6 +196,32 @@ namespace SolarVoyage.Tests
         }
 
         [Test]
+        public void Craters_GrowWhenHitAgain_ReliefStaysBelowLimit()
+        {
+            var s = NewSystem();
+            var earth = s.Find("earth");
+            var rock = Impactor.Asteroid(5e5, RockKind.Rock);
+            var first = s.Impacts.Summon(earth, rock, 11_200, Hit, View, T0);
+            ImpactEvent e = first;
+            for (var i = 1; i < 8; i++)
+                e = s.Impacts.Summon(earth, rock, 11_200, Hit, View, T0 + i * 100);
+            Assert.AreEqual(first.OwnCrater * System.Math.Cbrt(8), e.CraterRadius, first.OwnCrater * 1e-6, "판 부피가 더해진다");
+            var far = s.Impacts.Summon(earth, rock, 11_200, new Vec3d(-1, 0.2, 0).Normalized, View, T0 + 900);
+            Assert.AreEqual(far.OwnCrater, far.CraterRadius, "떨어진 곳은 따로");
+            TestContext.WriteLine($"크레이터 {first.OwnCrater / 1000:0} km → 8번 {e.CraterRadius / 1000:0} km");
+            Assert.AreEqual(1e5 / 9.8, ImpactMath.MaxRelief(earth), 300, "지구: 약 10 km");
+            Assert.AreEqual(1e5 / 3.71, ImpactMath.MaxRelief(s.Find("mars")), 1000, "화성: 약 27 km");
+            Assert.AreEqual(0, ImpactMath.MaxRelief(s.Find("jupiter")));
+            // 깊이: 작은 크레이터는 지름의 0.15배, 헬라스 분지(지름 2,300 km)는 몇 km
+            var mars = s.Find("mars");
+            Assert.AreEqual(300, ImpactMath.CraterDepth(mars, 1000), 1);
+            var hellas = ImpactMath.CraterDepth(mars, 1.15e6);
+            TestContext.WriteLine($"헬라스 크기 깊이 {hellas / 1000:0.0} km (실제 약 7 km), 지구 지름 100 km {ImpactMath.CraterDepth(earth, 5e4) / 1000:0.0} km");
+            Assert.That(hellas, Is.InRange(3e3, 9e3));
+            s.Impacts.RestoreAll();
+        }
+
+        [Test]
         public void Hits_StackUp_AndCoolAway()
         {
             var s = NewSystem();

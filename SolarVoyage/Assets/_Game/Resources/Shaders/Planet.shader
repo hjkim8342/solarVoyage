@@ -155,10 +155,13 @@ Shader "SolarVoyage/Planet"
                 if (_HitCount + _BurnCount > 0)
                 {
                     dmg = SV_GetDamage(normalize(i.positionOS));
-                    float3 burnt = albedo * 0.16 + float3(0.012, 0.010, 0.009);
+                    // 파헤쳐 드러난 땅과 튀어 덮인 흙 · 암석 (그을음이 아니다): 원래 색이 옅어지고 회갈색이 된다
+                    float lum = dot(albedo, float3(0.3, 0.55, 0.15));
+                    float3 burnt = lerp(albedo, float3(lum, lum, lum) * float3(1.12, 1.05, 0.95) + 0.015, 0.55) * (0.85 + SV_Fbm(normalize(i.positionOS) * 61) * 0.3);
                     if (_Airless > 0) albedo = lerp(albedo, albedo * 1.35 + 0.05, dmg.bright);
                     albedo = lerp(albedo, burnt, dmg.scorch);
-                    float3 rock = float3(0.055, 0.045, 0.040) * (0.6 + SV_Fbm(normalize(i.positionOS) * 23) * 0.9);
+                    // 녹았다 굳은 암석 (현무암처럼 어둡다): 원래 땅 빛을 조금 남긴다
+                    float3 rock = (float3(0.055, 0.045, 0.040) + albedo * 0.18) * (0.6 + SV_Fbm(normalize(i.positionOS) * 23) * 0.9);
                     albedo = lerp(albedo, rock, dmg.melt);
                 }
 

@@ -131,6 +131,8 @@ namespace SolarVoyage.Client.Render
             m.SetFloat("_Airless", v.Kind == SurfaceKind.Airless ? 1 : 0);
             m.SetFloat("_Limb", v.Kind == SurfaceKind.Gas ? 1 : 0);
             m.SetColor("_AtmoColor", v.RimColor);
+            m.SetVector("_CraterDepth", new Vector4((float)Core.Impact.ImpactMath.ComplexDepthKm(Body), (float)(Body.Radius / 1000), 0, 0));
+            m.SetFloat("_Relief", (float)(Core.Impact.ImpactMath.MaxRelief(Body) / Body.Radius));
             m.SetFloat("_Fluid", v.Kind == SurfaceKind.Star ? 2 : Core.Impact.ImpactMath.IsGas(Body) ? 1 : 0);
             m.SetFloat("_ProcNoise", v.ProcNoise);
             m.SetFloat("_NoiseScale", Visual.Irregular ? 3f : 6f);

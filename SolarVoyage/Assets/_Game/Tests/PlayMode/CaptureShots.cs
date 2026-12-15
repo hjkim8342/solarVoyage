@@ -410,6 +410,37 @@ namespace SolarVoyage.Tests
             yield return Settle("79b_stack_mars_broken");
         }
 
+        /// <summary>지구 같은 곳에 500 km 소행성 여러 번: 가장자리에서 봐도 땅이 솟지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator AttackRelief()
+        {
+            yield return StartScenes();
+            yield return Scene("earth", Rock(5e5, 0), "75_relief_1", 1f, 0.3);
+            var earth = _g.FindOrAdd("earth");
+            var sys = _g.System.Impacts;
+            var first = sys.Events[0];
+            for (var i = 1; i < 10; i++)
+                sys.Summon(earth, first.Impactor, first.Speed, first.LocalHit, new Vec3d(0, 0.1, 1), first.Time + i * 30);
+            var last = sys.Events[^1];
+            Assert.Greater(last.CraterRadius, first.CraterRadius * 2);
+            _g.Clock.JumpTo(last.Time + 4 * Units.Year);
+            // 맞은 곳이 가장자리에 오게
+            var t = _g.Clock.Seconds;
+            var eye = (_g.Rig.Position - earth.Position).Normalized;
+            double best = 2, at = t;
+            for (var j = 0; j < 300; j++)
+            {
+                var d = System.Math.Abs(Vec3d.Dot(Vec3d.Rotate(earth.Rotation.Orientation(earth, t + j * 300), first.LocalHit), eye));
+                if (d < best) (best, at) = (d, t + j * 300);
+            }
+            _g.Clock.JumpTo(at);
+            yield return Settle("75_relief_10_limb");
+            // 땅에 맞은 자국: 그을음이 아니라 드러난 흙 · 암석
+            yield return Scene("mars", Rock(1e5, 0), "75b_mars100km", 0.45f, 1.0, 30.0);
+            yield return Scene("mars", Rock(1e4, 0), "75c_mars10km", 0.35f, 30.0);
+            yield return Scene("mars", Nuke, "75d_mars_nuke", 0.3f, 3.0);
+        }
+
         /// <summary>식는 모습: 붉은빛이 사라질 때까지의 시간에 견준 때.</summary>
         [UnityTest]
         public IEnumerator AttackCool()

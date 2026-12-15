@@ -72,7 +72,7 @@ namespace SolarVoyage.Core.Impact
             var e = new ImpactEvent
             {
                 Kind = AttackKind.Nuke, From = from, Energy = ImpactMath.NukeEnergy, Speed = from.Magnitude / flight,
-                CraterRadius = ImpactMath.NukeCrater(target), OwnRatio = ImpactMath.NukeEnergy * ImpactMath.NukeCoupling / ImpactMath.Binding(target),
+                OwnCrater = ImpactMath.NukeCrater(target), OwnRatio = ImpactMath.NukeEnergy * ImpactMath.NukeCoupling / ImpactMath.Binding(target),
             };
             return Add(e, target, local, now, now + flight);
         }
@@ -86,7 +86,7 @@ namespace SolarVoyage.Core.Impact
             var e = new ImpactEvent
             {
                 Kind = AttackKind.Summon, Impactor = what, Speed = speed, Energy = energy, OwnRatio = energy / ImpactMath.Binding(target),
-                CraterRadius = ImpactMath.CraterRadius(target, what.Radius * 2, what.Density, speed),
+                OwnCrater = ImpactMath.CraterRadius(target, what.Radius * 2, what.Density, speed),
             };
             Add(e, target, local, now, now + SummonFlight);
             // 맞을 곳의 수직선에서 40° 기울어져, 보는 쪽에서 볼 때 옆에서 날아온다
@@ -190,6 +190,21 @@ namespace SolarVoyage.Core.Impact
             return g > ImpactMath.Grade(left) || g == ImpactMath.Grade(own) ? total : own;
         }
 
+        /// <summary>앞선 크레이터 안을 맞히면 그 크레이터가 판 부피에 더해 판다: 반지름 = ∛(앞 + 지금).</summary>
+        private static double Crater(List<ImpactEvent> order, ImpactEvent e)
+        {
+            for (var i = order.IndexOf(e) - 1; i >= 0; i--)
+            {
+                var o = order[i];
+                if (o.Target != e.Target || o.Kind == AttackKind.Shell)
+                    continue;
+                var apart = System.Math.Acos(System.Math.Clamp(Vec3d.Dot(o.LocalHit, e.LocalHit), -1, 1)) * e.Target.Radius;
+                if (apart < o.CraterRadius)
+                    return System.Math.Min(System.Math.Cbrt(System.Math.Pow(o.CraterRadius, 3) + System.Math.Pow(e.OwnCrater, 3)), e.Target.Radius * 0.7);
+            }
+            return e.OwnCrater;
+        }
+
         /// <summary>천체마다 닿은 순서대로 에너지를 쌓아 공격의 등급을 정한다.</summary>
         private void Stack()
         {
@@ -199,7 +214,7 @@ namespace SolarVoyage.Core.Impact
             foreach (var e in order)
             {
                 var left = Left(e.Target, e.Time);
-                e.SetRatio(Combine(left.Ratio, e.OwnRatio));
+                e.SetRatio(Combine(left.Ratio, e.OwnRatio), Crater(order, e));
                 var angle = System.Math.Min(System.Math.Max(ImpactMath.MeltReach(e), e.CraterRadius / e.Target.Radius), System.Math.PI);
                 if (!_piles.TryGetValue(e.Target, out var l))
                     _piles[e.Target] = l = new List<Pile>();
@@ -289,9 +304,9 @@ namespace SolarVoyage.Core.Impact
                 var e = new ImpactEvent
                 {
                     Kind = AttackKind.Shell, Target = b, Launch = nova.Time, Time = t, Normal = -pos.Normalized, Incoming = pos.Normalized,
-                    Speed = v, Energy = energy, OwnRatio = ratio, CraterRadius = b.Radius, Seed = b.Id.GetHashCode() & 0xffff, Cause = nova,
+                    Speed = v, Energy = energy, OwnRatio = ratio, OwnCrater = b.Radius, Seed = b.Id.GetHashCode() & 0xffff, Cause = nova,
                 };
-                e.SetRatio(ratio);
+                e.SetRatio(ratio, b.Radius);
                 e.LocalHit = Vec3d.Rotate(Quaternion.Inverse(b.Rotation.Orientation(b, t)), e.Normal);
                 _events.Add(e);
                 if (!e.Destroys || t >= b.DestroyedAt)
