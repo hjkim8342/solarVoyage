@@ -39,6 +39,14 @@ namespace SolarVoyage.EditorTools
             }
             if (name == "milkyway")
                 ti.mipmapEnabled = false;
+#if UNITY_WEBGL
+            // 웹도 실행 파일과 똑같은 화질로
+            var web = ti.GetPlatformTextureSettings("WebGL");
+            web.overridden = true;
+            web.maxTextureSize = 8192;
+            web.format = name.Contains("normal") ? TextureImporterFormat.BC5 : TextureImporterFormat.BC7;
+            ti.SetPlatformTextureSettings(web);
+#endif
         }
     }
 }

@@ -282,19 +282,27 @@ namespace SolarVoyage.Core.Flight
         // ── 계산 ──
 
         /// <summary>네 가지 길을 모두 계산한다.</summary>
-        public List<Route> Plan(System.Threading.CancellationToken cancel = default)
+        public List<Route> Plan()
         {
-            var list = new List<Route> { Straight() };
+            var list = new List<Route>();
+            foreach (var _ in Plan(list)) { }
+            return list;
+        }
+
+        /// <summary>네 가지 길을 단계로 나누어 계산해 list에 넣는다 (그만두려면 더 부르지 않으면 된다).</summary>
+        public IEnumerable<int> Plan(List<Route> list)
+        {
+            list.Add(Straight());
             if (_sun.Destroyed || Broken(_target) || Broken(_goal) || Broken(_start.Origin))
             {
                 list.Add(new Route { Kind = RouteKind.Transfer, Target = _target, Problem = "부서졌거나 궤도를 벗어난 천체가 있어 계산할 수 없습니다" });
-                return list;
+                yield break;
             }
             if (_goal == _sun || _goal == _start.Origin)
             {
                 var why = _goal == _sun ? "태양은 직선으로만 갈 수 있습니다" : "이미 이 천체 곁에 있습니다 — G로 선회하세요";
                 list.Add(new Route { Kind = RouteKind.Transfer, Target = _target, Problem = why });
-                return list;
+                yield break;
             }
             if (_goal.Parent == _start.Origin && _start.Origin != null)
             {
@@ -302,14 +310,23 @@ namespace SolarVoyage.Core.Flight
                 const string near = "같은 행성 둘레라 스윙바이가 필요 없습니다";
                 list.Add(new Route { Kind = RouteKind.MoonAssist, Target = _target, Problem = near });
                 list.Add(new Route { Kind = RouteKind.PlanetAssist, Target = _target, Problem = near });
-                return list;
+                yield break;
             }
-            list.Add(Guard(RouteKind.Transfer, Transfer));
-            cancel.ThrowIfCancellationRequested();
-            list.Add(Guard(RouteKind.MoonAssist, () => MoonAssist(list[1])));
-            cancel.ThrowIfCancellationRequested();
-            list.Add(Guard(RouteKind.PlanetAssist, () => PlanetAssist(cancel)));
-            return list;
+            var found = new Found();
+            foreach (var n in Transfer(found)) yield return n;
+            list.Add(Guard(RouteKind.Transfer, () => found.Route));
+            foreach (var n in MoonAssist(list[1], found)) yield return n;
+            list.Add(Guard(RouteKind.MoonAssist, () => found.Route));
+            foreach (var n in PlanetAssist(found)) yield return n;
+            list.Add(Guard(RouteKind.PlanetAssist, () => found.Route));
+        }
+
+        /// <summary>단계로 나눈 계산의 결과 자리.</summary>
+        private sealed class Found
+        {
+            public Route Route;
+            public double[] X;
+            public double Cost;
         }
 
         private Route Guard(RouteKind kind, Func<Route> make)
@@ -337,23 +354,27 @@ namespace SolarVoyage.Core.Flight
             };
         }
 
-        private Route Transfer()
+        private IEnumerable<int> Transfer(Found found)
         {
             var t0 = _start.Depart;
             // 지금(고른 날) 출발
-            var now = BestTransfer(t0, 0, out var dv);
+            var at = new Found();
+            foreach (var n in BestTransfer(t0, 0, at)) yield return n;
+            var (now, dv) = (at.X, at.Cost);
             var r = dv < 2e5 ? Connect(now[0], null, 0, now[1]) : new Route { Problem = "이 날짜에는 궤도를 찾지 못했습니다" };
+            yield return 0;
             // 더 좋은 출발일
             var w = SearchWindow();
             if (w > 0)
             {
-                var better = BestTransfer(t0, w, out var dvBetter);
+                foreach (var n in BestTransfer(t0, w, at)) yield return n;
+                var (better, dvBetter) = (at.X, at.Cost);
                 if (dvBetter < 2e5 && (!r.Possible || dvBetter + 300 < r.DeltaV + TimeCost(r.Duration)))
                 {
                     Suggest(r, Connect(better[0], null, 0, better[1]), better[0]);
                 }
             }
-            return r;
+            found.Route = r;
         }
 
         /// <summary>실제로 이어지는 길일 때만 더 좋은 출발일로 알린다.</summary>
@@ -381,7 +402,9 @@ namespace SolarVoyage.Core.Flight
                 var flyby = old.Points.Find(p => p.Flyby);
                 if (old.Kind == RouteKind.MoonAssist)
                 {
-                    var x = SearchMoon(flyby.Body, t0, t0 + 2 * System.Math.PI / _start.Rate, old.Arrive, out _);
+                    var at = new Found();
+                    foreach (var _ in SearchMoon(flyby.Body, t0, t0 + 2 * System.Math.PI / _start.Rate, old.Arrive, at)) { }
+                    var x = at.X;
                     return x != null ? ConnectMoon(flyby.Body, x) : new Route { Problem = "달이 맞는 자리를 지나갔습니다" };
                 }
                 var day = Units.Day;
@@ -396,14 +419,15 @@ namespace SolarVoyage.Core.Flight
             });
         }
 
-        private double[] BestTransfer(double t0, double window, out double cost)
+        private IEnumerable<int> BestTransfer(double t0, double window, Found found)
         {
             var hohmann = TransferTime(_start.Origin, _goal, t0);
             int nd = window > 0 ? 90 : 1, nt = window > 0 ? 60 : 240;
             var best = new[] { t0, t0 + hohmann };
-            cost = 1e9;
+            var cost = 1e9;
             for (var i = 0; i < nd; i++)
             {
+                yield return i;
                 var d = t0 + window * i / nd;
                 for (var k = 0; k < nt; k++)
                 {
@@ -416,11 +440,12 @@ namespace SolarVoyage.Core.Flight
                 }
             }
             cost = Refine(x => x[0] < t0 || x[1] - x[0] > hohmann * 1.8 ? 1e9 : TransferCost(x[0], x[1]), best, new[] { window / nd, hohmann * 1.5 / nt }, 600);
-            return best;
+            (found.X, found.Cost) = (best, cost);
         }
 
-        private Route PlanetAssist(System.Threading.CancellationToken cancel)
+        private IEnumerable<int> PlanetAssist(Found found)
         {
+            var at = new Found();
             var t0 = _start.Depart;
             double nowCost = 1e9, betterCost = 1e9;
             double[] now = null, better = null;
@@ -434,12 +459,13 @@ namespace SolarVoyage.Core.Flight
                 var far = System.Math.Max(Size(_goal, t0), _start.Origin?.Orbit.SemiMajorAxis ?? _start.Position.Magnitude);
                 if (f.Orbit.SemiMajorAxis > far * 1.2)
                     continue;
-                cancel.ThrowIfCancellationRequested();
-                var a = SearchAssist(f, t0, 0, out var c);
+                foreach (var n in SearchAssist(f, t0, 0, at)) yield return n;
+                var (a, c) = (at.X, at.Cost);
                 if (c < nowCost) { nowCost = c; now = a; nowBody = f; }
                 if (window <= 0)
                     continue;
-                a = SearchAssist(f, t0, window, out c);
+                foreach (var n in SearchAssist(f, t0, window, at)) yield return n;
+                (a, c) = (at.X, at.Cost);
                 if (c < betterCost) { betterCost = c; better = a; betterBody = f; }
             }
             Route r = null;
@@ -453,17 +479,19 @@ namespace SolarVoyage.Core.Flight
                 if (!r.Possible && !double.IsNaN(r.BetterDate))
                     r.Problem = $"이 날짜에는 들를 만한 행성이 맞는 자리에 없습니다 ({betterBody.Name} 스윙바이가 되는 날이 있습니다)";
             }
-            return r;
+            found.Route = r;
         }
 
         /// <summary>한 행성을 거치는 길: 두 다리를 따로 표로 만들어 두고 같은 스윙바이 날짜끼리 잇는다.</summary>
-        private double[] SearchAssist(Body f, double t0, double window, out double cost)
+        private IEnumerable<int> SearchAssist(Body f, double t0, double window, Found found)
         {
             double h1 = TransferTime(_start.Origin, f, t0), h2 = System.Math.PI * System.Math.Sqrt(System.Math.Pow((f.Orbit.SemiMajorAxis + Size(_goal, t0)) / 2, 3) / _muSun);
             int nd = window > 0 ? 60 : 1, nf = 90, na = 70;
             double f0 = t0 + h1 * 0.25, f1 = t0 + window + h1 * 1.6, g0 = h2 * 0.2, g1 = h2 * 1.5;
             var leg1 = new (bool ok, double cost, Vec3d vIn)[nd, nf];
             for (var i = 0; i < nd; i++)
+            {
+                yield return i;
                 for (var k = 0; k < nf; k++)
                 {
                     double d = t0 + window * i / nd, tf = f0 + (f1 - f0) * k / nf;
@@ -471,10 +499,12 @@ namespace SolarVoyage.Core.Flight
                         continue;
                     leg1[i, k] = (true, DepartCost(d, vo, 12, out _), vi);
                 }
-            cost = 1e9;
+            }
+            var cost = 1e9;
             double[] best = null;
             for (var k = 0; k < nf; k++)
             {
+                yield return k;
                 var tf = f0 + (f1 - f0) * k / nf;
                 for (var j = 0; j < na; j++)
                 {
@@ -498,10 +528,11 @@ namespace SolarVoyage.Core.Flight
                     }
                 }
             }
+            (found.X, found.Cost) = (null, cost);
             if (best == null)
-                return null;
+                yield break;
             cost = Refine(x => x[0] < t0 || x[1] - x[0] > h1 * 1.8 || x[2] - x[1] > h2 * 1.6 ? 1e9 : AssistCost(f, x[0], x[1], x[2]), best, new[] { window / nd, (f1 - f0) / nf, (g1 - g0) / na }, 600);
-            return best;
+            (found.X, found.Cost) = (best, cost);
         }
 
         // ── 이어 붙이기 ──
@@ -855,26 +886,38 @@ namespace SolarVoyage.Core.Flight
 
         // ── 달 스윙바이 ──
 
-        private Route MoonAssist(Route direct)
+        private IEnumerable<int> MoonAssist(Route direct, Found found)
         {
             var earth = _start.Origin;
             var moon = earth?.Id == "earth" ? _system.Find("sat_301") : null;
             if (moon == null)
-                return new Route { Problem = "지구에서 떠날 때만 쓸 수 있습니다" };
+            {
+                found.Route = new Route { Problem = "지구에서 떠날 때만 쓸 수 있습니다" };
+                yield break;
+            }
             if (!_start.Orbiting)
-                return new Route { Problem = "지구를 선회(G)하다가 떠나야 합니다" };
+            {
+                found.Route = new Route { Problem = "지구를 선회(G)하다가 떠나야 합니다" };
+                yield break;
+            }
             // 먼저 먼 길의 도착일을 정하고 (직접 가는 길과 같게), 달을 스칠 날 · 달까지 가는 시간 · 떠나는 자리를 찾는다.
             if (direct == null || !direct.Possible)
-                return new Route { Problem = "먼 길의 궤도를 먼저 찾지 못했습니다" };
+            {
+                found.Route = new Route { Problem = "먼 길의 궤도를 먼저 찾지 못했습니다" };
+                yield break;
+            }
             var period = 2 * System.Math.PI / _start.Rate;
-            var best = SearchMoon(moon, _start.Depart, _start.Depart + period, direct.Arrive, out _);
+            var at = new Found();
+            foreach (var n in SearchMoon(moon, _start.Depart, _start.Depart + period, direct.Arrive, at)) yield return n;
+            var best = at.X;
             var r = best != null ? ConnectMoon(moon, best) : null;
             if (r == null || !r.Possible)
                 r = new Route { Problem = "이 날짜에는 달이 맞는 자리에 없습니다" };
             // 달은 한 달에 한 번 맞는 자리에 온다: 좋은 출발일 둘레 한 달을 찾는다
             var late = !double.IsNaN(direct.BetterDate);
             var from = late ? System.Math.Max(_start.Depart, direct.BetterDate - 14 * Units.Day) : _start.Depart;
-            var b = SearchMoon(moon, from, from + 28 * Units.Day, late ? direct.BetterDate + direct.BetterDuration : direct.Arrive, out _);
+            foreach (var n in SearchMoon(moon, from, from + 28 * Units.Day, late ? direct.BetterDate + direct.BetterDuration : direct.Arrive, at)) yield return n;
+            var b = at.X;
             if (b != null)
             {
                 var other = ConnectMoon(moon, b);
@@ -883,7 +926,7 @@ namespace SolarVoyage.Core.Flight
             }
             if (!r.Possible && double.IsNaN(r.BetterDate))
                 r.Problem = "이 목표로 가는 속도에는 달의 중력이 모자랍니다";
-            return r;
+            found.Route = r;
         }
 
         /// <param name="x">떠나는 시각, 달까지 걸리는 시간, 도착 시각</param>
@@ -913,15 +956,16 @@ namespace SolarVoyage.Core.Flight
             return best + CaptureCost(_goal, vIn.SqrMagnitude);
         }
 
-        private double[] SearchMoon(Body moon, double from, double to, double arriveAt, out double cost)
+        private IEnumerable<int> SearchMoon(Body moon, double from, double to, double arriveAt, Found found)
         {
             var period = 2 * System.Math.PI / _start.Rate;
             double[] best = null;
-            cost = 1e9;
+            var cost = 1e9;
             var days = System.Math.Max(1, (int)System.Math.Ceiling((to - from) / Units.Day * 4));
             for (var d = 0; d < days; d++)
             {
                 // 여섯 시간마다 가장 좋은 것을 골라 하나씩 다듬는다 (좋은 자리가 좁아서 가장 싼 칸 하나만 다듬으면 놓친다)
+                yield return d;
                 var local = 1e9;
                 double[] at = null;
                 for (var i = 0; i < 24; i++)
@@ -942,7 +986,7 @@ namespace SolarVoyage.Core.Flight
                 cost = local;
                 best = at;
             }
-            return best;
+            (found.X, found.Cost) = (best, cost);
         }
 
         private Route ConnectMoon(Body moon, double[] x)

@@ -168,7 +168,7 @@ namespace SolarVoyage.Client
         private void Awake()
         {
             Instance = this;
-            Application.targetFrameRate = 120;
+            Application.targetFrameRate = Platform.Web ? -1 : 120; // 웹은 브라우저가 그릴 때마다
             Cam = Camera.main;
             if (Cam == null)
             {
@@ -177,7 +177,7 @@ namespace SolarVoyage.Client
             SetupCamera();
             SetupPostProcessing();
 
-            var dataDir = Path.Combine(Application.streamingAssetsPath, "data");
+            var dataDir = Platform.DataDir;
             System = SolarSystem.Build(File.ReadAllText(Path.Combine(dataDir, "satellites.json")),
                 File.ReadAllText(Path.Combine(dataDir, "minor_named.json")),
                 PreciseEphemeris.Load(Path.Combine(dataDir, "ephemeris.bin")));
@@ -439,6 +439,7 @@ namespace SolarVoyage.Client
             }
 
             var input = InputDisabled ? default : ReadInput();
+            Core.Background.Pump(8); // 스레드가 없을 때만 할 일이 있다
             Weapons.FollowScene();
             var gameDt = Clock.Advance(realDt);
             System.Update(Clock.Seconds);
@@ -523,17 +524,17 @@ namespace SolarVoyage.Client
             if (kb == null)
                 return input;
 
-            if (kb.f12Key.wasPressedThisFrame)
+            if (Platform.Hide(kb).wasPressedThisFrame)
                 UiHidden = !UiHidden;
-            if (UiHidden && (kb.escapeKey.wasPressedThisFrame || kb.f1Key.wasPressedThisFrame))
+            if (UiHidden && (Platform.Menu(kb).wasPressedThisFrame || Platform.Help(kb).wasPressedThisFrame))
                 UiHidden = false; // 숨긴 채로 메뉴 · 조작법이 열리면 안 보이므로 먼저 UI를 되살린다
-            else if (kb.escapeKey.wasPressedThisFrame)
+            else if (Platform.Menu(kb).wasPressedThisFrame)
             {
                 if (HelpOpen) HelpOpen = false;
                 else if (MenuOpen && SettingsOpen) SettingsOpen = false; // 설정 → 메뉴로
                 else MenuOpen = !MenuOpen;
             }
-            else if (kb.f1Key.wasPressedThisFrame)
+            else if (Platform.Help(kb).wasPressedThisFrame)
                 HelpOpen = !HelpOpen;
             if (MenuOpen)
                 return input;

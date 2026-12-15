@@ -52,4 +52,6 @@ git -C $LAUNCHER_REPO push -q origin main
 BUTLER=/Volumes/samsungSsd/dev/tools/butler/butler
 $BUTLER push $B/SolarVoyage-Windows.zip denzel8342/solar-voyage:windows --userversion $VERSION
 $BUTLER push $B/macOS/SolarVoyage.app denzel8342/solar-voyage:osx --userversion $VERSION
+# 5) 웹판 (selmenium.com/game/solar-voyage/play)
+$REPO_ROOT/tools/web/release.sh $VERSION
 echo "릴리스 완료: v$VERSION"

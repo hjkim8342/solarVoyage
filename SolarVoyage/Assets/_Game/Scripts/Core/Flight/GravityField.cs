@@ -216,15 +216,25 @@ namespace SolarVoyage.Core.Flight
 
         public Prediction Predict(GravityState s, int maxSteps = 1400)
         {
+            var p = new Prediction();
+            foreach (var _ in Predict(s, p, maxSteps)) { }
+            return p;
+        }
+
+        /// <summary>단계로 나눈 계산. 다 끝나면 p가 채워진다.</summary>
+        public IEnumerable<int> Predict(GravityState s, Prediction p, int maxSteps = 1400)
+        {
             Settle(ref s);
             var first = s.Center;
-            var p = new Prediction { Center = first };
+            p.Center = first;
             PathTrace line = null;
             var turned = 0.0;
             var center = (Body)null;
             var limit = s.T + 60 * Units.Year;
             for (var n = 0; n < maxSteps && s.T < limit; n++)
             {
+                if (n % 40 == 39)
+                    yield return n;
                 if (s.Center != center)
                 {
                     center = s.Center;
@@ -266,7 +276,6 @@ namespace SolarVoyage.Core.Flight
                     p.High = double.PositiveInfinity;
             }
             p.End = s.T;
-            return p;
         }
     }
 

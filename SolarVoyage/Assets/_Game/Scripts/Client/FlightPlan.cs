@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
+using SolarVoyage.Core;
 using SolarVoyage.Client.Render;
 using SolarVoyage.Client.Ui;
 using SolarVoyage.Core.Bodies;
@@ -22,7 +22,8 @@ namespace SolarVoyage.Client
 
         private readonly GameRoot _g;
         private CancellationTokenSource _cancel;
-        private Task<List<Route>> _task;
+        private Background _task;
+        private List<Route> _found;
         private bool _orbitingWhenPlanned;
         private double _plannedAt;
         private float _again;
@@ -77,9 +78,9 @@ namespace SolarVoyage.Client
             Depart = now + Delay;
             var planner = new RoutePlanner(_g.System, _g.Ship.RouteStart(_g.System, Depart), Target);
             _cancel = new CancellationTokenSource();
-            var token = _cancel.Token;
             _wantKind = kind;
-            _task = Task.Run(() => planner.Plan(token), token);
+            _found = new List<Route>();
+            _task = Background.Run(planner.Plan(_found), _cancel.Token);
         }
 
         private RouteKind? _wantKind;
@@ -87,15 +88,15 @@ namespace SolarVoyage.Client
         /// <summary>창이 열려 있는 동안 매 프레임: 목표가 바뀌면 다시 계산하고, 끝난 계산을 받는다.</summary>
         public void Update()
         {
-            if (_task is { IsCompleted: true })
+            if (_task is { Done: true })
             {
                 var t = _task;
                 _task = null;
-                if (t.IsFaulted)
-                    Debug.LogException(t.Exception);
-                else if (!t.IsCanceled)
+                if (t.Error != null)
+                    Debug.LogException(t.Error);
+                else if (!t.Canceled)
                 {
-                    Routes = t.Result;
+                    Routes = _found;
                     Chosen = Routes.Find(r => r.Kind == _wantKind && r.Possible) ?? Routes.Find(r => r.Kind == RouteKind.Transfer && r.Possible) ?? Routes.Find(r => r.Possible);
                 }
             }
@@ -213,18 +214,18 @@ namespace SolarVoyage.Client
 
         // ── 중력 비행의 예상 경로 ──
 
-        private GravityField.Prediction _prediction;
-        private Task<GravityField.Prediction> _predicting;
+        private GravityField.Prediction _prediction, _next;
+        private Background _predicting;
         private float _predictAt;
         public GravityField.Prediction Prediction => _g.Ship.InGravity ? _prediction : null;
 
         /// <summary>예상 경로를 1초에 몇 번 다시 계산한다 (다른 스레드에서).</summary>
         public void UpdatePrediction()
         {
-            if (_predicting is { IsCompleted: true })
+            if (_predicting is { Done: true })
             {
-                if (_predicting.IsFaulted) Debug.LogException(_predicting.Exception);
-                else _prediction = _predicting.Result;
+                if (_predicting.Error != null) Debug.LogException(_predicting.Error);
+                else _prediction = _next;
                 _predicting = null;
             }
             var ship = _g.Ship;
@@ -238,7 +239,8 @@ namespace SolarVoyage.Client
             _predictAt = Time.unscaledTime + 0.15f;
             var field = ship.Field;
             var state = ship.GravityState;
-            _predicting = Task.Run(() => field.Predict(state));
+            _next = new GravityField.Prediction();
+            _predicting = Background.Run(field.Predict(state, _next));
         }
 
         /// <summary>테스트용: 기다리지 않고 바로 계산한다.</summary>

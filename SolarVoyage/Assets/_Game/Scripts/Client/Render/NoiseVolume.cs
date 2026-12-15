@@ -1,4 +1,5 @@
-using System.Threading.Tasks;
+using System.Collections.Generic;
+using SolarVoyage.Core;
 using UnityEngine;
 
 namespace SolarVoyage.Client.Render
@@ -7,18 +8,19 @@ namespace SolarVoyage.Client.Render
     public static class NoiseVolume
     {
         private const int N = 64;
-        private static Task<Color32[]> _task;
+        private static Background _work;
+        private static readonly Color32[] Px = new Color32[N * N * N];
         private static Texture3D _tex;
 
-        public static void Begin() => _task ??= Task.Run(Make);
+        public static void Begin() => _work ??= Background.Run(Make());
 
         /// <summary>다 만들어졌으면 셰이더에 올린다.</summary>
         public static void Upload()
         {
-            if (_tex != null || _task == null || !_task.IsCompleted)
+            if (_tex != null || _work == null || !_work.Done)
                 return;
             _tex = new Texture3D(N, N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, name = "NoiseVolume" };
-            _tex.SetPixels32(_task.Result);
+            _tex.SetPixels32(Px);
             _tex.Apply(true, true);
             Shader.SetGlobalTexture("_SV_NoiseVol", _tex);
         }
@@ -58,11 +60,11 @@ namespace SolarVoyage.Client.Render
             return 1 - Mathf.Min(Mathf.Sqrt(best), 1);
         }
 
-        private static Color32[] Make()
+        private static IEnumerable<int> Make()
         {
-            var px = new Color32[N * N * N];
-            Parallel.For(0, N, k =>
+            for (var k = 0; k < N; k++)
             {
+                yield return k;
                 for (var j = 0; j < N; j++)
                 for (var i = 0; i < N; i++)
                 {
@@ -73,10 +75,9 @@ namespace SolarVoyage.Client.Render
                     var w = Cell(x * 4, y * 4, z * 4, 4, 51) * 0.6f + Cell(x * 9, y * 9, z * 9, 9, 71) * 0.4f;
                     f = Mathf.Clamp01((f - 0.47f) * 1.9f + 0.5f);
                     w = Mathf.Clamp01((w - 0.45f) * 1.8f + 0.5f);
-                    px[i + N * (j + N * k)] = new Color32((byte)(Mathf.Lerp(f, w, 0.35f) * 255), (byte)(Mathf.Lerp(w, f, 0.35f) * 255), 0, 255);
+                    Px[i + N * (j + N * k)] = new Color32((byte)(Mathf.Lerp(f, w, 0.35f) * 255), (byte)(Mathf.Lerp(w, f, 0.35f) * 255), 0, 255);
                 }
-            });
-            return px;
+            }
         }
     }
 }

@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<!-- 컴퓨터에서 확인할 때 쓰는 페이지 (사이트에서는 selmenium.com/game/solar-voyage/play 가 같은 play.js를 쓴다) -->
+<html lang="ko"><head><meta charset="utf-8"><title>태양계 둘러보기</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block;outline:none}#s{position:fixed;left:20px;bottom:20px;color:#9bd;font:14px sans-serif}</style></head>
+<body><canvas id="unity-canvas" tabindex="-1"></canvas><div id="s"></div><script src="play.js"></script>
+<script>
+const s = document.getElementById("s");
+SolarVoyageWeb.start({ base: ".", canvas: document.getElementById("unity-canvas"), onLeave: () => (s.textContent = "left"),
+  onProgress: (p) => (s.textContent = `${p.step} ${(100 * p.done / p.total).toFixed(0)}%`) })
+  .then((g) => { window.game = g; s.textContent = ""; }, (e) => (s.textContent = e.message));
+</script></body></html>

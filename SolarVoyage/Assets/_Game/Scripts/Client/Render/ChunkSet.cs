@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
+using SolarVoyage.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -21,9 +21,9 @@ namespace SolarVoyage.Client.Render
         private Vector3[] _v, _n;
         private Vector2[] _id;
         private int[] _t;
-        private readonly Task _task;
+        private readonly Background _work;
 
-        private ChunkSet(int seed, Func<Vector3, float> outer) => _task = Task.Run(() => Make(seed, outer));
+        private ChunkSet(int seed, Func<Vector3, float> outer) => _work = Background.Run(Make(seed, outer));
 
         private static ChunkSet _sphere;
         /// <summary>둥근 천체는 모두 같은 조각을 쓴다.</summary>
@@ -77,7 +77,9 @@ namespace SolarVoyage.Client.Render
         {
             if (Mesh != null)
                 return;
-            _task.Wait();
+            _work.Wait();
+            if (_work.Error != null)
+                throw _work.Error;
             Mesh = new Mesh { name = "Chunks", indexFormat = IndexFormat.UInt32 };
             Mesh.SetVertices(_v);
             Mesh.SetNormals(_n);
@@ -142,7 +144,7 @@ namespace SolarVoyage.Client.Render
             return new Vector3(S(p.x, p.y, p.z), S(p.y + 3, p.z, p.x), S(p.z - 5, p.x, p.y)) * 0.05f;
         }
 
-        private void Make(int seed, Func<Vector3, float> outer)
+        private IEnumerable<int> Make(int seed, Func<Vector3, float> outer)
         {
             var rng = new System.Random(seed);
             float Rnd() => (float)rng.NextDouble();
@@ -170,7 +172,9 @@ namespace SolarVoyage.Client.Render
             }
             Layer(8, 0.1f, 0.36f);
             Layer(50, 0.5f, 0.68f);
+            yield return 0;
             Layer(Count - 58, 0.84f, 0.95f);
+            yield return 0;
             Seeds = seeds.ToArray();
             Sizes = new float[Count];
             Icosphere(3, out var dirs, out var tri);
@@ -179,8 +183,9 @@ namespace SolarVoyage.Client.Render
             _n = new Vector3[Count * m];
             _id = new Vector2[Count * m];
             _t = new int[Count * tri.Length];
-            Parallel.For(0, Count, c =>
+            for (var c = 0; c < Count; c++)
             {
+                yield return c;
                 var s = Seeds[c];
                 var other = new List<(float d, Vector3 n)>();
                 for (var j = 0; j < Count; j++)
@@ -229,7 +234,7 @@ namespace SolarVoyage.Client.Render
                 }
                 for (var i = 0; i < tri.Length; i++)
                     _t[c * tri.Length + i] = c * m + tri[i];
-            });
+            }
         }
     }
 }

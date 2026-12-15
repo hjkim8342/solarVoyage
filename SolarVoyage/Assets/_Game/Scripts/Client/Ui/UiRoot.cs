@@ -81,16 +81,16 @@ namespace SolarVoyage.Client.Ui
         {
             Instance = this;
             Panel = ScriptableObject.CreateInstance<PanelSettings>();
-            Panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            Panel.referenceResolution = new Vector2Int(1600, 900);
-            Panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-            Panel.match = 0.5f;
+            UiScale.Apply(Panel);
             Panel.clearColor = false;
             // 실행 파일에서는 테마가 없으면 기본 컨트롤(목록 스크롤 등)이 그려지지 않는다.
             Panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("UI/RuntimeTheme");
             gameObject.SetActive(false);
             _doc = gameObject.AddComponent<UIDocument>();
             _doc.panelSettings = Panel;
+            // UI는 화면에만 있다: 카메라로 우주 쪽을 더듬는 검사를 끈다 (아주 멀리서 보면 "out of view frustum" 오류가 쏟아진다)
+            if (FindFirstObjectByType<PanelInputConfiguration>() == null)
+                gameObject.AddComponent<PanelInputConfiguration>().processWorldSpaceInput = false;
             gameObject.SetActive(true);
             Notices.Posted += Toast;
         }
@@ -309,8 +309,10 @@ namespace SolarVoyage.Client.Ui
             Hint(h, "X", "정지", () => GameRoot.Instance.CmdStop());
             Hint(h, "M", "목록", () => GameRoot.Instance.CmdList());
             Hint(h, "P", "탐사선", () => GameRoot.Instance.CmdProbes());
-            Hint(h, "F1", "조작법", () => GameRoot.Instance.HelpOpen = !GameRoot.Instance.HelpOpen);
-            Hint(h, "Esc", "메뉴", () => GameRoot.Instance.MenuOpen = !GameRoot.Instance.MenuOpen);
+            if (Platform.Web)
+                Hint(h, "Enter", "전체 화면", Platform.Fullscreen);
+            Hint(h, Platform.HelpKey, "조작법", () => GameRoot.Instance.HelpOpen = !GameRoot.Instance.HelpOpen);
+            Hint(h, Platform.MenuKey, "메뉴", () => GameRoot.Instance.MenuOpen = !GameRoot.Instance.MenuOpen);
         }
 
         private static void Hint(VisualElement parent, string key, string label, System.Action act)
@@ -595,7 +597,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "Y" }, "조종석 시점 — 기수 끝에서 정면을 본다. 십자가 기수 방향. 우주선은 숨겨 화면 전체가 바깥 (드래그로 둘러보기). 다시 누르면 하던 시점으로"),
                 (new[] { "T" }, "표시 켜기 / 끄기 — 끄면 실제 크기 (궤도선 · 표시용 점 없음)"),
                 (new[] { "N" }, "이름표 켜기 / 끄기"),
-                (new[] { "F12" }, "화면 UI 모두 숨기기 / 보이기 (Esc · F1도 다시 보이게)"),
+                (new[] { Platform.HideKey }, $"화면 UI 모두 숨기기 / 보이기 ({Platform.MenuKey} · {Platform.HelpKey}도 다시 보이게)"),
             }),
         };
 
@@ -605,7 +607,7 @@ namespace SolarVoyage.Client.Ui
             _help.RegisterCallback<ClickEvent>(e => { if (e.target == _help) GameRoot.Instance.HelpOpen = false; });
             var sheet = Box(_help, "sheet", "glass");
             Text(sheet, "sheet-title light", "조작법");
-            Text(sheet, "caps", "F1 닫기");
+            Text(sheet, "caps", Platform.HelpKey + " 닫기");
             var cols = Box(sheet, "help-cols");
             foreach (var groups in new[] { HelpLeft, HelpRight })
             {
@@ -620,6 +622,12 @@ namespace SolarVoyage.Client.Ui
                         foreach (var k in keys) Key(ks, k);
                         Text(row, "help-desc", desc);
                     }
+                }
+                if (Platform.Web && groups == HelpRight)
+                {
+                    var row = Box(col, "help-row");
+                    Key(Box(row, "help-keys"), "Enter");
+                    Text(row, "help-desc", "전체 화면 켜기 / 끄기 (Esc로도 끈다)");
                 }
             }
         }
@@ -641,14 +649,9 @@ namespace SolarVoyage.Client.Ui
             });
             MenuItem(_menuMain, "전체 복구", () => GameRoot.Instance.ResetAll());
             MenuItem(_menuMain, "설정", () => GameRoot.Instance.SettingsOpen = true);
-            MenuItem(_menuMain, "끝내기", () =>
-            {
-#if UNITY_EDITOR
-                UnityEditor.EditorApplication.isPlaying = false;
-#else
-                Application.Quit();
-#endif
-            });
+            if (Platform.Web)
+                MenuItem(_menuMain, "전체 화면", Platform.Fullscreen);
+            MenuItem(_menuMain, "끝내기", Platform.Quit);
 
             _settings = Box(_menu, "sheet", "glass");
             _settings.style.alignItems = Align.Center;
@@ -657,11 +660,18 @@ namespace SolarVoyage.Client.Ui
             VolumeRow(_settings, "배경음", SoundGroup.Music);
             VolumeRow(_settings, "우주선", SoundGroup.Ship);
             VolumeRow(_settings, "천체", SoundGroup.Bodies);
+            var screen = Text(_settings, "caps", "화면");
+            screen.style.marginTop = 22;
+            // 끄는 동안에는 숫자만 바꾸고, 놓을 때 크기를 바꾼다 (잡고 있는 막대가 움직이지 않게)
+            SliderRow(_settings, "UI 크기", UiScale.Min, () => UiScale.Value, v => UiScale.Value = v, () => UiScale.Apply(Panel));
             MenuItem(_settings, "뒤로", () => GameRoot.Instance.SettingsOpen = false);
         }
 
         /// <summary>이름 · 막대 · 숫자. 막대를 누르거나 끌면 바로 바뀐다.</summary>
         private static void VolumeRow(VisualElement parent, string name, SoundGroup group)
+            => SliderRow(parent, name, 0, () => SoundSettings.Get(group), v => SoundSettings.Set(group, v), null);
+
+        private static void SliderRow(VisualElement parent, string name, float min, System.Func<float> get, System.Action<float> set, System.Action done)
         {
             var row = Box(parent, "vol-row");
             Text(row, "vol-name", name);
@@ -676,9 +686,10 @@ namespace SolarVoyage.Client.Ui
 
             void Show()
             {
-                var v = SoundSettings.Get(group);
-                fill.style.width = Length.Percent(v * 100);
-                knob.style.left = Length.Percent(v * 100);
+                var v = get();
+                var at = (v - min) / (1 - min) * 100;
+                fill.style.width = Length.Percent(at);
+                knob.style.left = Length.Percent(at);
                 value.text = $"{v * 100:0}";
             }
             void SetFrom(float x)
@@ -686,7 +697,7 @@ namespace SolarVoyage.Client.Ui
                 var w = hit.layout.width;
                 if (float.IsNaN(w) || w <= 0)
                     return;
-                SoundSettings.Set(group, Mathf.Round(Mathf.Clamp01(x / w) * 100) / 100);
+                set(Mathf.Round(Mathf.Lerp(min, 1, Mathf.Clamp01(x / w)) * 100) / 100);
                 Show();
             }
             hit.RegisterCallback<PointerDownEvent>(e =>
@@ -703,7 +714,8 @@ namespace SolarVoyage.Client.Ui
             {
                 if (hit.HasPointerCapture(e.pointerId))
                     hit.ReleasePointer(e.pointerId);
-                SoundSettings.Save();
+                PlayerPrefs.Save();
+                done?.Invoke();
             });
             Show();
         }

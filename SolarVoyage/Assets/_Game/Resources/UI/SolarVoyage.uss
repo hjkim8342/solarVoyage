@@ -116,23 +116,23 @@
     width: 340px;
 }
 .card {
-    padding: 20px 22px 18px 22px;
-    margin-bottom: 12px;
+    padding: 17px 22px 15px 22px;
+    margin-bottom: 10px;
 }
 .card-kind { margin-bottom: 2px; }
 .card-name { font-size: 34px; }
 .card-en { font-size: 13px; color: var(--dim); margin-top: -2px; }
-.card-sep { height: 1px; background-color: var(--line); margin: 14px 0 12px 0; }
+.card-sep { height: 1px; background-color: var(--line); margin: 10px 0 8px 0; }
 .card-dist { font-size: 26px; }
 .card-light { font-size: 12px; color: var(--dim); margin-top: 2px; }
 .card-rows { margin-top: 12px; }
-.card-row { flex-direction: row; margin-bottom: 5px; }
+.card-row { flex-direction: row; margin-bottom: 3px; }
 .card-row-key { width: 64px; font-size: 12px; color: var(--dim); }
 .card-row-val { flex-grow: 1; flex-shrink: 1; font-size: 12px; white-space: normal; }
 /* 이동 · 시점 패널 (카드 아래) */
 .nav { padding: 14px 18px 16px 18px; }
 .nav-head { align-items: center; justify-content: space-between; }
-.nav-head-view { margin-top: 14px; justify-content: flex-start; }
+.nav-head-view { margin-top: 11px; justify-content: flex-start; }
 .nav-head-view .key { margin-left: 8px; margin-right: 0; }
 .nav-trip { font-size: 11px; color: var(--dim); }
 .nav.no-sel .actions { opacity: 0.35; }

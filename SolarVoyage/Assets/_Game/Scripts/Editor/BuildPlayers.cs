@@ -20,6 +20,30 @@ namespace SolarVoyage.EditorTools
         [MenuItem("SolarVoyage/Build/Windows")]
         public static void Windows() => Build(BuildTarget.StandaloneWindows64, "SolarVoyage.exe", "Windows");
 
+        /// <summary>
+        /// 웹 (WebGPU — 소행성 159만 개를 그래픽카드로 계산하므로 WebGL2로는 안 된다). 결과는 tools/web/pack.py가 나누어 올린다.
+        /// </summary>
+#if UNITY_WEBGL
+        [MenuItem("SolarVoyage/Build/Web")]
+        public static void Web()
+        {
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { UnityEngine.Rendering.GraphicsDeviceType.WebGPU });
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled; // 압축은 pack.py에서
+            PlayerSettings.WebGL.dataCaching = false;
+            PlayerSettings.WebGL.nameFilesAsHashes = false;
+            PlayerSettings.WebGL.initialMemorySize = 512;
+            PlayerSettings.WebGL.maximumMemorySize = 4096;
+            PlayerSettings.WebGL.wasm2023 = true;
+            UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.RuntimeSpeed;
+            EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.DXT;
+            PlayerSettings.WebGL.powerPreference = WebGLPowerPreference.HighPerformance;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+            PlayerSettings.runInBackground = true;
+            Build(BuildTarget.WebGL, "SolarVoyage", "Web");
+        }
+#endif
+
         private static void Build(BuildTarget target, string file, string folder)
         {
             var outDir = Arg("-buildOut") ?? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Builds"));
