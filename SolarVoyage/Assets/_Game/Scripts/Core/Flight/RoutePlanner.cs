@@ -11,7 +11,7 @@ namespace SolarVoyage.Core.Flight
     /// 먼 길은 태양, 천체의 영향권 안은 그 천체의 중력만 받는 두 물체 궤도를 이어 붙인다 (patched conics). 이은 자리의 위치 · 속도가
     /// 맞을 때까지 되풀이해 맞춘다. 계산은 천체의 현재 상태를 건드리지 않으므로 다른 스레드에서 돌릴 수 있다.
     /// </summary>
-    public sealed class RoutePlanner
+    public sealed partial class RoutePlanner
     {
         /// <summary>출발 상태. Origin = 영향권 안에 있는 행성(또는 태양을 도는 다른 천체), 먼 우주면 null.</summary>
         public sealed class Start
@@ -163,12 +163,12 @@ namespace SolarVoyage.Core.Flight
         }
 
         /// <summary>스윙바이: 들어오고 나가는 속도(천체 기준)로 최근접 거리와 최근접에서 더할 분사량을 구한다. 못 꺾으면 벌점을 준다.</summary>
-        private static double FlybyCost(Body b, Vec3d vIn, Vec3d vOut, out double rp)
+        private static double FlybyCost(Body b, Vec3d vIn, Vec3d vOut, out double rp, double spare = 1)
         {
             double wi = vIn.SqrMagnitude, wo = vOut.SqrMagnitude, mu = b.Gm;
             var turn = System.Math.Acos(System.Math.Clamp(Vec3d.Dot(vIn, vOut) / System.Math.Sqrt(wi * wo), -1, 1));
             double Bend(double r) => System.Math.Asin(1 / (1 + r * wi / mu)) + System.Math.Asin(1 / (1 + r * wo / mu));
-            var min = MinRadius(b);
+            var min = MinRadius(b) * spare;
             var max = Influence(b) * 0.5;
             rp = min;
             var extra = 0.0;
@@ -177,13 +177,24 @@ namespace SolarVoyage.Core.Flight
                 extra = 2 * System.Math.Sqrt(System.Math.Min(wi, wo)) * System.Math.Sin(System.Math.Min(turn - most, System.Math.PI) / 2) + 50; // 이만큼은 분사로 꺾어야 한다
             else
             {
-                double lo = min, hi = max;
+                // 어림값(두 빠르기가 같을 때의 답)에서 뉴턴법으로
+                double lo = min, hi = max, w2 = System.Math.Sqrt(wi * wo);
+                var r = System.Math.Clamp(mu / w2 * (1 / System.Math.Max(System.Math.Sin(turn / 2), 1e-9) - 1), min, max);
                 for (var i = 0; i < 40; i++)
                 {
-                    var m = System.Math.Sqrt(lo * hi);
-                    if (Bend(m) > turn) lo = m; else hi = m;
+                    double a = 1 / (1 + r * wi / mu), b2 = 1 / (1 + r * wo / mu);
+                    var f = System.Math.Asin(a) + System.Math.Asin(b2) - turn;
+                    if (f > 0) lo = r; else hi = r;
+                    var slope = -a * a * wi / mu / System.Math.Sqrt(1 - a * a) - b2 * b2 * wo / mu / System.Math.Sqrt(1 - b2 * b2);
+                    var next = r - f / slope;
+                    if (!(next > lo && next < hi))
+                        next = System.Math.Sqrt(lo * hi);
+                    var moved = System.Math.Abs(next - r);
+                    r = next;
+                    if (moved < 1e-10 * r)
+                        break;
                 }
-                rp = lo;
+                rp = r;
             }
             return System.Math.Abs(System.Math.Sqrt(wo + 2 * mu / rp) - System.Math.Sqrt(wi + 2 * mu / rp)) + extra;
         }
@@ -193,10 +204,10 @@ namespace SolarVoyage.Core.Flight
         /// <summary>달은 중력이 약해 행성으로 갈 속도를 다 주지 못한다: 곁을 지나며 하는 분사를 이만큼까지 함께 쓴다 (화면에 분사량을 보여 준다).</summary>
         private const double MaxMoonBurn = 2500;
 
-        /// <summary>찾을 때 쓰는 스윙바이 값: 분사가 클수록 벌점.</summary>
+        /// <summary>찾을 때 쓰는 스윙바이 값: 분사가 클수록 벌점. 실제로 이으면 각이 조금 달라지므로 가장 가까운 거리에 여유를 둔다.</summary>
         private static double FlybySearch(Body b, Vec3d vIn, Vec3d vOut)
         {
-            var c = FlybyCost(b, vIn, vOut, out _);
+            var c = FlybyCost(b, vIn, vOut, out _, 1.08);
             return c + 3 * System.Math.Max(0, c - 300);
         }
 
@@ -213,27 +224,11 @@ namespace SolarVoyage.Core.Flight
 
         // ── 태양을 도는 길 찾기 (행성을 점으로 보고 날짜만 정한다) ──
 
-        private bool Leg(Body from, Body to, double t0, double t1, out Vec3d vOut, out Vec3d vIn)
-        {
-            vOut = vIn = Vec3d.Zero;
-            var r1 = from != null ? Pos(from, t0) : _start.Position;
-            var north = from != null ? North(from, t0) : Vec3d.Cross(_start.Velocity, _start.Position);
-            if (north.y < 0 || north.SqrMagnitude < 0.5)
-                north = Vec3d.Up;
-            if (!TwoBody.Lambert(r1, Pos(to, t1), t1 - t0, _muSun, north, out var v1, out var v2))
-                return false;
-            vOut = from != null ? v1 - Vel(from, t0) : v1;
-            vIn = v2 - Vel(to, t1);
-            return true;
-        }
+        private bool Leg(Body from, Body to, double t0, double t1, out Vec3d vOut, out Vec3d vIn) => Leg(from, to, t0, t1, 0, out vOut, out vIn);
 
         private double TransferCost(double t0, double t1)
             => t1 - t0 > Units.Day && Leg(_start.Origin, _goal, t0, t1, out var a, out var b)
                 ? DepartCost(t0, a, 12, out _) + CaptureCost(_goal, b.SqrMagnitude) + TimeCost(t1 - t0) : 1e9;
-
-        private double AssistCost(Body f, double t0, double tf, double t1)
-            => tf - t0 > 20 * Units.Day && t1 - tf > 20 * Units.Day && Leg(_start.Origin, f, t0, tf, out var a, out var b) && Leg(f, _goal, tf, t1, out var c, out var d)
-                ? DepartCost(t0, a, 12, out _) + FlybySearch(f, b, c) + CaptureCost(_goal, d.SqrMagnitude) + TimeCost(t1 - t0) : 1e9;
 
         /// <summary>좌표를 하나씩 조금 움직여 가며 가장 싼 곳을 찾는다.</summary>
         private static double Refine(Func<double[], double> cost, double[] x, double[] step, double tolerance)
@@ -281,7 +276,7 @@ namespace SolarVoyage.Core.Flight
 
         // ── 계산 ──
 
-        /// <summary>네 가지 길을 모두 계산한다.</summary>
+        /// <summary>길들을 모두 계산한다 (직선 · 바로 가는 궤도 · 달 스윙바이(지구를 도는 중일 때만) · 행성 스윙바이).</summary>
         public List<Route> Plan()
         {
             var list = new List<Route>();
@@ -289,7 +284,7 @@ namespace SolarVoyage.Core.Flight
             return list;
         }
 
-        /// <summary>네 가지 길을 단계로 나누어 계산해 list에 넣는다 (그만두려면 더 부르지 않으면 된다).</summary>
+        /// <summary>길들을 단계로 나누어 계산해 list에 넣는다 (그만두려면 더 부르지 않으면 된다).</summary>
         public IEnumerable<int> Plan(List<Route> list)
         {
             list.Add(Straight());
@@ -308,17 +303,36 @@ namespace SolarVoyage.Core.Flight
             {
                 list.Add(Guard(RouteKind.Transfer, LocalTransfer));
                 const string near = "같은 행성 둘레라 스윙바이가 필요 없습니다";
-                list.Add(new Route { Kind = RouteKind.MoonAssist, Target = _target, Problem = near });
                 list.Add(new Route { Kind = RouteKind.PlanetAssist, Target = _target, Problem = near });
                 yield break;
             }
             var found = new Found();
             foreach (var n in Transfer(found)) yield return n;
-            list.Add(Guard(RouteKind.Transfer, () => found.Route));
-            foreach (var n in MoonAssist(list[1], found)) yield return n;
-            list.Add(Guard(RouteKind.MoonAssist, () => found.Route));
+            var direct = Guard(RouteKind.Transfer, () => found.Route);
+            list.Add(direct);
             foreach (var n in PlanetAssist(found)) yield return n;
-            list.Add(Guard(RouteKind.PlanetAssist, () => found.Route));
+            var planet = Guard(RouteKind.PlanetAssist, () => found.Route);
+            if (_start.Orbiting && _start.Origin?.Id == "earth")
+            {
+                foreach (var n in MoonAssist(direct, planet, found)) yield return n;
+                list.Add(Guard(RouteKind.MoonAssist, () => found.Route));
+            }
+            list.Add(planet);
+        }
+
+        /// <summary>
+        /// 화면에 보일 차례로 고른다: 갈 수 있는 길을 연료가 적게 드는 것부터, 그다음 직선, 지금 못 가는 길.
+        /// 스윙바이 없이 바로 가는 궤도는 스윙바이보다 연료가 더 들면 뺀다 (사용자 결정 2026-12-16).
+        /// </summary>
+        public static List<Route> Arrange(List<Route> routes)
+        {
+            var list = routes.FindAll(r => r.Possible && r.Kind != RouteKind.Straight);
+            list.Sort((a, b) => a.DeltaV.CompareTo(b.DeltaV));
+            if (list.Count > 0 && list[0].Kind != RouteKind.Transfer)
+                list.RemoveAll(r => r.Kind == RouteKind.Transfer);
+            list.AddRange(routes.FindAll(r => r.Kind == RouteKind.Straight));
+            list.AddRange(routes.FindAll(r => !r.Possible));
+            return list;
         }
 
         /// <summary>단계로 나눈 계산의 결과 자리.</summary>
@@ -327,6 +341,7 @@ namespace SolarVoyage.Core.Flight
             public Route Route;
             public double[] X;
             public double Cost;
+            public readonly List<(double cost, double[] x)> All = new();
         }
 
         private Route Guard(RouteKind kind, Func<Route> make)
@@ -354,6 +369,11 @@ namespace SolarVoyage.Core.Flight
             };
         }
 
+        /// <summary>미리 골라 둔 길 (더 좋은 출발일을 눌렀을 때 그 길을 다시 찾지 못하는 일이 없게).</summary>
+        public List<Tour> Hints { get; } = new();
+
+        private static Tour Direct(double[] x) => new() { X = x };
+
         private IEnumerable<int> Transfer(Found found)
         {
             var t0 = _start.Depart;
@@ -361,7 +381,7 @@ namespace SolarVoyage.Core.Flight
             var at = new Found();
             foreach (var n in BestTransfer(t0, 0, at)) yield return n;
             var (now, dv) = (at.X, at.Cost);
-            var r = dv < 2e5 ? Connect(now[0], null, 0, now[1]) : new Route { Problem = "이 날짜에는 궤도를 찾지 못했습니다" };
+            var r = dv < 2e5 ? Connect(Direct(now)) : new Route { Problem = "이 날짜에는 궤도를 찾지 못했습니다" };
             yield return 0;
             // 더 좋은 출발일
             var w = SearchWindow();
@@ -371,7 +391,7 @@ namespace SolarVoyage.Core.Flight
                 var (better, dvBetter) = (at.X, at.Cost);
                 if (dvBetter < 2e5 && (!r.Possible || dvBetter + 300 < r.DeltaV + TimeCost(r.Duration)))
                 {
-                    Suggest(r, Connect(better[0], null, 0, better[1]), better[0]);
+                    Suggest(r, Connect(Direct(better)), better[0]);
                 }
             }
             found.Route = r;
@@ -384,6 +404,7 @@ namespace SolarVoyage.Core.Flight
                 return;
             r.BetterDate = date;
             r.BetterDuration = other.Duration;
+            r.Better = other.Tour;
             r.BetterDeltaV = other.DeltaV;
         }
 
@@ -399,23 +420,22 @@ namespace SolarVoyage.Core.Flight
                 var t0 = _start.Depart;
                 if (_goal.Parent == _start.Origin && _start.Origin != null)
                     return LocalTransfer();
-                var flyby = old.Points.Find(p => p.Flyby);
+                var tour = old.Tour;
+                var x = (double[])tour.X.Clone();
                 if (old.Kind == RouteKind.MoonAssist)
                 {
                     var at = new Found();
-                    foreach (var _ in SearchMoon(flyby.Body, t0, t0 + 2 * System.Math.PI / _start.Rate, old.Arrive, at)) { }
-                    var x = at.X;
-                    return x != null ? ConnectMoon(flyby.Body, x) : new Route { Problem = "달이 맞는 자리를 지나갔습니다" };
+                    foreach (var _ in SearchMoon(old.Points.Find(p => p.Flyby).Body, t0, t0 + 2 * System.Math.PI / _start.Rate, tour, at)) { }
+                    foreach (var _ in JoinMoon(old.Points.Find(p => p.Flyby).Body, tour, at)) { }
+                    return at.Route ?? new Route { Problem = "달이 맞는 자리를 지나갔습니다" };
                 }
-                var day = Units.Day;
-                if (flyby == null)
-                {
-                    var x = new[] { t0, old.Arrive };
-                    return Refine(y => TransferCost(t0, y[1]), x, new[] { 0, 5 * day }, 600) < 2e5 ? Connect(t0, null, 0, x[1]) : new Route { Problem = "궤도를 찾지 못했습니다" };
-                }
-                var z = new[] { t0, flyby.Time, old.Arrive };
-                return Refine(y => AssistCost(flyby.Body, t0, y[1], y[2]), z, new[] { 0, 2 * day, 5 * day }, 600) < 2e5
-                    ? Connect(t0, flyby.Body, z[1], z[2]) : new Route { Problem = "궤도를 찾지 못했습니다" };
+                x[0] = t0;
+                var steps = new double[x.Length];
+                for (var i = 1; i < x.Length; i++)
+                    steps[i] = (i == x.Length - 1 ? 5 : 2) * Units.Day;
+                var memo = new Memo(x.Length);
+                var fixedStart = Descend(y => TourCost(tour, y, memo), x, steps, 600);
+                return fixedStart < 2e5 ? Connect(tour.With(x, fixedStart)) : new Route { Problem = "궤도를 찾지 못했습니다" };
             });
         }
 
@@ -443,103 +463,75 @@ namespace SolarVoyage.Core.Flight
             (found.X, found.Cost) = (best, cost);
         }
 
+        private readonly List<Tour> _now = new(), _later = new();
+
         private IEnumerable<int> PlanetAssist(Found found)
         {
-            var at = new Found();
-            var t0 = _start.Depart;
-            double nowCost = 1e9, betterCost = 1e9;
-            double[] now = null, better = null;
-            Body nowBody = null, betterBody = null;
-            var window = SearchWindow();
-            foreach (var f in _system.Planets)
+            foreach (var n in SearchTours(SearchWindow(), _now, _later)) yield return n;
+            foreach (var h in Hints)
+                if (h.Via.Length > 0 && System.Math.Abs(h.X[0] - _start.Depart) < Units.Day)
+                {
+                    var x = (double[])h.X.Clone();
+                    x[0] = _start.Depart;
+                    var steps = new double[x.Length];
+                    Array.Fill(steps, 2 * Units.Day);
+                    steps[0] = 0;
+                    _now.Add(Polish(h.With(x, 0), steps, 600));
+                }
+            yield return 0;
+            Route r = null, better = null;
+            foreach (var t in Sorted(_now))
             {
-                if (f == _start.Origin || f == _goal)
-                    continue;
-                // 목표보다 훨씬 바깥 행성은 돌아가는 길이라 뺀다
-                var far = System.Math.Max(Size(_goal, t0), _start.Origin?.Orbit.SemiMajorAxis ?? _start.Position.Magnitude);
-                if (f.Orbit.SemiMajorAxis > far * 1.2)
-                    continue;
-                foreach (var n in SearchAssist(f, t0, 0, at)) yield return n;
-                var (a, c) = (at.X, at.Cost);
-                if (c < nowCost) { nowCost = c; now = a; nowBody = f; }
-                if (window <= 0)
-                    continue;
-                foreach (var n in SearchAssist(f, t0, window, at)) yield return n;
-                (a, c) = (at.X, at.Cost);
-                if (c < betterCost) { betterCost = c; better = a; betterBody = f; }
+                yield return 0;
+                r = Cheaper(r, Connect(t));
             }
-            Route r = null;
-            if (now != null && nowCost < 6e4)
-                r = Connect(now[0], nowBody, now[1], now[2]);
-            if (r == null || !r.Possible)
-                r = new Route { Problem = "이 날짜에는 들를 만한 행성이 맞는 자리에 없습니다" };
-            if (better != null && betterCost < 6e4 && (!r.Possible || betterCost + 300 < r.DeltaV + TimeCost(r.Duration)))
+            r ??= new Route { Problem = "이 날짜에는 들를 만한 행성이 맞는 자리에 없습니다" };
+            foreach (var t in Sorted(_later))
             {
-                Suggest(r, Connect(better[0], betterBody, better[1], better[2]), better[0]);
-                if (!r.Possible && !double.IsNaN(r.BetterDate))
-                    r.Problem = $"이 날짜에는 들를 만한 행성이 맞는 자리에 없습니다 ({betterBody.Name} 스윙바이가 되는 날이 있습니다)";
+                yield return 0;
+                better = Cheaper(better, Connect(t));
+            }
+            if (better != null && (!r.Possible || Value(better) + 300 < Value(r)))
+            {
+                Suggest(r, better, better.Tour.X[0]);
+                if (!r.Possible)
+                    r.Problem = $"이 날짜에는 들를 만한 행성이 맞는 자리에 없습니다 ({Names(better.Tour)} 스윙바이가 되는 날이 있습니다)";
             }
             found.Route = r;
         }
 
-        /// <summary>한 행성을 거치는 길: 두 다리를 따로 표로 만들어 두고 같은 스윙바이 날짜끼리 잇는다.</summary>
-        private IEnumerable<int> SearchAssist(Body f, double t0, double window, Found found)
+        private static List<Tour> Sorted(List<Tour> tours)
         {
-            double h1 = TransferTime(_start.Origin, f, t0), h2 = System.Math.PI * System.Math.Sqrt(System.Math.Pow((f.Orbit.SemiMajorAxis + Size(_goal, t0)) / 2, 3) / _muSun);
-            int nd = window > 0 ? 60 : 1, nf = 90, na = 70;
-            double f0 = t0 + h1 * 0.25, f1 = t0 + window + h1 * 1.6, g0 = h2 * 0.2, g1 = h2 * 1.5;
-            var leg1 = new (bool ok, double cost, Vec3d vIn)[nd, nf];
-            for (var i = 0; i < nd; i++)
-            {
-                yield return i;
-                for (var k = 0; k < nf; k++)
-                {
-                    double d = t0 + window * i / nd, tf = f0 + (f1 - f0) * k / nf;
-                    if (tf - d < h1 * 0.2 || tf - d > h1 * 1.7 || !Leg(_start.Origin, f, d, tf, out var vo, out var vi))
-                        continue;
-                    leg1[i, k] = (true, DepartCost(d, vo, 12, out _), vi);
-                }
-            }
-            var cost = 1e9;
-            double[] best = null;
-            for (var k = 0; k < nf; k++)
-            {
-                yield return k;
-                var tf = f0 + (f1 - f0) * k / nf;
-                for (var j = 0; j < na; j++)
-                {
-                    var ta = tf + g0 + (g1 - g0) * j / na;
-                    if (!Leg(f, _goal, tf, ta, out var vo, out var vi))
-                        continue;
-                    var tail = CaptureCost(_goal, vi.SqrMagnitude);
-                    if (tail > cost)
-                        continue;
-                    for (var i = 0; i < nd; i++)
-                    {
-                        var l = leg1[i, k];
-                        if (!l.ok || l.cost + tail > cost)
-                            continue;
-                        var d = t0 + window * i / nd;
-                        var c = l.cost + tail + FlybySearch(f, l.vIn, vo) + TimeCost(ta - d);
-                        if (c >= cost)
-                            continue;
-                        cost = c;
-                        best = new[] { d, tf, ta };
-                    }
-                }
-            }
-            (found.X, found.Cost) = (null, cost);
-            if (best == null)
-                yield break;
-            cost = Refine(x => x[0] < t0 || x[1] - x[0] > h1 * 1.8 || x[2] - x[1] > h2 * 1.6 ? 1e9 : AssistCost(f, x[0], x[1], x[2]), best, new[] { window / nd, (f1 - f0) / nf, (g1 - g0) / na }, 600);
-            (found.X, found.Cost) = (best, cost);
+            var list = tours.FindAll(t => t.Cost < 6e4);
+            list.Sort((a, b) => a.Cost.CompareTo(b.Cost));
+            return list;
         }
+
+        private static double Value(Route r) => r.DeltaV + TimeCost(r.Duration);
+
+        private static Route Cheaper(Route a, Route b) => !b.Possible ? a : a == null || Value(b) < Value(a) ? b : a;
+
+        private static string Names(Tour t) => string.Join(" · ", System.Linq.Enumerable.Select(t.Via, b => b.Name));
 
         // ── 이어 붙이기 ──
 
         /// <summary>천체를 떠나거나 들어오는 쌍곡선. 영향권 경계에서의 속도가 wanted가 되게 방향을 되풀이해 맞춘다.</summary>
         private static double CrossingTime(Vec3d r, Vec3d v, double mu, double soi, double sign)
         {
+            // 쌍곡선이면 바로 나온다: 최근접에서 잰 시각의 차이
+            TwoBody.Shape(r, v, mu, out var a, out var ev);
+            double e = ev.Magnitude, rm = r.Magnitude;
+            if (a < 0 && e > 1.0001 && soi > rm && soi / -a > 0.01)
+            {
+                double At(double d)
+                {
+                    var c = System.Math.Max((1 - d / a) / e, 1);
+                    var sh = System.Math.Sqrt(c * c - 1);
+                    return (e * sh - System.Math.Log(c + sh)) * System.Math.Sqrt(-a * a * a / mu);
+                }
+                var now = At(rm) * System.Math.Sign(Vec3d.Dot(r, v));
+                return sign * At(soi) - (System.Math.Abs(Vec3d.Dot(r, v)) < 1e-9 * rm * v.Magnitude ? 0 : now);
+            }
             double lo = 0, hi = 600;
             for (var i = 0; i < 60; i++)
             {
@@ -641,127 +633,410 @@ namespace SolarVoyage.Core.Flight
             return n.y < 0 ? -n : n;
         }
 
-        /// <summary>출발(t0) → (스윙바이 f, tf) → 도착(t1) 길을 실제 위치로 이어 만든다.</summary>
-        private Route Connect(double t0, Body f, double tf, double t1)
+        /// <summary>출발 쪽: 영향권 경계에서 바라는 속도 w(떠나는 천체 기준)로 나가는 궤도를 만든다.</summary>
+        private abstract class Front
         {
-            var o = _start.Origin;
-            var route = new Route { Depart = t0 };
-            var arrive = new Pass(_goal, t1);
-            var swing = f != null ? new Pass(f, tf) : null;
-            var orbitR = ShipFlight.ChooseOrbitRadius(_goal);
-            var pole = Pole(_goal, t1);
-            double soi = o != null ? Influence(o) : 0, burn = t0, exitT = t0, gap = 1e18, slip = 1e18;
-            Vec3d exit = o != null ? Vec3d.Zero : _start.Position, exitV = Vec3d.Zero, v0 = Vec3d.Zero, sOut = Vec3d.Zero, start = _start.Position;
-            Vec3d legA = Vec3d.Zero, legB = Vec3d.Zero, legAr = Vec3d.Zero, legBr = Vec3d.Zero;
-            double share = 1, last = 1e18;
-            var still = 0;
-            for (var pass = 0; pass < 120; pass++)
+            public Vec3d Exit, ExitV;
+            public double ExitT;
+            /// <summary>안 되면 이유.</summary>
+            public abstract string Leave(Vec3d w, bool settle);
+            public abstract void Write(Route route);
+        }
+
+        /// <summary>도는 궤도(또는 지금 자리)에서 분사해 바로 떠난다.</summary>
+        private sealed class PlanetFront : Front
+        {
+            private readonly RoutePlanner _o;
+            private readonly Body _b;
+            private readonly double _t0, _soi;
+            private double _burn;
+            private Vec3d _s, _r, _v;
+            private bool _init;
+
+            public PlanetFront(RoutePlanner o, double t0)
             {
-                // 다리 1: 출발 영향권 경계 → 다음 천체 영향권 경계
-                var next = swing ?? arrive;
-                var r1 = (o != null ? Pos(o, exitT) : Vec3d.Zero) + exit;
-                var r2 = Pos(next.Body, next.TimeIn) + next.EdgeIn;
-                var north = o != null ? North(o, t0) : Vec3d.Up;
-                if (!TwoBody.Lambert(r1, r2, next.TimeIn - exitT, _muSun, north, out var a1, out var a2))
-                    return new Route { Problem = "궤도를 잇지 못했습니다" };
-                Vec3d b1 = Vec3d.Zero, b2 = a2;
-                if (swing != null)
+                _o = o;
+                _b = o._start.Origin;
+                _burn = _t0 = ExitT = t0;
+                _soi = Influence(_b);
+            }
+
+            public override string Leave(Vec3d w, bool settle)
+            {
+                var speed = System.Math.Sqrt(System.Math.Max(w.SqrMagnitude - 2 * _b.Gm / _soi, 1));
+                if (!_init) _s = w.Normalized;
+                if (!settle)
+                    _o.DepartCost(_t0, _s * speed, 48, out _burn); // 떠나는 자리는 처음 몇 번만 고치고 굳힌다 (안 그러면 왔다 갔다 한다)
+                _r = _o.StartPosition(_burn);
+                for (var k = 0; k < 12; k++)
                 {
-                    legBr = Pos(swing.Body, swing.TimeOut) + swing.EdgeOut;
-                    if (!TwoBody.Lambert(legBr, Pos(_goal, arrive.TimeIn) + arrive.EdgeIn, arrive.TimeIn - swing.TimeOut, _muSun, North(swing.Body, tf), out b1, out b2))
-                        return new Route { Problem = "궤도를 잇지 못했습니다" };
+                    if (_init) _s = (_s + w.Normalized - ExitV.Normalized).Normalized;
+                    _init = true;
+                    var clear = Escape(_r, _s * speed, _b.Gm, MinRadius(_b), out _v);
+                    if (!clear && _o._start.Orbiting)
+                    {
+                        // 굳힌 자리에서는 막히면 떠나는 자리를 다시 고른다
+                        _o.DepartCost(_t0, _s * speed, 48, out _burn);
+                        _r = _o.StartPosition(_burn);
+                        clear = Escape(_r, _s * speed, _b.Gm, MinRadius(_b), out _v);
+                    }
+                    if (!clear)
+                        return "지금 자리에서는 천체에 막혀 떠날 수 없습니다 — G로 선회한 뒤 계산하세요";
+                    var dt = CrossingTime(_r, _v, _b.Gm, _soi, 1);
+                    TwoBody.Propagate(_r, _v, _b.Gm, dt, out Exit, out ExitV);
+                    ExitT = _burn + dt;
+                    if ((ExitV - w).Magnitude < 0.01)
+                        break;
                 }
-                // 맞지 않는 만큼을 잰다 (천체 쪽 궤도의 경계 속도 ↔ 먼 길의 끝 속도)
-                if (pass > 0)
+                return null;
+            }
+
+            public override void Write(Route route)
+            {
+                _o.Hold(route.Path, _burn);
+                route.Depart = _burn;
+                route.Path.AddArc(_b, _b.Gm, _r, _v, _burn, ExitT);
+                route.DepartSpeed = _v.Magnitude;
+                route.DeltaV = (_v - _o.StartVelocity(_burn)).Magnitude;
+                route.Points.Add(new RoutePoint { Label = "출발 분사", Time = _burn, DeltaV = route.DeltaV, Body = _b });
+            }
+        }
+
+        /// <summary>지구를 떠나 달을 스치고 지구 영향권을 벗어난다.</summary>
+        private sealed class MoonFront : Front
+        {
+            private const string Gone = "이 날짜에는 달이 맞는 자리에 없습니다";
+            private readonly RoutePlanner _o;
+            private readonly Body _earth;
+            private readonly Pass _swing;
+            private readonly double _burn, _soi;
+            private readonly Vec3d _from, _vFrom, _normal;
+            private Vec3d _s, _v, _after, _mr;
+            private bool _init;
+
+            public MoonFront(RoutePlanner o, Body moon, double burn, double tm, Vec3d normal)
+            {
+                _o = o;
+                _earth = o._start.Origin;
+                _burn = burn;
+                _soi = Influence(_earth);
+                _normal = normal;
+                _from = o.StartPosition(burn);
+                _vFrom = o.StartVelocity(burn);
+                _swing = new Pass(moon, tm);
+                ExitT = tm;
+            }
+
+            public override string Leave(Vec3d w, bool settle)
+            {
+                var speed = System.Math.Sqrt(System.Math.Max(w.SqrMagnitude - 2 * _earth.Gm / _soi, 1));
+                double share = 1, last = 1e18;
+                for (var k = 0; k < 80; k++)
                 {
-                    slip = (b2 - Vel(_goal, arrive.TimeIn) - arrive.EdgeVIn).Magnitude;
-                    if (o != null) slip = System.Math.Max(slip, (a1 - Vel(o, exitT) - exitV).Magnitude);
-                    if (swing != null)
-                        slip = System.Math.Max(slip, System.Math.Max((a2 - Vel(f, swing.TimeIn) - swing.EdgeVIn).Magnitude, (b1 - Vel(f, swing.TimeOut) - swing.EdgeVOut).Magnitude));
-                }
-                legA = a1;
-                legAr = r1;
-                legB = b1;
-                gap = slip;
-                if (slip < (pass < 60 ? 0.5 : 5))
-                    break;
-                gap = 1e18;
-                if (pass > 0)
-                {
-                    if (slip > last * 0.9)
-                        share = System.Math.Max(share * 0.6, 0.02);
-                    still = System.Math.Abs(slip - last) < 1e-3 * last ? still + 1 : 0;
-                    if (still > 4)
-                        break; // 더 다가가지 않는다 (중력으로 꺾을 수 있는 각을 넘는 길 등)
+                    _s = _init ? (_s + (w.Normalized - ExitV.Normalized) * share).Normalized : w.Normalized;
+                    _mr = Pos(_swing.Body, _swing.TimeOut) + _swing.EdgeOut;
+                    if (!Escape(_mr, _s * speed, _earth.Gm, MinRadius(_earth), out _after))
+                        return "달에서 지구를 벗어나는 길이 막혀 있습니다";
+                    var dt = CrossingTime(_mr, _after, _earth.Gm, _soi, 1);
+                    TwoBody.Propagate(_mr, _after, _earth.Gm, dt, out Exit, out ExitV);
+                    ExitT = _swing.TimeOut + dt;
+                    if (!TwoBody.Lambert(_from, Pos(_swing.Body, _swing.TimeIn) + _swing.EdgeIn, _swing.TimeIn - _burn, _earth.Gm, _normal, out _v, out var a2))
+                        return Gone;
+                    Vec3d wi = a2 - Vel(_swing.Body, _swing.TimeIn), wo = _after - Vel(_swing.Body, _swing.TimeOut);
+                    var slip = _init ? System.Math.Max((ExitV - w).Magnitude, System.Math.Max((wi - _swing.EdgeVIn).Magnitude, (wo - _swing.EdgeVOut).Magnitude)) : 1e18;
+                    _init = true;
+                    if (slip < 0.01 || k == 79 && slip < 1)
+                        return null;
+                    if (k > 1 && slip > last * 0.9)
+                        share = System.Math.Max(share * 0.7, 0.05);
                     last = slip;
-                    arrive.Gain = share;
-                    if (swing != null) swing.Gain = share;
+                    _swing.Gain = share;
+                    if (!_swing.Swing(wi, wo) || _swing.TimeIn <= _burn)
+                        return Gone;
                 }
+                return Gone;
+            }
 
-                if (o != null)
+            public string Check()
+            {
+                var limit = FlybyCost(_swing.Body, _swing.SIn * _swing.EdgeVIn.Magnitude, _swing.SOut * _swing.EdgeVOut.Magnitude, out _);
+                var powered = System.Math.Abs(_swing.VOut.Magnitude - _swing.VIn.Magnitude);
+                return limit > powered + 45 || powered > MaxMoonBurn ? "이 날짜에는 달 중력만으로 방향을 충분히 바꿀 수 없습니다" : null;
+            }
+
+            public override void Write(Route route)
+            {
+                _o.Hold(route.Path, _burn);
+                route.Depart = _burn;
+                route.DepartSpeed = _v.Magnitude;
+                route.DeltaV = (_v - _vFrom).Magnitude;
+                route.Path.AddArc(_earth, _earth.Gm, _from, _v, _burn, _swing.TimeIn);
+                route.Points.Add(new RoutePoint { Label = "출발 분사", Time = _burn, DeltaV = route.DeltaV, Body = _earth });
+                AddSwing(route, _swing);
+                route.Path.AddArc(_earth, _earth.Gm, _mr, _after, _swing.TimeOut, ExitT);
+            }
+        }
+
+        /// <summary>
+        /// 출발 · 스윙바이들 · 도착의 쌍곡선과 그 사이 태양을 도는 다리들. 경계마다의 속도를 미지수로 두고, 다리를 이었을 때의 속도와
+        /// 같아지도록 뉴턴법으로 한꺼번에 맞춘다 (같은 행성으로 돌아오는 다리는 궤도면이 아주 예민해서 되풀이해 고치는 것만으로는 흩어진다).
+        /// </summary>
+        private sealed class Chain
+        {
+            private readonly RoutePlanner _o;
+            private readonly Front _front;
+            private readonly Pass[] _p;
+            private readonly int[] _turns;
+            private readonly Vec3d[] _r, _v1, _v2, _north;
+            private readonly Vec3d _pole;
+            private readonly double _orbitR;
+            private readonly int _lead;
+            private readonly double[] _u;
+
+            public Chain(RoutePlanner owner, Tour tour, Front front)
+            {
+                _o = owner;
+                _front = front;
+                _turns = tour.Turns;
+                var n = tour.Via.Length + 1;
+                _p = new Pass[n];
+                _r = new Vec3d[n];
+                _v1 = new Vec3d[n];
+                _v2 = new Vec3d[n];
+                _north = new Vec3d[n];
+                for (var i = 0; i < n; i++)
                 {
-                    var w = a1 - Vel(o, exitT);
-                    sOut = pass > 0 ? (sOut + (w.Normalized - exitV.Normalized) * share).Normalized : w.Normalized;
-                    var vInf = sOut * System.Math.Sqrt(System.Math.Max(w.SqrMagnitude - 2 * o.Gm / soi, 1));
-                    if (pass < 12 && share == 1)
-                        DepartCost(t0, vInf, 48, out burn); // 떠나는 자리는 처음 몇 번만 고치고 굳힌다 (안 그러면 왔다 갔다 한다)
-                    start = StartPosition(burn);
-                    if (!Escape(start, vInf, o.Gm, MinRadius(o), out v0))
-                        return new Route { Problem = "지금 자리에서는 천체에 막혀 떠날 수 없습니다 — G로 선회한 뒤 계산하세요" };
-                    var dt = CrossingTime(start, v0, o.Gm, soi, 1);
-                    TwoBody.Propagate(start, v0, o.Gm, dt, out exit, out exitV);
-                    exitT = burn + dt;
+                    _p[i] = new Pass(i < n - 1 ? tour.Via[i] : owner._goal, tour.X[i + 1]);
+                    var from = i == 0 ? owner._start.Origin : tour.Via[i - 1];
+                    _north[i] = from != null ? Prograde(North(from, tour.X[i])) : Vec3d.Up;
                 }
-                if (swing != null && !swing.Swing(a2 - Vel(f, swing.TimeIn), b1 - Vel(f, swing.TimeOut)))
-                    return new Route { Problem = "스윙바이 각도가 맞지 않습니다" };
-                arrive.Arrive(b2 - Vel(_goal, arrive.TimeIn), orbitR, pole);
-                if (exitT >= (swing ?? arrive).TimeIn || swing != null && swing.TimeOut >= arrive.TimeIn)
-                    return new Route { Problem = "너무 가까워 궤도를 나눌 수 없습니다 — 직선으로 가세요" };
-            }
-            if (gap > 60)
-                return new Route { Problem = "궤도를 잇지 못했습니다" };
-            if (swing != null && swing.Rp <= MinRadius(f) * 1.0001)
-            {
-                // 꺾을 각이 모자라면 실제로는 갈 수 없는 길
-                var cost = FlybyCost(f, swing.SIn * swing.EdgeVIn.Magnitude, swing.SOut * swing.EdgeVOut.Magnitude, out _);
-                if (cost > System.Math.Abs(swing.VOut.Magnitude - swing.VIn.Magnitude) + 45)
-                    return new Route { Problem = $"{f.Name} 중력만으로는 방향을 충분히 바꿀 수 없습니다" };
+                _orbitR = ShipFlight.ChooseOrbitRadius(owner._goal);
+                _pole = Pole(owner._goal, tour.X[n]);
+                _lead = front != null ? 3 : 0;
+                _u = new double[_lead + 6 * n - 3];
             }
 
-            if (swing != null && System.Math.Abs(swing.VOut.Magnitude - swing.VIn.Magnitude) > MaxFlybyBurn)
-                return new Route { Problem = $"{f.Name} 중력만으로는 속도를 맞출 수 없습니다" };
+            private double Begin => _front?.ExitT ?? _o._start.Depart;
 
-            // 길 만들기
-            var path = route.Path = new SpacePath();
-            Hold(path, burn);
-            route.Depart = burn;
-            if (o != null)
+            /// <summary>i번째 다리 (경계 → 경계).</summary>
+            private bool Leg(int i)
             {
-                path.AddArc(o, o.Gm, start, v0, burn, exitT);
-                var dv = (v0 - StartVelocity(burn)).Magnitude;
-                route.Points.Add(new RoutePoint { Label = "출발 분사", Time = burn, DeltaV = dv, Body = o });
-                route.DepartSpeed = v0.Magnitude;
-                route.DeltaV += dv;
+                double t0 = i == 0 ? Begin : _p[i - 1].TimeOut, t1 = _p[i].TimeIn;
+                _r[i] = i > 0 ? Pos(_p[i - 1].Body, t0) + _p[i - 1].EdgeOut : _front != null ? Pos(_o._start.Origin, t0) + _front.Exit : _o._start.Position;
+                return TwoBody.Lambert(_r[i], Pos(_p[i].Body, t1) + _p[i].EdgeIn, t1 - t0, _o._muSun, _north[i], out _v1[i], out _v2[i], _turns[i]);
             }
-            else
+
+            private static void Set(double[] a, int i, Vec3d v) => (a[i], a[i + 1], a[i + 2]) = (v.x, v.y, v.z);
+            private static Vec3d Get(double[] a, int i) => new(a[i], a[i + 1], a[i + 2]);
+
+            /// <summary>i번째 다리의 양 끝 속도 (천체 기준).</summary>
+            private void Ends(int i, double[] into)
             {
-                var dv = (legA - _start.Velocity).Magnitude;
-                route.Points.Add(new RoutePoint { Label = "출발 분사", Time = burn, DeltaV = dv });
-                route.DepartSpeed = legA.Magnitude;
-                route.DeltaV += dv;
+                if (i > 0 || _front != null)
+                    Set(into, i == 0 ? 0 : _lead + 6 * i - 3, _v1[i] - (i == 0 ? Vel(_o._start.Origin, Begin) : Vel(_p[i - 1].Body, _p[i - 1].TimeOut)));
+                Set(into, _lead + 6 * i, _v2[i] - Vel(_p[i].Body, _p[i].TimeIn));
             }
-            path.AddArc(_sun, _muSun, legAr, legA, exitT, (swing ?? arrive).TimeIn);
-            if (swing != null)
+
+            /// <summary>k번째 자리(−1 = 출발)의 쌍곡선을 미지수에 맞춰 만든다.</summary>
+            private string Place(int k, bool settle)
             {
-                path.AddArc(f, f.Gm, swing.EdgeIn, swing.EdgeVIn, swing.TimeIn, swing.Time);
-                path.AddArc(f, f.Gm, swing.P, swing.VOut, swing.Time, swing.TimeOut);
-                path.AddArc(_sun, _muSun, legBr, legB, swing.TimeOut, arrive.TimeIn);
-                var dv = System.Math.Abs(swing.VOut.Magnitude - swing.VIn.Magnitude);
-                var gain = (Vel(f, swing.TimeOut) + swing.EdgeVOut).Magnitude - (Vel(f, swing.TimeIn) + swing.EdgeVIn).Magnitude;
-                route.Points.Add(new RoutePoint { Label = $"{f.Name} 스윙바이", Time = swing.Time, DeltaV = dv, Body = f, Flyby = true, Altitude = swing.Rp - f.Radius, Gain = gain });
-                route.DeltaV += dv;
+                if (k < 0)
+                    return _front?.Leave(Get(_u, 0), settle);
+                var p = _p[k];
+                var wIn = Get(_u, _lead + 6 * k);
+                var end = k == _p.Length - 1;
+                var wOut = end ? Vec3d.Zero : Get(_u, _lead + 6 * k + 3);
+                for (var i = 0; i < 12; i++)
+                {
+                    if (end)
+                        p.Arrive(wIn, _orbitR, _pole);
+                    else if (!p.Swing(wIn, wOut))
+                        return "스윙바이 각도가 맞지 않습니다";
+                    if ((p.EdgeVIn - wIn).Magnitude < 0.01 && (end || (p.EdgeVOut - wOut).Magnitude < 0.01))
+                        break;
+                }
+                return null;
             }
-            Finish(route, arrive, orbitR);
+
+            private string All(bool settle, double[] w, out double miss)
+            {
+                miss = 1e18;
+                for (var k = -1; k < _p.Length; k++)
+                    if (Place(k, settle) is { } bad)
+                        return bad;
+                for (var i = 0; i < _p.Length; i++)
+                    if ((i == 0 ? Begin : _p[i - 1].TimeOut) >= _p[i].TimeIn)
+                        return "너무 가까워 궤도를 나눌 수 없습니다 — 직선으로 가세요";
+                for (var i = 0; i < _p.Length; i++)
+                {
+                    if (!Leg(i))
+                        return "궤도를 잇지 못했습니다";
+                    Ends(i, w);
+                }
+                miss = Miss(w);
+                return null;
+            }
+
+            private double Miss(double[] w)
+            {
+                var m = 0.0;
+                for (var i = 0; i < _u.Length; i++)
+                    m = System.Math.Max(m, System.Math.Abs(w[i] - _u[i]));
+                return m;
+            }
+
+            /// <summary>모두 맞을 때까지. 안 되면 이유.</summary>
+            public string Solve()
+            {
+                const string failed = "궤도를 잇지 못했습니다";
+                var n = _u.Length;
+                for (var i = 0; i < _p.Length; i++)
+                {
+                    if (!Leg(i))
+                        return failed;
+                    Ends(i, _u);
+                }
+                double[] w = new double[n], near = new double[n], trial = new double[n];
+                if (All(false, w, out var miss) is { } bad)
+                    return bad;
+                for (var pass = 0; pass < 14 && miss > 0.3; pass++)
+                {
+                    // 미지수를 1 m/s씩 바꿔 보아 기울기를 잰다. 한 자리를 바꾸면 양옆 다리만 달라진다.
+                    var m = new double[n, n + 1];
+                    for (var k = -1; k < _p.Length; k++)
+                    {
+                        int from = k < 0 ? 0 : _lead + 6 * k, count = k < 0 ? _lead : k == _p.Length - 1 ? 3 : 6;
+                        for (var c = from; c < from + count; c++)
+                        {
+                            var keep = _u[c];
+                            _u[c] += 1;
+                            Array.Copy(w, near, n);
+                            if (Place(k, true) != null || k >= 0 && !Leg(k) || k + 1 < _p.Length && !Leg(k + 1))
+                                return failed;
+                            if (k >= 0) Ends(k, near);
+                            if (k + 1 < _p.Length) Ends(k + 1, near);
+                            for (var r = 0; r < n; r++)
+                                m[r, c] = near[r] - w[r];
+                            m[c, c] -= 1;
+                            _u[c] = keep;
+                        }
+                        if (count > 0 && Place(k, true) != null)
+                            return failed;
+                        if (k >= 0) Leg(k);
+                        if (k + 1 < _p.Length) Leg(k + 1);
+                    }
+                    for (var r = 0; r < n; r++)
+                        m[r, n] = _u[r] - w[r];
+                    if (!Eliminate(m, n))
+                        return failed;
+                    var big = 0.0;
+                    for (var r = 0; r < n; r++)
+                        big = System.Math.Max(big, System.Math.Abs(m[r, n]));
+                    var step = System.Math.Min(1, 800 / System.Math.Max(big, 1e-9));
+                    var old = (double[])_u.Clone();
+                    var ok = false;
+                    for (var cut = 0; cut < 8; cut++, step /= 2)
+                    {
+                        for (var r = 0; r < n; r++)
+                            _u[r] = old[r] + m[r, n] * step;
+                        if (All(pass > 1, trial, out var now) != null || now > miss * (1 - 0.1 * step))
+                            continue;
+                        ok = true;
+                        miss = now;
+                        Array.Copy(trial, w, n);
+                        break;
+                    }
+                    if (!ok)
+                        return failed;
+                }
+                return miss < 1 ? Check() : failed;
+            }
+
+            private static bool Eliminate(double[,] m, int n)
+            {
+                for (var c = 0; c < n; c++)
+                {
+                    var best = c;
+                    for (var r = c + 1; r < n; r++)
+                        if (System.Math.Abs(m[r, c]) > System.Math.Abs(m[best, c]))
+                            best = r;
+                    if (System.Math.Abs(m[best, c]) < 1e-14)
+                        return false;
+                    for (var k = c; k <= n && best != c; k++)
+                        (m[c, k], m[best, k]) = (m[best, k], m[c, k]);
+                    for (var r = 0; r < n; r++)
+                    {
+                        var f = m[r, c] / m[c, c];
+                        if (r == c || f == 0)
+                            continue;
+                        for (var k = c; k <= n; k++)
+                            m[r, k] -= f * m[c, k];
+                    }
+                }
+                for (var r = 0; r < n; r++)
+                    m[r, n] /= m[r, r];
+                return true;
+            }
+
+            /// <summary>중력만으로 꺾을 수 있는 길인지. 안 되면 이유.</summary>
+            private string Check()
+            {
+                for (var i = 0; i < _p.Length - 1; i++)
+                {
+                    var s = _p[i];
+                    var powered = System.Math.Abs(s.VOut.Magnitude - s.VIn.Magnitude);
+                    // 꺾을 각이 모자라면 실제로는 갈 수 없는 길
+                    if (s.Rp <= MinRadius(s.Body) * 1.0001 && FlybyCost(s.Body, s.SIn * s.EdgeVIn.Magnitude, s.SOut * s.EdgeVOut.Magnitude, out _) > powered + 45)
+                        return $"{s.Body.Name} 중력만으로는 방향을 충분히 바꿀 수 없습니다";
+                    if (powered > MaxFlybyBurn)
+                        return $"{s.Body.Name} 중력만으로는 속도를 맞출 수 없습니다";
+                }
+                return (_front as MoonFront)?.Check();
+            }
+
+            public void Write(Route route)
+            {
+                if (_front != null)
+                    _front.Write(route);
+                else
+                {
+                    var v = _v1[0];
+                    _o.Hold(route.Path, Begin);
+                    route.Depart = Begin;
+                    route.DepartSpeed = v.Magnitude;
+                    route.DeltaV = (v - _o._start.Velocity).Magnitude;
+                    route.Points.Add(new RoutePoint { Label = "출발 분사", Time = Begin, DeltaV = route.DeltaV });
+                }
+                for (var i = 0; i < _p.Length; i++)
+                {
+                    route.Path.AddArc(_o._sun, _o._muSun, _r[i], _v1[i], i == 0 ? Begin : _p[i - 1].TimeOut, _p[i].TimeIn);
+                    if (i < _p.Length - 1)
+                        AddSwing(route, _p[i]);
+                }
+                Finish(route, _p[^1], _orbitR);
+            }
+        }
+
+        private static void AddSwing(Route route, Pass s)
+        {
+            route.Path.AddArc(s.Body, s.Body.Gm, s.EdgeIn, s.EdgeVIn, s.TimeIn, s.Time);
+            route.Path.AddArc(s.Body, s.Body.Gm, s.P, s.VOut, s.Time, s.TimeOut);
+            var dv = System.Math.Abs(s.VOut.Magnitude - s.VIn.Magnitude);
+            var gain = (Vel(s.Body, s.TimeOut) + s.EdgeVOut).Magnitude - (Vel(s.Body, s.TimeIn) + s.EdgeVIn).Magnitude;
+            route.Points.Add(new RoutePoint { Label = $"{s.Body.Name} 스윙바이", Time = s.Time, DeltaV = dv, Body = s.Body, Flyby = true, Altitude = s.Rp - s.Body.Radius, Gain = gain });
+            route.DeltaV += dv;
+        }
+
+        /// <summary>출발 → 스윙바이들 → 도착 길을 실제 위치로 이어 만든다.</summary>
+        private Route Connect(Tour tour) => Join(tour, _start.Origin != null ? new PlanetFront(this, tour.X[0]) : null);
+
+        private Route Join(Tour tour, Front front)
+        {
+            var chain = new Chain(this, tour, front);
+            if (chain.Solve() is { } problem)
+                return new Route { Problem = problem };
+            var route = new Route { Tour = tour, Path = new SpacePath() };
+            chain.Write(route);
             return route;
         }
 
@@ -886,57 +1161,79 @@ namespace SolarVoyage.Core.Flight
 
         // ── 달 스윙바이 ──
 
-        private IEnumerable<int> MoonAssist(Route direct, Found found)
+        /// <summary>달을 먼저 스치고 나서 바로, 또는 다른 행성들을 더 거쳐 가는 길 (지구를 도는 중에만).</summary>
+        private IEnumerable<int> MoonAssist(Route direct, Route planet, Found found)
         {
-            var earth = _start.Origin;
-            var moon = earth?.Id == "earth" ? _system.Find("sat_301") : null;
-            if (moon == null)
-            {
-                found.Route = new Route { Problem = "지구에서 떠날 때만 쓸 수 있습니다" };
-                yield break;
-            }
-            if (!_start.Orbiting)
-            {
-                found.Route = new Route { Problem = "지구를 선회(G)하다가 떠나야 합니다" };
-                yield break;
-            }
-            // 먼저 먼 길의 도착일을 정하고 (직접 가는 길과 같게), 달을 스칠 날 · 달까지 가는 시간 · 떠나는 자리를 찾는다.
-            if (direct == null || !direct.Possible)
-            {
-                found.Route = new Route { Problem = "먼 길의 궤도를 먼저 찾지 못했습니다" };
-                yield break;
-            }
+            var moon = _system.Find("sat_301");
+            // 달을 떠난 뒤의 길은 바로 가는 길과 행성 스윙바이 가운데서 고르고, 달을 스칠 날 · 달까지 가는 시간 · 떠나는 자리를 찾는다.
             var period = 2 * System.Math.PI / _start.Rate;
             var at = new Found();
-            foreach (var n in SearchMoon(moon, _start.Depart, _start.Depart + period, direct.Arrive, at)) yield return n;
-            var best = at.X;
-            var r = best != null ? ConnectMoon(moon, best) : null;
-            if (r == null || !r.Possible)
-                r = new Route { Problem = "이 날짜에는 달이 맞는 자리에 없습니다" };
-            // 달은 한 달에 한 번 맞는 자리에 온다: 좋은 출발일 둘레 한 달을 찾는다
-            var late = !double.IsNaN(direct.BetterDate);
-            var from = late ? System.Math.Max(_start.Depart, direct.BetterDate - 14 * Units.Day) : _start.Depart;
-            foreach (var n in SearchMoon(moon, from, from + 28 * Units.Day, late ? direct.BetterDate + direct.BetterDuration : direct.Arrive, at)) yield return n;
-            var b = at.X;
-            if (b != null)
+            Route r = null, other = null;
+            foreach (var basis in new[] { direct, planet })
             {
-                var other = ConnectMoon(moon, b);
-                if (other.Possible && (!r.Possible || other.DeltaV + 50 < r.DeltaV))
-                    Suggest(r, other, b[0]);
+                if (!basis.Possible)
+                    continue;
+                foreach (var n in SearchMoon(moon, _start.Depart, _start.Depart + period, basis.Tour, at)) yield return n;
+                foreach (var n in JoinMoon(moon, basis.Tour, at)) yield return n;
+                if (at.Route != null)
+                    r = Cheaper(r, at.Route);
             }
+            foreach (var h in Hints)
+            {
+                if (System.Math.Abs(h.X[0] - _start.Depart) > 10 * Units.Day)
+                    continue;
+                foreach (var n in SearchMoon(moon, _start.Depart, _start.Depart + period, h, at)) yield return n;
+                foreach (var n in JoinMoon(moon, h, at)) yield return n;
+                if (at.Route != null)
+                    r = Cheaper(r, at.Route);
+            }
+            r ??= new Route { Problem = "이 날짜에는 달이 맞는 자리에 없습니다" };
+            // 달은 한 달에 한 번 맞는 자리에 온다: 좋은 출발일 둘레 한 달을 찾는다
+            foreach (var basis in new[] { direct, planet })
+            {
+                var late = basis.Better != null;
+                if (!late && !basis.Possible)
+                    continue;
+                var tour = late ? basis.Better : basis.Tour;
+                var from = late ? System.Math.Max(_start.Depart, basis.BetterDate - 14 * Units.Day) : _start.Depart;
+                foreach (var n in SearchMoon(moon, from, from + 28 * Units.Day, tour, at)) yield return n;
+                foreach (var n in JoinMoon(moon, tour, at)) yield return n;
+                if (at.Route != null)
+                    other = Cheaper(other, at.Route);
+            }
+            if (other != null && (!r.Possible || Value(other) + 50 < Value(r)))
+                Suggest(r, other, other.Depart);
             if (!r.Possible && double.IsNaN(r.BetterDate))
                 r.Problem = "이 목표로 가는 속도에는 달의 중력이 모자랍니다";
             found.Route = r;
         }
 
-        /// <param name="x">떠나는 시각, 달까지 걸리는 시간, 도착 시각</param>
-        private double MoonCost(Body moon, double[] x, out Vec3d normal)
+        /// <param name="x">떠나는 시각, 달까지 걸리는 시간, 그 뒤 스윙바이들과 도착 시각</param>
+        private double MoonCost(Body moon, double[] x, Tour tour, out Vec3d normal, (double cost, Vec3d leave)? tail = null, Memo memo = null)
         {
-            var arriveAt = x[2];
             var earth = _start.Origin;
             double t0 = x[0], tm = t0 + x[1];
             normal = Vec3d.Up;
-            if (x[1] < 1.5 * Units.Day || x[1] > 8 * Units.Day || arriveAt - tm < 20 * Units.Day || !Leg(earth, _goal, tm, arriveAt, out var vInf, out var vIn))
+            if (x[1] < 1.5 * Units.Day || x[1] > 8 * Units.Day)
+                return 1e9;
+            double rest;
+            Vec3d vInf;
+            if (tail is { } t)
+            {
+                // 그 뒤의 날짜가 그대로면 첫 다리만 다시 본다
+                var to = tour.Via.Length > 0 ? tour.Via[0] : _goal;
+                if (x[2] - tm < 20 * Units.Day || !Leg(earth, to, tm, x[2], tour.Turns[0], out vInf, out var vIn))
+                    return 1e9;
+                rest = t.cost + TimeCost(x[^1] - tm) + (tour.Via.Length > 0 ? FlybySearch(to, vIn, t.leave) : CaptureCost(_goal, vIn.SqrMagnitude));
+            }
+            else
+            {
+                var y = new double[x.Length - 1];
+                y[0] = tm;
+                Array.Copy(x, 2, y, 1, y.Length - 1);
+                rest = TourCost(tour, y, true, out vInf, memo ?? new Memo(y.Length));
+            }
+            if (rest >= 1e9)
                 return 1e9;
             Vec3d rm = Pos(moon, tm), vm = Vel(moon, tm), r0 = StartPosition(t0), v0 = StartVelocity(t0);
             if (!Escape(rm, vInf, earth.Gm, MinRadius(earth), out var after))
@@ -953,113 +1250,78 @@ namespace SolarVoyage.Core.Flight
                 best = c;
                 normal = n;
             }
-            return best + CaptureCost(_goal, vIn.SqrMagnitude);
+            return best + rest;
         }
 
-        private IEnumerable<int> SearchMoon(Body moon, double from, double to, double arriveAt, Found found)
+        private IEnumerable<int> SearchMoon(Body moon, double from, double to, Tour tour, Found found)
         {
             var period = 2 * System.Math.PI / _start.Rate;
             double[] best = null;
             var cost = 1e9;
             var days = System.Math.Max(1, (int)System.Math.Ceiling((to - from) / Units.Day * 4));
+            var tail = TailCost(tour);
+            found.All.Clear();
             for (var d = 0; d < days; d++)
             {
                 // 여섯 시간마다 가장 좋은 것을 골라 하나씩 다듬는다 (좋은 자리가 좁아서 가장 싼 칸 하나만 다듬으면 놓친다)
-                yield return d;
                 var local = 1e9;
                 double[] at = null;
                 for (var i = 0; i < 24; i++)
+                {
+                    yield return d;
                     for (var k = 0; k < 13; k++)
                     {
-                        var x = new[] { from + (days > 1 ? (to - from) * d / days : 0) + period * i / 24, (1.8 + 0.4 * k) * Units.Day, arriveAt };
-                        var c = MoonCost(moon, x, out _);
+                        var x = new double[tour.X.Length + 1];
+                        Array.Copy(tour.X, 1, x, 2, x.Length - 2);
+                        x[0] = from + (days > 1 ? (to - from) * d / days : 0) + period * i / 24;
+                        x[1] = (1.8 + 0.4 * k) * Units.Day;
+                        var c = MoonCost(moon, x, tour, out _, tail);
                         if (c >= local)
                             continue;
                         local = c;
                         at = x;
                     }
+                }
                 if (at == null)
                     continue;
-                local = Refine(x => x[0] < _start.Depart ? 1e9 : MoonCost(moon, x, out _), at, new[] { period / 24, 0.2 * Units.Day, 10 * Units.Day }, 1);
+                var steps = new double[at.Length];
+                Array.Fill(steps, 2 * Units.Day);
+                (steps[0], steps[1], steps[^1]) = (period / 24, 0.2 * Units.Day, 10 * Units.Day);
+                var memo = new Memo(at.Length - 1);
+                local = Refine(x => x[0] < _start.Depart ? 1e9 : MoonCost(moon, x, tour, out _, null, memo), at, steps, 1);
+                if (local < 1e9)
+                    found.All.Add((local, at));
                 if (local >= cost)
                     continue;
                 cost = local;
                 best = at;
             }
             (found.X, found.Cost) = (best, cost);
+            found.All.Sort((a, b) => a.cost.CompareTo(b.cost));
         }
 
-        private Route ConnectMoon(Body moon, double[] x)
+        /// <summary>찾은 날들 가운데 실제로 이어지는 가장 싼 길.</summary>
+        private IEnumerable<int> JoinMoon(Body moon, Tour tour, Found at)
         {
-            var earth = _start.Origin;
-            MoonCost(moon, x, out var normal);
-            var t1 = x[2];
-            double burn = x[0], tm = burn + x[1], soi = Influence(earth);
-            Vec3d from = StartPosition(burn), vFrom = StartVelocity(burn);
-            var swing = new Pass(moon, tm);
-            var arrive = new Pass(_goal, t1);
-            var orbitR = ShipFlight.ChooseOrbitRadius(_goal);
-            var pole = Pole(_goal, t1);
-            Vec3d exit = Vec3d.Zero, exitV = Vec3d.Zero, s = Vec3d.Zero, a1 = Vec3d.Zero, h1 = Vec3d.Zero, hr = Vec3d.Zero, after = Vec3d.Zero, mr = Vec3d.Zero;
-            double exitT = tm, slip = 1e18;
-            double share = 1, last = 1e18;
-            for (var pass = 0; pass < 120; pass++)
+            at.Route = null;
+            for (int i = 0, ok = 0; i < at.All.Count && i < 8 && ok < 2; i++)
             {
-                hr = Pos(earth, exitT) + exit;
-                if (!TwoBody.Lambert(hr, Pos(_goal, arrive.TimeIn) + arrive.EdgeIn, arrive.TimeIn - exitT, _muSun, North(earth, tm), out h1, out var h2))
-                    return new Route { Problem = "궤도를 잇지 못했습니다" };
-                var w = h1 - Vel(earth, exitT);
-                s = pass > 0 ? (s + (w.Normalized - exitV.Normalized) * share).Normalized : w.Normalized;
-                var slipOut = pass > 0 ? (w - exitV).Magnitude : 1e18;
-                // 달을 떠난 자리에서 지구를 벗어나는 궤도
-                mr = Pos(moon, swing.TimeOut) + swing.EdgeOut;
-                if (!Escape(mr, s * System.Math.Sqrt(System.Math.Max(w.SqrMagnitude - 2 * earth.Gm / soi, 1)), earth.Gm, MinRadius(earth), out after))
-                    return new Route { Problem = "달에서 지구를 벗어나는 길이 막혀 있습니다" };
-                var dt = CrossingTime(mr, after, earth.Gm, soi, 1);
-                TwoBody.Propagate(mr, after, earth.Gm, dt, out exit, out exitV);
-                exitT = swing.TimeOut + dt;
-                // 지구 → 달
-                if (!TwoBody.Lambert(from, Pos(moon, swing.TimeIn) + swing.EdgeIn, swing.TimeIn - burn, earth.Gm, normal, out a1, out var a2))
-                    return new Route { Problem = "궤도를 잇지 못했습니다" };
-                Vec3d wi = a2 - Vel(moon, swing.TimeIn), wo = after - Vel(moon, swing.TimeOut);
-                slip = pass > 0 ? System.Math.Max(slipOut, System.Math.Max(System.Math.Max((wi - swing.EdgeVIn).Magnitude, (wo - swing.EdgeVOut).Magnitude),
-                    (h2 - Vel(_goal, arrive.TimeIn) - arrive.EdgeVIn).Magnitude)) : 1e18;
-                if (slip < (pass < 60 ? 1 : 3))
-                    break;
-                if (pass > 0 && slip > last * 0.9)
-                    share = System.Math.Max(share * 0.6, 0.02);
-                last = pass > 0 ? slip : last;
-                swing.Gain = arrive.Gain = share;
-                slip = 1e18;
-                if (!swing.Swing(wi, wo))
-                    return new Route { Problem = "이 날짜에는 달이 맞는 자리에 없습니다" };
-                arrive.Arrive(h2 - Vel(_goal, arrive.TimeIn), orbitR, pole);
-                if (swing.TimeIn <= burn)
-                    return new Route { Problem = "이 날짜에는 달이 맞는 자리에 없습니다" };
+                yield return i;
+                var r = ConnectMoon(moon, at.All[i].x, tour);
+                if (!r.Possible)
+                    continue;
+                ok++;
+                at.Route = Cheaper(at.Route, r);
             }
-            // 마지막에 조금 옮겨진 경계에서 먼 길을 다시 이어 자리가 정확히 맞게 한다
-            hr = Pos(earth, exitT) + exit;
-            if (slip > 60 || !TwoBody.Lambert(hr, Pos(_goal, arrive.TimeIn) + arrive.EdgeIn, arrive.TimeIn - exitT, _muSun, North(earth, tm), out h1, out _))
-                return new Route { Problem = "이 날짜에는 달이 맞는 자리에 없습니다" };
-            var limit = FlybyCost(moon, swing.SIn * swing.EdgeVIn.Magnitude, swing.SOut * swing.EdgeVOut.Magnitude, out _);
-            var powered = System.Math.Abs(swing.VOut.Magnitude - swing.VIn.Magnitude);
-            if (limit > powered + 45 || powered > MaxMoonBurn)
-                return new Route { Problem = "이 날짜에는 달 중력만으로 방향을 충분히 바꿀 수 없습니다" };
+        }
 
-            var route = new Route { Depart = burn, Path = new SpacePath(), DepartSpeed = a1.Magnitude };
-            Hold(route.Path, burn);
-            route.Path.AddArc(earth, earth.Gm, from, a1, burn, swing.TimeIn);
-            route.Path.AddArc(moon, moon.Gm, swing.EdgeIn, swing.EdgeVIn, swing.TimeIn, swing.Time);
-            route.Path.AddArc(moon, moon.Gm, swing.P, swing.VOut, swing.Time, swing.TimeOut);
-            route.Path.AddArc(earth, earth.Gm, mr, after, swing.TimeOut, exitT);
-            route.Path.AddArc(_sun, _muSun, hr, h1, exitT, arrive.TimeIn);
-            var dv = (a1 - vFrom).Magnitude;
-            route.Points.Add(new RoutePoint { Label = "출발 분사", Time = burn, DeltaV = dv, Body = earth });
-            var gain = (Vel(moon, swing.TimeOut) + swing.EdgeVOut).Magnitude - (Vel(moon, swing.TimeIn) + swing.EdgeVIn).Magnitude;
-            route.Points.Add(new RoutePoint { Label = "달 스윙바이", Time = swing.Time, DeltaV = powered, Body = moon, Flyby = true, Altitude = swing.Rp - moon.Radius, Gain = gain });
-            route.DeltaV = dv + powered;
-            Finish(route, arrive, orbitR);
-            return route;
+        private Route ConnectMoon(Body moon, double[] x, Tour basis)
+        {
+            MoonCost(moon, x, basis, out var normal);
+            var dates = new double[x.Length - 1];
+            dates[0] = x[0] + x[1];
+            Array.Copy(x, 2, dates, 1, dates.Length - 1);
+            return Join(basis.With(dates, 0), new MoonFront(this, moon, x[0], dates[0], normal));
         }
     }
 }

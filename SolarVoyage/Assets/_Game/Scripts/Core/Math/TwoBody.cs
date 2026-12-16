@@ -91,55 +91,117 @@ namespace SolarVoyage.Core.Math
         }
 
         /// <summary>
-        /// 람베르트 문제: r1에서 tof초 뒤 r2에 닿는 궤도의 처음 · 끝 속도 (한 바퀴 안).
+        /// 람베르트 문제: r1에서 tof초 뒤 r2에 닿는 궤도의 처음 · 끝 속도 (Izzo 2015).
         /// normal 쪽에서 보아 반시계로 도는 길을 쓴다 (normal = 공전 방향 각운동량 방향, 게임 좌표의 Cross(v, r)).
         /// </summary>
-        public static bool Lambert(Vec3d r1, Vec3d r2, double tof, double mu, Vec3d normal, out Vec3d v1, out Vec3d v2)
+        /// <param name="turns">그 사이 온전히 도는 바퀴 수. 한 바퀴 이상이면 길이 둘이라 양수 = 짧은 궤도 쪽, 음수 = 긴 궤도 쪽.</param>
+        public static bool Lambert(Vec3d r1, Vec3d r2, double tof, double mu, Vec3d normal, out Vec3d v1, out Vec3d v2, int turns = 0)
         {
             v1 = v2 = Vec3d.Zero;
             double a = r1.Magnitude, b = r2.Magnitude;
-            if (tof <= 0 || a <= 0 || b <= 0)
+            if (!(tof > 0) || a <= 0 || b <= 0)
                 return false;
-            var cos = System.Math.Clamp(Vec3d.Dot(r1, r2) / (a * b), -1, 1);
-            // 게임 좌표(왼손)에서 r1 → r2로 짧게 도는 각운동량 방향은 Cross(r2, r1).
-            var shortWay = Vec3d.Dot(Vec3d.Cross(r2, r1), normal) >= 0;
-            var sin = System.Math.Sqrt(1 - cos * cos) * (shortWay ? 1 : -1);
-            if (1 - cos < 1e-12 || System.Math.Abs(sin) < 1e-9)
+            Vec3d u1 = r1 / a, u2 = r2 / b;
+            var cos = System.Math.Clamp(Vec3d.Dot(u1, u2), -1, 1);
+            var sin = System.Math.Sqrt(1 - cos * cos);
+            if (1 - cos < 1e-12 || sin < 1e-9)
                 return false; // 같은 방향 · 정반대 방향은 궤도면을 정할 수 없다
-            var A = sin * System.Math.Sqrt(a * b / (1 - cos));
-            var sqMu = System.Math.Sqrt(mu);
-            double Y(double z, out double c, out double s)
-            {
-                Stumpff(z, out c, out s);
-                return a + b + A * (z * s - 1) / System.Math.Sqrt(c);
-            }
-            double Time(double z)
-            {
-                var y = Y(z, out var c, out var s);
-                if (y < 0)
-                    return -1;
-                var x = System.Math.Sqrt(y / c);
-                return (x * x * x * s + A * System.Math.Sqrt(y)) / sqMu;
-            }
-            // t(z)는 단조 증가. z의 위 끝은 한 바퀴(4π²), 아래는 쌍곡선.
-            double lo = -4, hi = 4 * System.Math.PI * System.Math.PI - 1e-9;
-            for (var i = 0; i < 60 && Time(lo) > tof; i++)
-                lo *= 2;
-            for (var i = 0; i < 90; i++)
-            {
-                var m = (lo + hi) / 2;
-                if (Time(m) < tof) lo = m; else hi = m;
-            }
-            var zz = (lo + hi) / 2;
-            var yy = Y(zz, out _, out _);
-            if (!(yy > 0) || System.Math.Abs(Time(zz) - tof) > tof * 1e-5 + 1e-3)
+            // 게임 좌표(왼손)에서 r1 → r2로 짧게 도는 각운동량 방향은 Cross(r2, r1).
+            var way = Vec3d.Dot(Vec3d.Cross(r2, r1), normal) >= 0 ? 1.0 : -1.0;
+            double chord = (r2 - r1).Magnitude, s = (a + b + chord) / 2;
+            var lam2 = System.Math.Max(0, 1 - chord / s);
+            var lam = System.Math.Sqrt(lam2) * way;
+            var T = System.Math.Sqrt(2 * mu / (s * s * s)) * tof;
+            var m = System.Math.Abs(turns);
+            if (T < m * System.Math.PI)
                 return false;
-            var f = 1 - yy / a;
-            var g = A * System.Math.Sqrt(yy / mu);
-            var gd = 1 - yy / b;
-            v1 = (r2 - r1 * f) / g;
-            v2 = (r2 * gd - r1) / g;
+            double t00 = System.Math.Acos(lam) + lam * System.Math.Sqrt(1 - lam2), t1 = 2.0 / 3 * (1 - lam2 * lam);
+            double x;
+            if (m == 0)
+                x = T >= t00 ? System.Math.Pow(t00 / T, 2.0 / 3) - 1
+                    : T <= t1 ? 2.5 * t1 * (t1 - T) / (T * (1 - lam2 * lam2 * lam)) + 1
+                    : System.Math.Pow(2, System.Math.Log(T / t00) / System.Math.Log(t1 / t00)) - 1;
+            else
+            {
+                var t0m = t00 + m * System.Math.PI;
+                if (T < t0m)
+                {
+                    // 이 바퀴 수로 갈 수 있는 가장 짧은 시간보다 짧으면 길이 없다
+                    double xm = 0, tm = t0m;
+                    for (var i = 0; i < 12; i++)
+                    {
+                        Slopes(xm, tm, lam, out var d1, out var d2, out var d3);
+                        var next = xm - d1 * d2 / (d2 * d2 - d1 * d3 / 2);
+                        var moved = System.Math.Abs(next - xm);
+                        xm = System.Math.Clamp(next, -0.999, 0.999);
+                        tm = FlightTime(xm, lam, m);
+                        if (moved < 1e-9)
+                            break;
+                    }
+                    if (tm > T)
+                        return false;
+                }
+                var k = turns > 0 ? System.Math.Pow(8 * T / (m * System.Math.PI), 2.0 / 3) : System.Math.Pow((m + 1) * System.Math.PI / (8 * T), 2.0 / 3);
+                x = (k - 1) / (k + 1);
+            }
+            var ok = false;
+            for (var i = 0; i < 25; i++)
+            {
+                var t = FlightTime(x, lam, m);
+                Slopes(x, t, lam, out var d1, out var d2, out var d3);
+                var f = t - T;
+                var dd = d1 * d1;
+                var next = x - f * (dd - f * d2 / 2) / (d1 * (dd - f * d2) + d3 * f * f / 6);
+                if (!(next > -1))
+                    next = (x - 1) / 2; // x = −1은 시간이 끝없이 긴 곳
+                var moved = System.Math.Abs(next - x);
+                x = next;
+                if (moved > 1e-12 * (1 + System.Math.Abs(x)))
+                    continue;
+                ok = true;
+                break;
+            }
+            if ((!ok || double.IsNaN(x)) && !(System.Math.Abs(FlightTime(x, lam, m) - T) < T * 1e-5))
+                return false;
+            double g = System.Math.Sqrt(mu * s / 2), rho = (a - b) / chord, sigma = System.Math.Sqrt(System.Math.Max(0, 1 - rho * rho));
+            double y = System.Math.Sqrt(1 - lam2 + lam2 * x * x), ly = lam * y;
+            double vr1 = g * (ly - x - rho * (ly + x)) / a, vr2 = -g * (ly - x + rho * (ly + x)) / b, vt = g * sigma * (y + lam * x);
+            v1 = u1 * vr1 + (u2 - u1 * cos) * (way / sin * vt / a);
+            v2 = u2 * vr2 + (u2 * cos - u1) * (way / sin * vt / b);
             return true;
+        }
+
+        /// <summary>람베르트: 변수 x일 때 걸리는 시간 (단위 없는 값).</summary>
+        private static double FlightTime(double x, double lam, int m)
+        {
+            var d = System.Math.Abs(x - 1);
+            double e = x * x - 1, k = lam * lam, z = System.Math.Sqrt(1 + k * e);
+            if (d < 0.01)
+            {
+                // 포물선 근처: 급수 (Battin)
+                double eta = z - lam * x, s1 = 0.5 * (1 - lam - x * eta), sum = 1, term = 1;
+                for (var i = 0; i < 60; i++)
+                {
+                    term *= (3.0 + i) * (1.0 + i) / (2.5 + i) * s1 / (i + 1);
+                    sum += term;
+                    if (System.Math.Abs(term) < 1e-13)
+                        break;
+                }
+                return (eta * eta * eta * (4.0 / 3 * sum) + 4 * lam * eta) / 2 + m * System.Math.PI / System.Math.Pow(System.Math.Abs(e), 1.5);
+            }
+            double y = System.Math.Sqrt(System.Math.Abs(e)), g = x * z - lam * e;
+            var turn = e < 0 ? m * System.Math.PI + System.Math.Acos(System.Math.Clamp(g, -1, 1)) : System.Math.Log(y * (z - lam * x) + g);
+            return (x - lam * z - turn / y) / e;
+        }
+
+        private static void Slopes(double x, double t, double lam, out double d1, out double d2, out double d3)
+        {
+            double l2 = lam * lam, l3 = l2 * lam, u = 1 - x * x, y = System.Math.Sqrt(1 - l2 * u), y2 = y * y, y3 = y2 * y;
+            if (System.Math.Abs(u) < 1e-9)
+                u = u < 0 ? -1e-9 : 1e-9;
+            d1 = (3 * t * x - 2 + 2 * l3 * x / y) / u;
+            d2 = (3 * t + 5 * x * d1 + 2 * (1 - l2) * l3 / y3) / u;
+            d3 = (7 * x * d2 + 8 * d1 - 6 * (1 - l2) * l2 * l3 * x / (y3 * y2)) / u;
         }
 
         /// <summary>상태에서 궤도의 긴반지름(음수 = 쌍곡선) · 이심률 벡터.</summary>

@@ -46,6 +46,8 @@ namespace SolarVoyage.Core.Flight
         public SpacePath Path;
         /// <summary>더 좋은 출발일 (J2000 초)과 그때의 속도 변화량 · 걸리는 시간. 없으면 NaN.</summary>
         public double BetterDate = double.NaN, BetterDeltaV, BetterDuration;
+        /// <summary>이 길의 뼈대 (거치는 행성 · 날짜)와 더 좋은 출발일에 쓸 뼈대.</summary>
+        public Tour Tour, Better;
         /// <summary>도착 궤도: 반지름과 궤도면의 두 축 (도착 지점, 진행 방향).</summary>
         public double OrbitRadius;
         public Vec3d OrbitE1, OrbitE2;

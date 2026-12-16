@@ -845,13 +845,14 @@ namespace SolarVoyage.Tests
             _g.Rig.Orbit = new Vector2(70, 0);
             yield return Settle("30_plan_mars");
             var moonRoute = _g.Plan.Routes.Find(r => r.Kind == RouteKind.MoonAssist);
-            if (moonRoute.Possible)
+            if (moonRoute is { Possible: true })
             {
                 _g.Plan.Choose(moonRoute);
                 _g.Rig.Zoom = 3e7f;
                 yield return Settle("30b_plan_moon_assist");
             }
-            _g.Plan.Choose(_g.Plan.Routes.Find(r => r.Kind == RouteKind.Transfer));
+            Assert.AreNotEqual(RouteKind.Straight, _g.Plan.Chosen.Kind);
+            _g.Plan.Choose(_g.Plan.Routes[0]);
             _g.Rig.Zoom = 4e5f;
             yield return Settle("30c_plan_departure");
             // 출발: 자리가 튀지 않고, 가장 빠른 배속에서도 화성에 닿는다

@@ -85,6 +85,56 @@ namespace SolarVoyage.Tests
             Assert.IsTrue(routes[1].Possible, routes[1].Problem);
         }
 
+        /// <summary>스윙바이를 여러 번 하는 길도 찾는다: 카시니처럼 1997년에 토성으로, 그리고 지금 수성 · 목성으로.</summary>
+        [TestCase(1997, 10, 6, "saturn", 14000)]
+        [TestCase(2026, 12, 16, "mercury", 11000)]
+        [TestCase(2026, 12, 16, "jupiter", 17000)]
+        public void Swingbys_InARow_SaveFuel(int y, int m, int d, string to, double most)
+        {
+            var system = TestData.System;
+            var routes = Planner(system, Date(y, m, d), "earth", to).Plan();
+            foreach (var r in routes) TestContext.WriteLine(Text(r));
+            var assist = routes.Last();
+            Assert.AreEqual(RouteKind.PlanetAssist, assist.Kind);
+            Assert.IsTrue(assist.Possible, assist.Problem);
+            Assert.Greater(assist.Points.Count(p => p.Flyby), 1);
+            Assert.Less(assist.DeltaV, most);
+            foreach (var p in assist.Points.Where(p => p.Flyby))
+            {
+                Assert.Greater(p.Altitude, 0);
+                Assert.Less(p.DeltaV, 600);
+            }
+            CheckContinuous(assist);
+            // 스윙바이가 연료를 덜 쓰므로 맨 위에 오고, 바로 가는 궤도는 빠진다
+            var shown = RoutePlanner.Arrange(routes);
+            Assert.AreNotEqual(RouteKind.Transfer, shown[0].Kind);
+            Assert.IsFalse(shown.Any(r => r.Kind == RouteKind.Transfer));
+        }
+
+        /// <summary>더 좋은 출발일을 고르면 그때 알려 준 길만큼 좋은 길이 나온다.</summary>
+        [Test]
+        public void BetterDate_GivesPromisedRoute()
+        {
+            var system = TestData.System;
+            var r = Planner(system, Date(2026, 12, 16), "earth", "jupiter").Plan().Last();
+            Assert.IsNotNull(r.Better);
+            var planner = Planner(system, r.BetterDate, "earth", "jupiter");
+            planner.Hints.Add(r.Better);
+            var then = planner.Plan().Last();
+            TestContext.WriteLine(Text(r) + "\n  → " + Text(then));
+            Assert.IsTrue(then.Possible, then.Problem);
+            Assert.Less(then.DeltaV + then.Duration / Units.Day * 0.2, r.BetterDeltaV + r.BetterDuration / Units.Day * 0.2 + 300);
+        }
+
+        /// <summary>달 스윙바이는 지구를 도는 중일 때만 나온다.</summary>
+        [Test]
+        public void MoonSwingby_OnlyAroundEarth()
+        {
+            var system = TestData.System;
+            Assert.IsTrue(Planner(system, Date(2026, 12, 16), "earth", "mars").Plan().Any(r => r.Kind == RouteKind.MoonAssist));
+            Assert.IsFalse(Planner(system, Date(2026, 12, 16), "mars", "earth").Plan().Any(r => r.Kind == RouteKind.MoonAssist));
+        }
+
         private static ShipFlight ShipAt(SolarSystem system, string body, double t)
         {
             system.Update(t);

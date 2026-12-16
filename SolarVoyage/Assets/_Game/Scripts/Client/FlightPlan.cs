@@ -52,16 +52,17 @@ namespace SolarVoyage.Client
             SetDate(wanted);
         }
 
-        public void SetDate(double depart)
+        public void SetDate(double depart, Tour hint = null)
         {
             Delay = System.Math.Max(0, depart - _g.Clock.Seconds);
             if (Delay < 60) Delay = 0;
-            Compute();
+            Compute(hint);
         }
 
         public void Choose(Route r) => Chosen = r;
 
-        public void Compute()
+        /// <param name="hint">미리 골라 둔 길 (더 좋은 출발일을 눌렀을 때): 찾은 것들과 함께 견준다.</param>
+        public void Compute(Tour hint = null)
         {
             _cancel?.Cancel();
             _task = null;
@@ -77,6 +78,7 @@ namespace SolarVoyage.Client
             _plannedAt = now;
             Depart = now + Delay;
             var planner = new RoutePlanner(_g.System, _g.Ship.RouteStart(_g.System, Depart), Target);
+            if (hint != null) planner.Hints.Add(hint);
             _cancel = new CancellationTokenSource();
             _wantKind = kind;
             _found = new List<Route>();
@@ -96,8 +98,8 @@ namespace SolarVoyage.Client
                     Debug.LogException(t.Error);
                 else if (!t.Canceled)
                 {
-                    Routes = _found;
-                    Chosen = Routes.Find(r => r.Kind == _wantKind && r.Possible) ?? Routes.Find(r => r.Kind == RouteKind.Transfer && r.Possible) ?? Routes.Find(r => r.Possible);
+                    Routes = RoutePlanner.Arrange(_found);
+                    Chosen = Routes.Find(r => r.Kind == _wantKind && r.Possible) ?? Routes.Find(r => r.Possible); // 맨 위 = 연료가 가장 적게 드는 길
                 }
             }
             if (!_g.PlanOpen || Busy || _g.Ship.Autopilot == AutopilotMode.Route)

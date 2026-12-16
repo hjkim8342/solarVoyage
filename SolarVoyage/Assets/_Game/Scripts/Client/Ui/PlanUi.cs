@@ -6,7 +6,7 @@ using static SolarVoyage.Client.Ui.UiRoot;
 
 namespace SolarVoyage.Client.Ui
 {
-    /// <summary>궤도 계산 창 (O, 왼쪽): 목표 · 출발일 · 길 네 가지 비교 · 고른 길의 자세한 값 · 출발.</summary>
+    /// <summary>궤도 계산 창 (O, 왼쪽): 목표 · 출발일 · 길 비교 (연료가 적게 드는 것부터) · 고른 길의 자세한 값 · 출발.</summary>
     public sealed class PlanUi
     {
         private readonly VisualElement _panel, _rows, _go, _today;
@@ -61,13 +61,15 @@ namespace SolarVoyage.Client.Ui
             _ => "행성 스윙바이",
         };
 
-        private static string About(Route r) => r.Kind switch
+        private static string About(Route r)
         {
-            RouteKind.Straight => "엔진을 계속 켜고 곧게 (F와 같다)",
-            RouteKind.Transfer => "출발 · 도착 때만 분사하고 태양을 돌며 간다",
-            RouteKind.MoonAssist => "달 곁을 지나며 속도를 얻는다",
-            _ => r.Points.Find(p => p.Flyby) is { } f ? $"{f.Body.Name} 곁을 지나며 방향과 속도를 바꾼다" : "다른 행성 곁을 지나며 방향과 속도를 바꾼다",
-        };
+            if (r.Kind == RouteKind.Straight)
+                return "엔진을 계속 켜고 곧게 (F와 같다)";
+            if (r.Kind == RouteKind.Transfer)
+                return "출발 · 도착 때만 분사하고 태양을 돌며 바로 간다";
+            var bodies = r.Points.FindAll(p => p.Flyby).ConvertAll(p => p.Body.Name);
+            return bodies.Count == 1 ? $"{bodies[0]} 곁을 지나며 방향과 속도를 바꾼다" : $"{string.Join(" → ", bodies)} 곁을 차례로 지나며 방향과 속도를 바꾼다";
+        }
 
         private void Build(FlightPlan plan)
         {
@@ -103,7 +105,7 @@ namespace SolarVoyage.Client.Ui
                     {
                         e.StopPropagation();
                         plan.Choose(r);
-                        plan.SetDate(r.BetterDate);
+                        plan.SetDate(r.BetterDate, r.Better);
                     });
                 }
             }
