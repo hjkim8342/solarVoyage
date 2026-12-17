@@ -483,6 +483,49 @@ namespace SolarVoyage.Tests
             }
         }
 
+        /// <summary>지금 못 가는 스윙바이는 없다고만 하지 않고 가장 가까운 날을 알려 주며, 그 날로 맞추면 정말 갈 수 있다.</summary>
+        [TestCase("earth", "mars", 2026, 12, 18)]
+        [TestCase("earth", "jupiter", 2026, 12, 18)]
+        [TestCase("earth", "neptune", 2031, 5, 1)]
+        [TestCase("earth", "mercury", 2029, 1, 18)]
+        [TestCase("mercury", "mars", 2026, 12, 18)]
+        public void Swingby_NotNow_GivesNearestDate(string from, string to, int y, int m, int d)
+        {
+            var system = TestData.System;
+            var t = Date(y, m, d);
+            var ship = ShipAt(system, from, t);
+            var target = system.Find(to);
+            var later = 0;
+            foreach (var r in new RoutePlanner(system, ship.RouteStart(system, t), target).Plan())
+            {
+                TestContext.WriteLine(Text(r));
+                Assert.IsTrue(r.Possible || r.Later, $"{r.Kind}: {r.Problem}");
+                if (!r.Later)
+                    continue;
+                later++;
+                Assert.Greater(r.BetterDate, t);
+                var planner = new RoutePlanner(system, ship.RouteStart(system, r.BetterDate), target);
+                planner.Hints.Add(r.Better);
+                var then = planner.Plan().Find(x => x.Kind == r.Kind);
+                Assert.IsTrue(then is { Possible: true }, $"{r.Kind} {r.BetterDate / Units.Day:0}: {then?.Problem}");
+            }
+            TestContext.WriteLine($"나중에 떠나는 길: {later}");
+        }
+
+        /// <summary>선회 중이 아니어도, 곁에 있는 행성을 돌며 기다리면 떠날 수 있는 날을 알려 준다.</summary>
+        [Test]
+        public void Swingby_FreeFlight_GivesDateFromOrbit()
+        {
+            var system = TestData.System;
+            var t = Date(2026, 12, 18);
+            system.Update(t);
+            var b = system.Find("mercury");
+            var ship = new ShipFlight(b.Position + new Vec3d(b.Radius * 4, 0, 0), UnityEngine.Quaternion.identity) { BoundaryRadius = 1e16 };
+            var r = new RoutePlanner(system, ship.RouteStart(system, t), system.Find("mars")).Plan().Find(x => x.Kind == RouteKind.PlanetAssist);
+            TestContext.WriteLine(r == null ? "없음" : Text(r));
+            Assert.IsTrue(r is { Possible: true } || (r is { Later: true } && r.WaitAt == b));
+        }
+
         /// <summary>출발일을 두 달마다 바꿔도 (행성이 태양 반대편일 때도) 늘 길이 이어진다.</summary>
         [TestCase("mars", 13)]
         [TestCase("venus", 10)]

@@ -85,18 +85,20 @@ namespace SolarVoyage.Client.Ui
                 var r = route;
                 var card = Box(_rows, "route");
                 card.EnableInClassList("on", r == plan.Chosen);
-                card.EnableInClassList("off", !r.Possible);
+                card.EnableInClassList("off", !r.Possible && !r.Later);
                 Text(card, "route-name", Name(r));
                 if (r.Possible)
                 {
                     Summary(card, r);
                     card.RegisterCallback<ClickEvent>(_ => plan.Choose(r));
                 }
+                else if (r.Later)
+                    Later(card, r, plan);
                 else
                     Text(card, "route-problem", Platform.Words(r.Problem));
                 if (r == plan.Chosen)
                     Details(card, r);
-                if (!double.IsNaN(r.BetterDate))
+                if (r.Possible && !double.IsNaN(r.BetterDate))
                 {
                     var b = Text(card, "route-better", $"더 좋은 출발일  {Date(r.BetterDate)}  ·  {r.BetterDeltaV / 1000:0.00} km/s  ·  {Fmt.Duration(r.BetterDuration)}");
                     b.RegisterCallback<ClickEvent>(e =>
@@ -108,6 +110,29 @@ namespace SolarVoyage.Client.Ui
                 }
             }
         }
+
+        /// <summary>지금은 못 가는 길: 없다고 하는 대신 떠날 수 있는 가장 가까운 날을 보여 주고, 누르면 그 날로 맞춘다.</summary>
+        private static void Later(VisualElement card, Route r, FlightPlan plan)
+        {
+            var wait = r.BetterDate - GameRoot.Instance.Clock.Seconds;
+            var cols = Box(card, "route-cols");
+            Column(cols, "가장 가까운 출발일", Date(r.BetterDate));
+            Column(cols, "걸리는 시간", Fmt.Duration(r.BetterDuration));
+            Column(cols, "속도 변화량", $"{r.BetterDeltaV / 1000:0.00} km/s");
+            if (r.WaitAt != null)
+            {
+                Text(card, "route-problem", $"{Fmt.Duration(wait)} 뒤  ·  {r.WaitAt.Name}{Josa(r.WaitAt.Name)} 선회하며 기다리면 떠날 수 있습니다");
+                return;
+            }
+            Text(card, "route-better", $"{Fmt.Duration(wait)} 뒤  ·  누르면 이 날짜로 맞춥니다");
+            card.RegisterCallback<ClickEvent>(_ =>
+            {
+                plan.Choose(r);
+                plan.SetDate(r.BetterDate, r.Better);
+            });
+        }
+
+        private static string Josa(string name) => (name[^1] - '가') % 28 > 0 ? "을" : "를";
 
         private static void Column(VisualElement parent, string key, string value)
         {

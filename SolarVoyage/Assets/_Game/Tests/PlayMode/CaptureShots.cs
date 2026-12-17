@@ -907,6 +907,21 @@ namespace SolarVoyage.Tests
                     Object.FindFirstObjectByType<UnityEngine.UIElements.UIDocument>().rootVisualElement, null, "plan-panel"), null, (string)null).scrollOffset = new Vector2(0, 330);
                 yield return Settle("30b2_plan_swingby_purpose");
             }
+            // 달이 맞는 자리에 없는 날: 가장 가까운 출발일을 알려 준다
+            _g.Plan.SetDate(Date(2026, 12, 18));
+            for (var i = 0; i < 3000 && _g.Plan.Routes == null; i++)
+                yield return null;
+            Assert.IsTrue(_g.Plan.Routes.Exists(r => r.Later), "나중에 떠나는 길이 있다");
+            _g.Plan.Choose(_g.Plan.Routes.Find(r => r.Kind == RouteKind.Straight)); // 자세한 값이 짧은 길을 골라 아래 카드가 보이게
+            for (var i = 0; i < 10; i++)
+                yield return null;
+            UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.ScrollView>(UnityEngine.UIElements.UQueryExtensions.Q(
+                Object.FindFirstObjectByType<UnityEngine.UIElements.UIDocument>().rootVisualElement, null, "plan-panel"), null, (string)null).scrollOffset = new Vector2(0, 2000);
+            yield return Settle("30b3_plan_swingby_later");
+            _g.Plan.Choose(_g.Plan.Routes[0]);
+            _g.Plan.SetDate(0);
+            for (var i = 0; i < 3000 && _g.Plan.Routes == null; i++)
+                yield return null;
             Assert.AreNotEqual(RouteKind.Straight, _g.Plan.Chosen.Kind);
             _g.Plan.Choose(_g.Plan.Routes[0]);
             _g.Rig.Zoom = 4e5f;

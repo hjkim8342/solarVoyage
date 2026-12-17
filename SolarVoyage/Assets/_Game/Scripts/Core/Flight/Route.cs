@@ -52,6 +52,10 @@ namespace SolarVoyage.Core.Flight
         public SpacePath Path;
         /// <summary>더 좋은 출발일 (J2000 초)과 그때의 속도 변화량 · 걸리는 시간. 없으면 NaN.</summary>
         public double BetterDate = double.NaN, BetterDeltaV, BetterDuration;
+        /// <summary>지금은 선회 중이 아니어서, 이 천체를 돌며 기다려야 BetterDate에 떠날 수 있다.</summary>
+        public Body WaitAt;
+        /// <summary>지금은 못 가지만 떠날 수 있는 날을 안다.</summary>
+        public bool Later => !Possible && !double.IsNaN(BetterDate);
         /// <summary>이 길의 뼈대 (거치는 행성 · 날짜)와 더 좋은 출발일에 쓸 뼈대.</summary>
         public Tour Tour, Better;
         /// <summary>도착 궤도: 반지름과 궤도면의 두 축 (도착 지점, 진행 방향).</summary>

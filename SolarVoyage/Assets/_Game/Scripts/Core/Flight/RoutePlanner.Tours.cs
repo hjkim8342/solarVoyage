@@ -313,6 +313,17 @@ namespace SolarVoyage.Core.Flight
                     list.Add(Polish(tour, steps, Units.Day));
                 }
                 list.Sort((a, b) => a.Cost.CompareTo(b.Cost));
+                // 가장 싼 길들이 먼 날짜에 몰려 있어도 가까운 날을 알려 줄 수 있게, 이른 길 몇 개를 앞으로 옮긴다
+                if (isLater && list.Count > FineCount)
+                {
+                    var early = list.FindAll(x => x.Cost < list[0].Cost + 3000);
+                    early.Sort((a, b) => a.X[0].CompareTo(b.X[0]));
+                    for (var i = 0; i < early.Count && i < EarlyCount; i++)
+                    {
+                        list.Remove(early[i]);
+                        list.Insert(i, early[i]);
+                    }
+                }
                 var output = isLater ? later : now;
                 for (var i = 0; i < list.Count && i < FineCount; i++)
                 {
@@ -342,7 +353,7 @@ namespace SolarVoyage.Core.Flight
             }
         }
 
-        private const int RoughCount = 120, FineCount = 18;
+        private const int RoughCount = 120, FineCount = 18, EarlyCount = 6;
 
         private bool Leg(Body from, Body to, double t0, double t1, int turns, out Vec3d vOut, out Vec3d vIn)
         {

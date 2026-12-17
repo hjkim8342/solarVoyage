@@ -315,9 +315,14 @@ namespace SolarVoyage.Core.Flight
             if (_start.Orbiting && _start.Origin?.Id == "earth")
             {
                 foreach (var n in MoonAssist(direct, planet, found)) yield return n;
-                list.Add(Guard(RouteKind.MoonAssist, () => found.Route));
+                var moon = Guard(RouteKind.MoonAssist, () => found.Route);
+                if (moon.Possible || moon.Later) list.Add(moon);
             }
-            list.Add(planet);
+            // 지금도 나중에도 못 가는 스윙바이는 보여 주지 않는다 (사용자 결정 2026-12-18: 없다고만 나오면 고장 난 것 같다)
+            if (_start.Origin == null && !planet.Possible)
+                planet.Problem = "행성을 선회하면 스윙바이로 떠날 날을 계산합니다";
+            if (planet.Possible || planet.Later || _start.Origin == null)
+                list.Add(planet);
         }
 
         /// <summary>
@@ -489,15 +494,34 @@ namespace SolarVoyage.Core.Flight
             foreach (var t in Sorted(_later))
             {
                 yield return 0;
-                better = Cheaper(better, Connect(t));
+                var next = Connect(t);
+                better = r.Possible ? Cheaper(better, next) : Sooner(better, next);
             }
             if (better != null && (!r.Possible || Value(better) + 300 < Value(r)))
-            {
                 Suggest(r, better, better.Tour.X[0]);
-                if (!r.Possible)
-                    r.Problem = $"이 날짜에는 들를 만한 행성이 맞는 자리에 없습니다 ({Names(better.Tour)} 스윙바이가 되는 날이 있습니다)";
+            // 선회 중이 아니면 기다릴 수 없으므로, 곁에 있는 행성을 돌 때를 따로 계산해 떠날 날을 알려 준다
+            if (!r.Possible && !_start.Orbiting && _start.Origin != null)
+            {
+                var wait = new RoutePlanner(_system, Circling(), _target);
+                var at = new Found();
+                foreach (var n in wait.PlanetAssist(at)) yield return n;
+                if (at.Route.Possible) Suggest(r, at.Route, at.Route.Depart);
+                else if (at.Route.Later)
+                    (r.BetterDate, r.BetterDeltaV, r.BetterDuration, r.Better) = (at.Route.BetterDate, at.Route.BetterDeltaV, at.Route.BetterDuration, at.Route.Better);
+                if (r.Later) r.WaitAt = _start.Origin;
             }
             found.Route = r;
+        }
+
+        /// <summary>지금 곁에 있는 행성을 선회하고 있을 때의 출발 상태.</summary>
+        private Start Circling()
+        {
+            var radius = ShipFlight.ChooseOrbitRadius(_start.Origin);
+            return new Start
+            {
+                Now = _start.Now, Depart = _start.Depart, Origin = _start.Origin, Orbiting = true, E1 = new Vec3d(1, 0, 0), E2 = new Vec3d(0, 0, 1), Radius = radius,
+                Rate = 2 * System.Math.PI / Kepler.CircularPeriod(_start.Origin.Gm, radius), Propulsion = _start.Propulsion, SpeedLimit = _start.SpeedLimit,
+            };
         }
 
         private static List<Tour> Sorted(List<Tour> tours)
@@ -511,7 +535,7 @@ namespace SolarVoyage.Core.Flight
 
         private static Route Cheaper(Route a, Route b) => !b.Possible ? a : a == null || Value(b) < Value(a) ? b : a;
 
-        private static string Names(Tour t) => string.Join(" · ", System.Linq.Enumerable.Select(t.Via, b => b.Name));
+        private static Route Sooner(Route a, Route b) => !b.Possible ? a : a == null || b.Depart < a.Depart ? b : a;
 
         // ── 이어 붙이기 ──
 
@@ -1203,7 +1227,28 @@ namespace SolarVoyage.Core.Flight
                 foreach (var n in SearchMoon(moon, from, from + 28 * Units.Day, tour, at)) yield return n;
                 foreach (var n in JoinMoon(moon, tour, at)) yield return n;
                 if (at.Route != null)
-                    other = Cheaper(other, at.Route);
+                    other = r.Possible ? Cheaper(other, at.Route) : Sooner(other, at.Route);
+            }
+            // 지금 안 되면 나중에 떠나는 다른 길들도 이른 날부터 보아 가장 가까운 날을 찾는다
+            if (!r.Possible)
+            {
+                var tours = Sorted(_later);
+                tours.Sort((a, b) => a.X[0].CompareTo(b.X[0]));
+                var last = double.NegativeInfinity;
+                foreach (var tour in tours)
+                {
+                    if (tour.X[0] < last + 10 * Units.Day)
+                        continue;
+                    if (other != null && tour.X[0] > other.Depart)
+                        break;
+                    last = tour.X[0];
+                    foreach (var n in SearchMoon(moon, System.Math.Max(_start.Depart, last - 14 * Units.Day), System.Math.Max(_start.Depart, last - 14 * Units.Day) + 28 * Units.Day, tour, at)) yield return n;
+                    foreach (var n in JoinMoon(moon, tour, at)) yield return n;
+                    if (at.Route == null)
+                        continue;
+                    other = Sooner(other, at.Route);
+                    break;
+                }
             }
             if (other != null && (!r.Possible || Value(other) + 50 < Value(r)))
                 Suggest(r, other, other.Depart);
