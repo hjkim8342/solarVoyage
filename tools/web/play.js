@@ -91,6 +91,50 @@
     return new Response(stream, { headers: { "Content-Type": type } }).blob();
   }
 
+  /**
+   * 폰을 세로로 들고 있으면 게임을 90도 돌려 늘 가로로 보인다 (게임의 위쪽 = 폰의 오른쪽).
+   * 아이폰 브라우저에는 전체 화면과 화면 방향 고정이 없어서 캔버스를 돌린다. 폰이 스스로 가로로 돌면 그대로 채운다.
+   * Unity는 캔버스의 자리와 크기를 getBoundingClientRect로, 손가락은 clientX · Y로 읽는다. 둘 다 돌리기 전 값으로 바꿔 준다.
+   */
+  function landscape(canvas) {
+    const set = (k, v) => canvas.style.setProperty(k, v, "important");
+    const box = canvas.parentElement || document.body;
+    let turned = false, w = 0, h = 0;
+    const fit = () => {
+      const r = box.getBoundingClientRect();
+      turned = r.height > r.width;
+      [w, h] = turned ? [r.height, r.width] : [r.width, r.height];
+      set("position", "absolute"); set("left", "0"); set("top", "0"); set("max-width", "none");
+      set("width", `${w}px`); set("height", `${h}px`);
+      set("transform-origin", "0 0");
+      set("transform", turned ? `translateX(${h}px) rotate(90deg)` : "none");
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(box);
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, w, h);
+    const made = new WeakSet();
+    const turn = (e) => {
+      if (!turned || made.has(e)) return;
+      e.stopImmediatePropagation();
+      if (e.cancelable) e.preventDefault();
+      const o = box.getBoundingClientRect();
+      const all = (list) => [...list].map((t) => {
+        const x = t.clientY - o.top, y = h - (t.clientX - o.left);
+        return new Touch({ identifier: t.identifier, target: canvas, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y });
+      });
+      const copy = new TouchEvent(e.type, { bubbles: true, cancelable: true, touches: all(e.touches), targetTouches: all(e.targetTouches), changedTouches: all(e.changedTouches) });
+      made.add(copy);
+      canvas.dispatchEvent(copy);
+    };
+    const kinds = ["touchstart", "touchmove", "touchend", "touchcancel"];
+    for (const k of kinds) canvas.addEventListener(k, turn, { capture: true, passive: false });
+    return () => {
+      watch.disconnect();
+      for (const k of kinds) canvas.removeEventListener(k, turn, true);
+    };
+  }
+
   function script(src) {
     return new Promise((ok, no) => {
       const s = document.createElement("script");
@@ -139,10 +183,12 @@
       canvas.addEventListener("touchmove", menu, { passive: false });
       document.addEventListener("gesturestart", menu);
     }
+    const unturn = phone ? landscape(canvas) : () => {};
     const leave = async () => {
       remember(null);
       window.removeEventListener("keydown", keys, true);
       canvas.removeEventListener("contextmenu", menu);
+      unturn();
       if (game) await game.Quit().catch(() => {});
       onLeave();
     };
