@@ -168,14 +168,14 @@ namespace SolarVoyage.Client
         }
 
         private System.Collections.Generic.List<PathTrace> _traces;
-        private Body _tracedFrom;
+        private SpacePath.Segment _tracedFrom;
 
         /// <summary>지나온 길 · 갈 길. 먼 길은 태양 기준, 지금 곁에 있는 천체의 길은 그 천체와 함께 움직이게 그린다.</summary>
         public void DrawPath(OrbitLines lines, Vec3d camPos)
         {
             var t = _g.Clock.Seconds;
-            if (_tracedFrom != Segment.Center)
-                _traces = PathTrace.From(Probe.Path, _tracedFrom = Segment.Center);
+            if (_tracedFrom != Segment)
+                _traces = PathTrace.From(Probe.Path, _tracedFrom = Segment);
             for (var i = 0; i < _traces.Count; i++) // 선 하나가 구간 하나
             {
                 var s = Probe.Path.Segments[i];

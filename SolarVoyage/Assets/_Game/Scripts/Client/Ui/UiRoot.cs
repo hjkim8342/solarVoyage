@@ -29,7 +29,7 @@ namespace SolarVoyage.Client.Ui
         private VisualElement _epochDot;
         private readonly List<VisualElement> _warpTicks = new();
         // 속도
-        private Label _speedValue, _speedUnit, _speedC, _mode, _throttleText, _propulsion;
+        private Label _speedValue, _speedUnit, _speedC, _goalName, _goalSpeed, _mode, _throttleText, _propulsion;
         private VisualElement _gaugeFill, _gaugeKnob, _throttleFill;
         // 카드
         private VisualElement _card, _cardRows;
@@ -50,7 +50,7 @@ namespace SolarVoyage.Client.Ui
         private AttackUi _attack;
         private Label _gravity;
         private VisualElement _cross;
-        private VisualElement _speedPanel;
+        private VisualElement _speedPanel, _goalPanel;
         private VisualElement _list;
         private ListView _tree;
         private readonly List<TreeItem> _items = new();
@@ -188,6 +188,9 @@ namespace SolarVoyage.Client.Ui
             var row = Box(s, "speed-value-row");
             _speedValue = Text(row, "speed-value light", "0");
             _speedUnit = Text(row, "speed-unit", "m/s");
+            _goalPanel = Box(row, "goal-speed");
+            _goalName = Text(_goalPanel, "goal-speed-name", "");
+            _goalSpeed = Text(_goalPanel, "goal-speed-value", "");
             _speedC = Text(s, "speed-c", "");
             var gauge = Box(s, "gauge");
             Box(gauge, "gauge-track");
@@ -556,7 +559,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "M" }, "천체 목록 — 누르면 선택, 두 번 누르면 가기"),
                 (new[] { "F" }, "고른 천체로 가기 — 지금 기술 속도, Shift로 부스트. 도착하면 따라가기. 다른 천체를 고르고 누르면 바로 그쪽으로"),
                 (new[] { "G" }, "고른 천체를 위성처럼 선회 (하던 일은 바로 멈춘다)"),
-                (new[] { "O" }, "궤도 계산 — 고른 천체까지 가는 길들을 비교하고, 고른 길로 자동 비행"),
+                (new[] { "O" }, "궤도 계산 — 고른 천체까지 가는 길들을 비교하고, 고른 길로 자동 비행. 가는 중에는 그 길의 정보 켜기 / 끄기"),
                 (new[] { "클릭" }, "천체 고르기 · 빈 곳은 해제"),
             }),
             ("실제 탐사선", new[]
@@ -814,6 +817,15 @@ namespace SolarVoyage.Client.Ui
             _speedUnit.text = unit;
             var a = System.Math.Abs(s.Speed);
             _speedC.text = a >= 0.0005 * Units.C ? $"광속의 {a / Units.C * 100:0.0}%" : s.Frame != null ? $"{s.Frame.Name} 기준" : "태양계 기준";
+            // 목표로 가는 중이면 (스윙바이가 다 끝난 뒤) 오른쪽에 목표 기준 속도
+            var goal = s.Destination;
+            _goalPanel.style.display = goal != null ? DisplayStyle.Flex : DisplayStyle.None;
+            if (goal != null)
+            {
+                var (gv, gu) = Fmt.Speed((s.Velocity - goal.Velocity).Magnitude);
+                _goalName.text = $"{goal.Name} 기준";
+                _goalSpeed.text = $"{gv} {gu}";
+            }
             var f = Mathf.Clamp01((float)(System.Math.Log10(System.Math.Max(a, 1)) / System.Math.Log10(FlightTuning.MaxSpeed)));
             _gaugeFill.style.width = Length.Percent(f * 100);
             _gaugeKnob.style.left = Length.Percent(f * 100);
@@ -837,7 +849,7 @@ namespace SolarVoyage.Client.Ui
                 var next = s.NextPoint;
                 var t = g.Clock.Seconds;
                 mode = $"↝  {s.Route.Target.Name}행 궤도" + (next != null ? $"  ·  {next.Label} {Fmt.Duration(next.Time - t)} 뒤" : "")
-                    + (next != s.Route.Points[^1] ? $"  ·  도착 {Fmt.Duration(s.EtaSeconds)} 뒤" : "");
+                    + (next != s.Route.Points[^1] ? $"  ·  도착 {Fmt.Duration(s.EtaSeconds)} 뒤" : "") + "  ·  O 길 정보";
             }
             else if (s.InGravity) mode = GravityMode(g, s, ref cls);
             else
@@ -970,7 +982,7 @@ namespace SolarVoyage.Client.Ui
             _actPlan.EnableInClassList("on", g.PlanOpen || ship.Autopilot == AutopilotMode.Route);
             _actAttack.EnableInClassList("on", g.AttackOpen);
             _actAttack.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
-            _actPlan.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;
+            _actPlan.style.display = hasBody || ship.Autopilot == AutopilotMode.Route ? DisplayStyle.Flex : DisplayStyle.None;
             _actOrbit.EnableInClassList("on", ship.Autopilot == AutopilotMode.Orbit && selIsTarget);
             _actOrbit.EnableInClassList("pulse", pulse && ship.Autopilot == AutopilotMode.None);
             _actOrbit.style.display = hasBody ? DisplayStyle.Flex : DisplayStyle.None;

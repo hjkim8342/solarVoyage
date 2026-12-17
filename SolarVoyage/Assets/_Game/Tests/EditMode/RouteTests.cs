@@ -181,6 +181,47 @@ namespace SolarVoyage.Tests
             Assert.AreEqual(ship.OrbitRadius, (ship.Position - ship.Target.Position).Magnitude, 10);
         }
 
+        /// <summary>같은 행성을 여러 번 스치는 길: 선이 끊기거나 태양을 가로질러 튀지 않는다.</summary>
+        [Test]
+        public void PathTrace_RepeatedFlybys_HaveNoJumps()
+        {
+            var system = TestData.System;
+            var t = Date(2026, 11, 1);
+            var ship = ShipAt(system, "earth", t);
+            var route = new RoutePlanner(system, ship.RouteStart(system, t), system.Find("mars")).Plan().Find(r => r.Kind == RouteKind.PlanetAssist);
+            Assert.IsTrue(route.Possible, route.Problem);
+            Assert.GreaterOrEqual(route.Points.FindAll(p => p.Flyby && p.Body.Id == "earth").Count, 2);
+            foreach (var at in new[] { t, (route.Depart + route.Arrive) / 2 })
+            {
+                system.Update(at);
+                foreach (var tr in PathTrace.From(route.Path, route.Path.SegmentAt(at)))
+                    for (var i = 1; i < tr.Line.Count; i++)
+                        Assert.Less((tr.At(i, tr.OuterNow) - tr.At(i - 1, tr.OuterNow)).Magnitude, 0.15 * Units.AU, $"{tr.Frame.Name} {i}");
+            }
+        }
+
+        /// <summary>목표 기준 속도는 스윙바이가 다 끝난 뒤에만 나온다.</summary>
+        [Test]
+        public void RouteFlight_DestinationAfterLastFlyby()
+        {
+            var system = TestData.System;
+            var t = Date(2026, 12, 16);
+            var ship = ShipAt(system, "earth", t);
+            var route = new RoutePlanner(system, ship.RouteStart(system, t), system.Find("mars")).Plan().Find(r => r.Kind == RouteKind.PlanetAssist);
+            Assert.IsTrue(route.Possible, route.Problem);
+            var last = route.Points.FindLast(p => p.Flyby).Time;
+            ship.StartRoute(route);
+            Run(ship, system, last - Units.Day, Units.Day);
+            Assert.IsNull(ship.Destination);
+            Run(ship, system, last + Units.Day, Units.Day);
+            Assert.AreEqual("mars", ship.Destination.Id);
+            Run(ship, system, route.Arrive - 60, Units.Day);
+            Assert.AreEqual(route.ArriveSpeed, (ship.Velocity - ship.Destination.Velocity).Magnitude, route.ArriveSpeed * 0.02);
+            Run(ship, system, route.Arrive + 60, 60);
+            Assert.IsTrue(ship.Orbiting);
+            Assert.IsNull(ship.Destination);
+        }
+
         [Test]
         public void RouteFlight_CancelKeepsVelocity()
         {

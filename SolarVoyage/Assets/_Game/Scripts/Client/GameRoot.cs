@@ -349,7 +349,7 @@ namespace SolarVoyage.Client
             if (ProbesOpen) ListOpen = PlanOpen = AttackOpen = false;
         }
 
-        /// <summary>O: 궤도 계산 창. 왼쪽 창은 하나만 연다.</summary>
+        /// <summary>O: 궤도 계산 창 (궤도 비행 중에는 날아가는 길의 정보). 왼쪽 창은 하나만 연다.</summary>
         public void CmdPlan()
         {
             if (Replay != null)
@@ -358,7 +358,7 @@ namespace SolarVoyage.Client
             if (!PlanOpen)
                 return;
             ListOpen = ProbesOpen = AttackOpen = false;
-            if (Selection.Body == null)
+            if (Selection.Body == null && Ship.Autopilot != AutopilotMode.Route)
                 Notices.Show("갈 천체를 고르면 길을 계산합니다");
         }
 

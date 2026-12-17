@@ -51,5 +51,22 @@ namespace SolarVoyage.Core.Flight
         /// <summary>도착 궤도: 반지름과 궤도면의 두 축 (도착 지점, 진행 방향).</summary>
         public double OrbitRadius;
         public Vec3d OrbitE1, OrbitE2;
+
+        /// <summary>이 스윙바이를 왜 하는지 (한 줄). 스윙바이가 아니면 null.</summary>
+        public string Purpose(RoutePoint p)
+        {
+            var i = Points.IndexOf(p);
+            if (!p.Flyby || i < 0 || i + 1 >= Points.Count)
+                return null;
+            Body goal = Points[^1].Body, next = Points[i + 1].Body;
+            // 목표에 한 번 닿은 뒤로는 모두 도착할 때의 감속을 줄이려는 것
+            for (var k = 1; k <= i; k++)
+                if (Points[k].Flyby && Points[k].Body == goal)
+                    return $"{goal.Name}에 들어갈 때의 감속량을 줄인다";
+            var how = System.Math.Abs(p.Gain) < 100 ? "방향을 틀어" : p.Gain > 0 ? "속도를 얻어" : "속도를 줄여";
+            if (p.Body.Parent?.Parent != null)
+                return $"{how} {p.Body.Parent.Name}의 중력을 벗어난다";
+            return next == p.Body ? $"{how} 궤도를 바꾸고 {next.Name}에 다시 온다" : $"{how} {next.Name}까지 간다";
+        }
     }
 }

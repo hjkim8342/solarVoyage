@@ -359,15 +359,30 @@ namespace SolarVoyage.Core.Flight
             Line.Add((t, r));
         }
 
-        /// <summary>계산한 길을 선들로 (기다리는 구간은 뺀다).</summary>
-        public static List<PathTrace> From(SpacePath path, Body current)
+        /// <summary>
+        /// 길의 i번째 구간을 그릴 기준 (current = 지금 구간). 같은 천체를 나중에 다시 만나는 구간은 지금 자리가 아니라
+        /// 그때 있을 자리에 그려야 하므로, 사이에 그 천체를 떠나 있었으면 바깥 천체를 기준으로 한다.
+        /// </summary>
+        public static Body FrameIn(SpacePath path, int i, int current)
+        {
+            var f = FrameFor(path.Segments[i].Center, path.Segments[current].Center);
+            for (int k = System.Math.Min(i, current); k <= System.Math.Max(i, current); k++)
+                while (f.Parent != null && !IsAncestor(f, path.Segments[k].Center))
+                    f = f.Parent;
+            return f;
+        }
+
+        /// <summary>계산한 길을 선들로 (기다리는 구간은 뺀다). now = 지금 있는 구간.</summary>
+        public static List<PathTrace> From(SpacePath path, SpacePath.Segment now)
         {
             var list = new List<PathTrace>();
-            foreach (var s in path.Segments)
+            var current = path.Segments.IndexOf(now);
+            for (var i = 0; i < path.Segments.Count; i++)
             {
+                var s = path.Segments[i];
                 if (s.Hidden)
                     continue;
-                var line = new PathTrace(FrameFor(s.Center, current));
+                var line = new PathTrace(FrameIn(path, i, current));
                 foreach (var (t, r) in s.Line)
                     line.Add(t, s.Center, r);
                 list.Add(line);

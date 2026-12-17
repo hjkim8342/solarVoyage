@@ -851,6 +851,17 @@ namespace SolarVoyage.Tests
                 _g.Rig.Zoom = 3e7f;
                 yield return Settle("30b_plan_moon_assist");
             }
+            var tour = _g.Plan.Routes.Find(r => r.Kind == RouteKind.PlanetAssist);
+            if (tour is { Possible: true })
+            {
+                _g.Plan.Choose(tour);
+                _g.Rig.Zoom = 1.6e10f;
+                yield return null;
+                yield return null;
+                UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.ScrollView>(UnityEngine.UIElements.UQueryExtensions.Q(
+                    Object.FindFirstObjectByType<UnityEngine.UIElements.UIDocument>().rootVisualElement, null, "plan-panel"), null, (string)null).scrollOffset = new Vector2(0, 330);
+                yield return Settle("30b2_plan_swingby_purpose");
+            }
             Assert.AreNotEqual(RouteKind.Straight, _g.Plan.Chosen.Kind);
             _g.Plan.Choose(_g.Plan.Routes[0]);
             _g.Rig.Zoom = 4e5f;
@@ -859,6 +870,7 @@ namespace SolarVoyage.Tests
             var before = _g.Ship.Position;
             _g.Plan.Go();
             Assert.AreEqual(AutopilotMode.Route, _g.Ship.Autopilot);
+            Assert.IsTrue(_g.PlanOpen, "출발해도 길 정보가 남는다");
             _g.StepForCapture(default, 0.0001f);
             Assert.Less((_g.Ship.Position - before).Magnitude, 2e4);
             var route = _g.Ship.Route;
@@ -874,6 +886,11 @@ namespace SolarVoyage.Tests
             _g.Clock.SetWarp(0);
             _g.Rig.Zoom = 1.6e10f;
             yield return Settle("31b_route_midway");
+            Assert.IsTrue(_g.PlanOpen);
+            _g.CmdPlan();
+            Assert.IsFalse(_g.PlanOpen);
+            yield return Settle("31b2_route_midway_closed");
+            _g.CmdPlan();
             _g.Clock.SetWarp(99);
             for (var i = 0; i < 20000 && _g.Clock.Seconds < route.Arrive - 0.1 * Units.Day; i++)
                 _g.StepForCapture(default, 0.05f);
@@ -888,6 +905,7 @@ namespace SolarVoyage.Tests
             Assert.AreEqual(mars, _g.Ship.Target);
             _g.Rig.Zoom = 1.5e5f;
             yield return Settle("31d_mars_orbit");
+            Assert.IsFalse(_g.PlanOpen, "도착하면 닫힌다");
 
             // 중력 비행: 선회를 풀면 궤도가 이어진다
             _g.CmdGravity();

@@ -86,6 +86,7 @@ namespace SolarVoyage.Client
         }
 
         private RouteKind? _wantKind;
+        private bool _wasFlying;
 
         /// <summary>창이 열려 있는 동안 매 프레임: 목표가 바뀌면 다시 계산하고, 끝난 계산을 받는다.</summary>
         public void Update()
@@ -102,6 +103,11 @@ namespace SolarVoyage.Client
                     Chosen = Routes.Find(r => r.Kind == _wantKind && r.Possible) ?? Routes.Find(r => r.Possible); // 맨 위 = 연료가 가장 적게 드는 길
                 }
             }
+            // 도착하거나 자동 비행이 풀리면 창을 닫는다 (두면 이미 닿은 천체까지 다시 계산한다)
+            var flying = _g.Ship.Autopilot == AutopilotMode.Route;
+            if (_wasFlying && !flying)
+                _g.PlanOpen = false;
+            _wasFlying = flying;
             if (!_g.PlanOpen || Busy || _g.Ship.Autopilot == AutopilotMode.Route)
                 return;
             var now = _g.Clock.Seconds;
@@ -145,15 +151,14 @@ namespace SolarVoyage.Client
                     return;
                 }
             }
-            ship.StartRoute(r);
-            _g.PlanOpen = false;
+            ship.StartRoute(r); // 창은 그대로 두고 날아가는 길을 보여 준다 (O로 끄고 켠다)
             Notices.Show(r.Depart - now > 120 ? $"{r.Target.Name}행 궤도 — {Fmt.Duration(r.Depart - now)} 뒤에 출발 분사" : $"{r.Target.Name}행 궤도로 출발");
         }
 
         // ── 그리기 ──
 
         private SpacePath _tracedPath;
-        private Body _tracedFrom;
+        private SpacePath.Segment _tracedFrom;
         private List<PathTrace> _traces;
         private readonly List<(RoutePoint point, Body frame, Vec3d r)> _marks = new();
 
@@ -183,18 +188,20 @@ namespace SolarVoyage.Client
         private void DrawRoute(Route route, OrbitLines lines, DotsView dots, Vec3d camPos, double t)
         {
             var flying = _g.Ship.Autopilot == AutopilotMode.Route;
-            var here = route.Path.SegmentAt(t).Center;
-            if (_tracedPath != route.Path || _tracedFrom != here)
+            var now = route.Path.SegmentAt(t);
+            var here = now.Center;
+            if (_tracedPath != route.Path || _tracedFrom != now)
             {
                 _tracedPath = route.Path;
-                _tracedFrom = here;
-                _traces = PathTrace.From(route.Path, here);
+                _tracedFrom = now;
+                _traces = PathTrace.From(route.Path, now);
+                var current = route.Path.Segments.IndexOf(now);
                 _marks.Clear();
                 foreach (var p in route.Points)
                 {
                     var s = route.Path.SegmentAt(p.Time);
                     s.At(p.Time, out var r, out _);
-                    var tr = new PathTrace(PathTrace.FrameFor(s.Center, here));
+                    var tr = new PathTrace(PathTrace.FrameIn(route.Path, route.Path.Segments.IndexOf(s), current));
                     tr.Add(p.Time, s.Center, r);
                     _marks.Add((p, tr.Frame, tr.Line[0].r));
                 }

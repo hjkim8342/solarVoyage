@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SolarVoyage.Core.Bodies;
 using SolarVoyage.Core.Flight;
 using SolarVoyage.Core.Math;
 using UnityEngine.UIElements;
@@ -6,14 +7,14 @@ using static SolarVoyage.Client.Ui.UiRoot;
 
 namespace SolarVoyage.Client.Ui
 {
-    /// <summary>궤도 계산 창 (O, 왼쪽): 목표 · 출발일 · 길 비교 (연료가 적게 드는 것부터) · 고른 길의 자세한 값 · 출발.</summary>
+    /// <summary>궤도 계산 창 (O, 왼쪽): 목표 · 출발일 · 길 비교 (연료가 적게 드는 것부터) · 고른 길의 자세한 값 · 출발. 궤도 비행 중에는 날아가는 길 하나와 지나온 · 다음 지점.</summary>
     public sealed class PlanUi
     {
-        private readonly VisualElement _panel, _rows, _go, _today;
+        private readonly VisualElement _panel, _rows, _go, _today, _dateRow;
         private readonly Label _title, _sub, _date, _goText, _note;
         private readonly ScrollView _scroll;
         private readonly List<VisualElement> _steps = new();
-        private object _shownRoutes, _shownChosen;
+        private object _shownRoutes, _shownChosen, _shownNext;
         private bool _shownBusy;
 
         public PlanUi(VisualElement top)
@@ -22,7 +23,7 @@ namespace SolarVoyage.Client.Ui
             _title = Text(_panel, "list-title light", "");
             _sub = Text(_panel, "list-sub caps", "궤도 계산");
 
-            var date = Box(_panel, "plan-date");
+            var date = _dateRow = Box(_panel, "plan-date");
             Text(date, "plan-key", "출발");
             Step(date, "−30일", -30);
             Step(date, "−1일", -1);
@@ -88,10 +89,7 @@ namespace SolarVoyage.Client.Ui
                 Text(card, "route-name", Name(r));
                 if (r.Possible)
                 {
-                    var cols = Box(card, "route-cols");
-                    Column(cols, "걸리는 시간", Fmt.Duration(r.Duration));
-                    Column(cols, "속도 변화량", r.DeltaV < 1e5 ? $"{r.DeltaV / 1000:0.00} km/s" : Speed(r.DeltaV));
-                    Column(cols, "도착", Date(r.Arrive));
+                    Summary(card, r);
                     card.RegisterCallback<ClickEvent>(_ => plan.Choose(r));
                 }
                 else
@@ -118,13 +116,15 @@ namespace SolarVoyage.Client.Ui
             Text(c, "route-val", value);
         }
 
-        private static void Details(VisualElement card, Route r)
+        /// <param name="next">날아가는 중이면 다음에 지날 지점: 지나온 곳은 흐리게, 다음은 밝게.</param>
+        private static void Details(VisualElement card, Route r, RoutePoint next = null)
         {
             var d = Box(card, "route-details");
             Text(d, "route-about", About(r));
-            void Row(string k, string v)
+            void Row(string k, string v, string state = null)
             {
                 var row = Box(d, "route-row");
+                if (state != null) row.AddToClassList(state);
                 Text(row, "route-row-key", k);
                 Text(row, "route-row-val", v);
             }
@@ -139,9 +139,41 @@ namespace SolarVoyage.Client.Ui
             foreach (var p in r.Points)
             {
                 Row(Date(p.Time), p.Flyby
-                    ? $"{p.Label}  ·  표면에서 {Fmt.Distance(p.Altitude)}  ·  속도 {(p.Gain >= 0 ? "+" : "−")}{System.Math.Abs(p.Gain) / 1000:0.00} km/s" + (p.DeltaV > 5 ? $"  ·  분사 {p.DeltaV / 1000:0.00} km/s" : "")
-                    : $"{p.Label}  ·  {p.DeltaV / 1000:0.00} km/s");
+                    ? $"{p.Label}  ·  표면에서 {Fmt.Distance(p.Altitude)}  ·  속도 {(p.Gain >= 0 ? "+" : "−")}{System.Math.Abs(p.Gain) / 1000:0.00} km/s" + (p.DeltaV > 5 ? $"  ·  분사 {p.DeltaV / 1000:0.00} km/s" : "") + $"\n목적  ·  {r.Purpose(p)}"
+                    : $"{p.Label}  ·  {p.DeltaV / 1000:0.00} km/s",
+                    next == null ? null : p == next ? "next" : p.Time < next.Time ? "past" : null);
             }
+        }
+
+        private static void Summary(VisualElement card, Route r)
+        {
+            var cols = Box(card, "route-cols");
+            Column(cols, "걸리는 시간", Fmt.Duration(r.Duration));
+            Column(cols, "속도 변화량", r.DeltaV < 1e5 ? $"{r.DeltaV / 1000:0.00} km/s" : Speed(r.DeltaV));
+            Column(cols, "도착", Date(r.Arrive));
+        }
+
+        private static string MoonNote(Route r, Body target)
+            => r is { Path: not null } && r.Path.Segments[^1].Center != target ? $"{target?.Parent?.Name}까지 간 뒤 {target?.Name}까지는 G로 갑니다" : "";
+
+        /// <summary>궤도 비행 중: 날아가는 길 하나만.</summary>
+        private void UpdateFlying(ShipFlight ship)
+        {
+            var r = ship.Route;
+            _title.text = $"{r.Target.Name}까지";
+            _sub.text = "궤도 비행 중";
+            _note.text = MoonNote(r, r.Target);
+            _note.style.display = _note.text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            var next = ship.NextPoint;
+            if (_shownRoutes == (object)r && _shownNext == (object)next)
+                return;
+            _shownRoutes = r;
+            _shownNext = next;
+            _rows.Clear();
+            var card = Box(_rows, "route", "on");
+            Text(card, "route-name", Name(r));
+            Summary(card, r);
+            Details(card, r, next);
         }
 
         public void Update(GameRoot g)
@@ -151,14 +183,21 @@ namespace SolarVoyage.Client.Ui
             _panel.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
             if (!open)
                 return;
+            var flying = g.Ship.Autopilot == AutopilotMode.Route;
+            _dateRow.style.display = _go.style.display = flying ? DisplayStyle.None : DisplayStyle.Flex;
+            if (flying)
+            {
+                UpdateFlying(g.Ship);
+                return;
+            }
+            _sub.text = "궤도 계산";
             _title.text = Selection.Body != null ? $"{Selection.Body.Name}까지" : "어디로 갈까요";
             _date.text = plan.Delay > 0 ? Date(plan.Depart) : "지금";
             foreach (var s in _steps)
                 s.EnableInClassList("off", !plan.CanDelay);
             _today.EnableInClassList("off", plan.Delay <= 0);
-            var planet = plan.Target?.Parent;
             _note.text = !plan.CanDelay ? "출발일은 선회(G) 중일 때 미룰 수 있습니다"
-                : plan.Chosen is { Path: not null } c && c.Path.Segments[^1].Center != plan.Target ? $"{planet?.Name}까지 간 뒤 {plan.Target?.Name}까지는 G로 갑니다" : "";
+                : MoonNote(plan.Chosen, plan.Target);
             _note.style.display = _note.text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             var ready = plan.Chosen is { Possible: true };
             _go.EnableInClassList("off", !ready);

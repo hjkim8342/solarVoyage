@@ -113,6 +113,14 @@ namespace SolarVoyage.Core.Flight
         public bool RouteWaiting => Autopilot == AutopilotMode.Route && _time < Route.Depart;
         /// <summary>다음에 지날 지점 (분사 · 스윙바이 · 도착).</summary>
         public RoutePoint NextPoint => Autopilot == AutopilotMode.Route ? Route.Points.Find(p => p.Time > _time) : null;
+        /// <summary>목표로 가는 중이면 닿을 천체 (목표 기준 속도를 보여 줄 때). 출발을 기다리거나 남은 스윙바이가 있으면 null.</summary>
+        public Body Destination => Autopilot switch
+        {
+            AutopilotMode.Route => RouteWaiting || Route.Points.Exists(p => p.Flyby && p.Time > _time) ? null : Route.Path.Segments[^1].Center,
+            AutopilotMode.Approach => Target,
+            AutopilotMode.Orbit => Orbiting ? null : Target,
+            _ => null,
+        };
 
         /// <summary>궤도 계산에 넣을 지금 상태. depart = 출발 시각.</summary>
         public RoutePlanner.Start RouteStart(SolarSystem system, double depart)
@@ -163,7 +171,7 @@ namespace SolarVoyage.Core.Flight
                 if (p.Time > before && p.Time <= t)
                 {
                     if (p.DeltaV > 0.5) _burnShow = 1.6;
-                    Notice?.Invoke(p.Flyby ? $"{p.Label} — 표면에서 {FormatDistance(p.Altitude)}, 속도 {(p.Gain >= 0 ? "+" : "−")}{FormatSpeed(p.Gain)}"
+                    Notice?.Invoke(p.Flyby ? $"{p.Label} — 표면에서 {FormatDistance(p.Altitude)}, 속도 {(p.Gain >= 0 ? "+" : "−")}{FormatSpeed(p.Gain)}  ·  {Route.Purpose(p)}"
                         : $"{p.Label} — {FormatSpeed(p.DeltaV)}");
                 }
             var path = Route.Path;

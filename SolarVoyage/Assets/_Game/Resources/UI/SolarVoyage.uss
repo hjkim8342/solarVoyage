@@ -75,6 +75,9 @@
 .speed-value-row { flex-direction: row; align-items: flex-end; }
 .speed-value { font-size: 54px; letter-spacing: 1px; -unity-text-align: lower-center; }
 .speed-unit { font-size: 16px; color: var(--dim); margin-left: 8px; margin-bottom: 11px; }
+.goal-speed { position: absolute; left: 100%; bottom: 10px; margin-left: 28px; }
+.goal-speed-name { font-size: 11px; color: var(--dim); white-space: nowrap; }
+.goal-speed-value { font-size: 18px; color: var(--accent); white-space: nowrap; }
 .speed-c { font-size: 13px; letter-spacing: 2px; color: var(--dim); margin-top: -4px; }
 .gauge { width: 460px; height: 26px; margin-top: 12px; }
 .gauge-track {
@@ -431,6 +434,8 @@
 .route-details { margin-top: 8px; padding-top: 7px; border-top-width: 1px; border-top-color: var(--line); }
 .route-about { font-size: 12px; color: rgb(184, 197, 215); margin-bottom: 5px; white-space: normal; }
 .route-row { flex-direction: row; margin-bottom: 3px; }
+.route-row.past { opacity: 0.45; }
+.route-row.next .route-row-key, .route-row.next .route-row-val { color: rgb(150, 240, 195); }
 .route-row-key { width: 78px; flex-shrink: 0; font-size: 11px; color: var(--dim); }
 .route-row-val { flex-grow: 1; flex-shrink: 1; font-size: 11px; white-space: normal; }
 .route-better {
