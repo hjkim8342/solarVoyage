@@ -825,6 +825,51 @@ namespace SolarVoyage.Tests
         private static double Date(int y, int m, int d, int h = 0, int mi = 0)
             => SolarVoyage.Core.Time.GameClock.FromDateTime(new System.DateTime(y, m, d, h, mi, 0, System.DateTimeKind.Utc));
 
+        /// <summary>조종석에서 스윙바이를 지난다: 영향권을 드나들 때 화면이 확 돌지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator Swingby()
+        {
+            yield return Open();
+            _g.Clock.JumpTo(Date(2026, 11, 1));
+            _g.System.Update(_g.Clock.Seconds);
+            _g.Ship.Step(default, 0, 0, _g.System);
+            Selection.Select(_g.System.Find("mars"));
+            _g.CmdPlan();
+            for (var i = 0; i < 1500 && _g.Plan.Routes == null; i++)
+                yield return null;
+            var tour = _g.Plan.Routes.Find(r => r.Kind == RouteKind.PlanetAssist);
+            Assert.IsTrue(tour.Possible, tour.Problem);
+            _g.Plan.Choose(tour);
+            _g.Plan.Go();
+            var route = _g.Ship.Route;
+            var flyby = route.Points.Find(p => p.Flyby);
+            var i0 = route.Path.Segments.FindIndex(s => s.Center == flyby.Body && System.Math.Abs(s.End - flyby.Time) < 1);
+            double enter = route.Path.Segments[i0].Start, leave = route.Path.Segments[i0 + 1].End;
+            _g.CmdCockpit();
+            foreach (var (name, at) in new[] { ("34a_swingby_enter", enter), ("34c_swingby_leave", leave) })
+            {
+                _g.Clock.JumpTo(at - 3600);
+                _g.Clock.SetWarp(4); // 1초 = 1시간
+                for (var k = 0; k < 60; k++) _g.StepForCapture(default, 0.005f);
+                _g.Clock.SetWarp(0);
+                yield return Settle(name + "_before");
+                _g.Clock.SetWarp(4);
+                var last = _g.Rig.Rotation;
+                var worst = 0f;
+                for (var k = 0; k < 120; k++)
+                {
+                    _g.StepForCapture(default, 1 / 60f);
+                    worst = Mathf.Max(worst, Quaternion.Angle(last, _g.Rig.Rotation));
+                    last = _g.Rig.Rotation;
+                }
+                Assert.Greater(_g.Clock.Seconds, at);
+                Debug.Log($"[SWINGBY] {name} {worst:0.00} deg/frame");
+                Assert.Less(worst, 3f);
+                _g.Clock.SetWarp(0);
+                yield return Settle(name + "_after");
+            }
+        }
+
         /// <summary>궤도 계산 · 자동 비행 · 중력 비행.</summary>
         [UnityTest]
         public IEnumerator Flight()

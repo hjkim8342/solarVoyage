@@ -188,6 +188,7 @@ namespace SolarVoyage.Client
         private void DrawRoute(Route route, OrbitLines lines, DotsView dots, Vec3d camPos, double t)
         {
             var flying = _g.Ship.Autopilot == AutopilotMode.Route;
+            double EdgeOf(Body frame) => frame.Parent != null && frame.Parent.Parent == null ? PathTrace.EdgeAt(frame, _g.Ship.Position) : 0;
             var now = route.Path.SegmentAt(t);
             var here = now.Center;
             if (_tracedPath != route.Path || _tracedFrom != now)
@@ -208,12 +209,16 @@ namespace SolarVoyage.Client
             }
             foreach (var tr in _traces)
             {
+                tr.Edge = EdgeOf(tr.Frame);
                 var inside = flying && tr.Frame == here && tr.Line[0].t <= t && t <= tr.Line[^1].t;
                 PathLines.Draw(lines, tr, t, inside ? _g.Ship.Position : (Vec3d?)null, camPos, PastColor, PathColor, 4000);
             }
             foreach (var (p, frame, r) in _marks)
             {
-                var at = (frame.Position + r - camPos).ToVector3();
+                var place = frame.Position;
+                if (EdgeOf(frame) is > 0 and var edge)
+                    place += (SolarSystem.AbsolutePosition(frame, p.Time) - place) * edge;
+                var at = (place + r - camPos).ToVector3();
                 var past = p.Time <= t;
                 dots.Add(at, 3f, (past ? PastColor : PathColor) * 1.5f);
                 if (!past)

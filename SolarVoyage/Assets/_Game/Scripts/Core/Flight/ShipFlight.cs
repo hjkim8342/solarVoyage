@@ -97,7 +97,7 @@ namespace SolarVoyage.Core.Flight
         // 중력 비행 · 궤도 비행에서는 기수와 다른 쪽으로도 움직인다: 그때의 속도 (기준 좌표에 대한 값)
         private Vec3d? _velocity;
         /// <summary>기준 좌표에 대한 속도 벡터.</summary>
-        public Vec3d RelativeVelocity => _velocity ?? Forward * Speed;
+        public Vec3d RelativeVelocity => _velocity ?? (Orbiting ? Vec3d.Rotate(_heading, new Vec3d(0, 0, 1)) : Forward) * Speed;
         /// <summary>태양계 기준 속도.</summary>
         public Vec3d Velocity => RelativeVelocity + (_frame != null ? _frame.Velocity : Vec3d.Zero);
         public Body Frame => _frame;
@@ -161,7 +161,55 @@ namespace SolarVoyage.Core.Flight
             Throttle = 0;
             Route = route;
             Autopilot = AutopilotMode.Route;
+            _heading = Rotation;
+            _turnFrom = Rotation;
         }
+
+        // 기수가 향할 방향이 순간에 바뀌는 때 (분사 · 선회 시작): 그때 기수에서 새 방향으로 현실 1초쯤에 부드럽게 돈다.
+        private Quaternion _heading = Quaternion.identity, _turn = Quaternion.identity;
+        private Quaternion? _turnFrom;
+        private float _realDt;
+
+        private void SetHeading(Quaternion want)
+        {
+            if (_turnFrom is { } from)
+                _turn = from * Quaternion.Inverse(want);
+            _turnFrom = null;
+            _heading = want;
+            _turn = Quaternion.Slerp(_turn, Quaternion.identity, 1 - Mathf.Exp(-4f * _realDt));
+            Rotation = Normalize(_turn * want);
+        }
+
+        /// <summary>
+        /// 궤도 비행의 기수 방향. 스윙바이하는 동안에도 태양 기준으로 나아가는 쪽을 본다: 행성 기준으로 바꾸면 영향권 경계에서
+        /// 길은 그대로인데 기수만 확 돌아간다. 떠나는 · 닿는 행성 곁에서는 그 행성을 도는 방향이므로, 멀어지고 다가가는 만큼 섞는다.
+        /// </summary>
+        private Vec3d RouteHeading(Vec3d v)
+        {
+            var planet = _frame;
+            while (planet?.Parent?.Parent != null)
+                planet = planet.Parent;
+            if (planet == null)
+                return v;
+            var segments = Route.Path.Segments;
+            var now = segments.IndexOf(Route.Path.SegmentAt(_routeTime));
+            bool leaving = true, arriving = true;
+            for (var i = 0; i < segments.Count; i++)
+                if (!PathTrace.IsAncestor(planet, segments[i].Center))
+                {
+                    leaving &= i > now;
+                    arriving &= i < now;
+                }
+            var sun = v + _frame.Velocity;
+            if (!leaving && !arriving)
+                return sun;
+            var near = arriving ? Route.OrbitRadius : segments[0].Center == planet ? segments[0].R[0].Magnitude : StopDistance(planet);
+            var reach = RoutePlanner.Influence(planet) * 0.98 - near;
+            var x = reach > 0 ? System.Math.Clamp(((Position - planet.Position).Magnitude - near) / reach, 0, 1) : 1;
+            return sun - planet.Velocity * (1 - x * x * (3 - 2 * x));
+        }
+
+        private double _routeTime;
 
         private void StepRoute(float realDt, SolarSystem system)
         {
@@ -171,6 +219,7 @@ namespace SolarVoyage.Core.Flight
                 if (p.Time > before && p.Time <= t)
                 {
                     if (p.DeltaV > 0.5) _burnShow = 1.6;
+                    _turnFrom = Rotation;
                     Notice?.Invoke(p.Flyby ? $"{p.Label} — 표면에서 {FormatDistance(p.Altitude)}, 속도 {(p.Gain >= 0 ? "+" : "−")}{FormatSpeed(p.Gain)}  ·  {Route.Purpose(p)}"
                         : $"{p.Label} — {FormatSpeed(p.DeltaV)}");
                 }
@@ -191,10 +240,9 @@ namespace SolarVoyage.Core.Flight
             RemainingDistance = (goal.Position - Position).Magnitude - goal.Radius;
             if (Speed > 1e-3)
             {
-                var up = s.Hidden ? r.Normalized : Up;
-                var want = Quaternion.LookRotation(v.ToVector3().normalized, up.ToVector3());
-                // 기수는 진행 방향으로. 배속이 높으면 방향이 빨리 바뀌므로 바로 맞춘다.
-                Rotation = Normalize(Quaternion.Angle(Rotation, want) < 3f || t - before > 30 ? want : Quaternion.Slerp(Rotation, want, 1 - Mathf.Exp(-4f * realDt)));
+                var up = s.Hidden ? r.Normalized : Vec3d.Rotate(_heading, new Vec3d(0, 1, 0));
+                _routeTime = t;
+                SetHeading(Quaternion.LookRotation(RouteHeading(v).Normalized.ToVector3(), up.ToVector3()));
             }
         }
 
@@ -213,6 +261,7 @@ namespace SolarVoyage.Core.Flight
             Orbiting = true;
             _orbitAngle = 0;
             SetFrame(goal);
+            _turnFrom = Rotation;
             StepOrbit(t - route.Arrive);
             Notice?.Invoke(route.Target == goal ? $"{goal.Name} 선회 시작 — 반지름 {FormatDistance(OrbitRadius)}, 한 바퀴 {FormatDuration(OrbitPeriod)}"
                 : $"{goal.Name} 선회 시작 — {route.Target.Name}까지는 G로 갑니다");
@@ -449,6 +498,8 @@ namespace SolarVoyage.Core.Flight
             Position = Goal(out _);
             Speed = 0;
             StartOrbit();
+            _turnFrom = null;
+            _turn = Quaternion.identity;
         }
 
         /// <summary>자동 이동 · 선회 끄기. 멈추지 않는다: 그때 속도 그대로 관성 비행한다 (2026-12-13). 멈추는 것은 X.</summary>
@@ -480,6 +531,7 @@ namespace SolarVoyage.Core.Flight
             {
                 // 선회하던 천체 기준으로, 선회하던 방향과 속도 그대로.
                 Orbiting = false;
+                Rotation = _heading;
                 _orbitE1 = _orbitE2 = null;
                 if (Gravity)
                 {
@@ -603,6 +655,7 @@ namespace SolarVoyage.Core.Flight
             if (manual && Autopilot != AutopilotMode.None)
                 CancelAutopilot();
 
+            _realDt = realDt;
             if (_burnShow > 0)
                 _burnShow -= realDt;
             if (Autopilot == AutopilotMode.Route)
@@ -983,6 +1036,8 @@ namespace SolarVoyage.Core.Flight
         private void StartOrbit()
         {
             Orbiting = true;
+            _heading = Rotation;
+            _turnFrom = Rotation;
             SetFrame(Target);
             FollowBody = null;
             _orbitE1 = _orbitE2 = null;
@@ -1054,7 +1109,7 @@ namespace SolarVoyage.Core.Flight
             var tangent = e2 * System.Math.Cos(_orbitAngle) - e1 * System.Math.Sin(_orbitAngle);
             Position = Target.Position + radial * OrbitRadius;
             Speed = Kepler.CircularSpeed(Target.Gm, OrbitRadius);
-            Rotation = Quaternion.LookRotation(tangent.ToVector3(), radial.ToVector3());
+            SetHeading(Quaternion.LookRotation(tangent.ToVector3(), radial.ToVector3()));
             _offset = Position - Target.Position;
         }
 

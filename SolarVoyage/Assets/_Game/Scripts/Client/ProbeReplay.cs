@@ -141,7 +141,13 @@ namespace SolarVoyage.Client
             {
                 var f = dir.Normalized;
                 var up = System.Math.Abs(f.y) > 0.98 ? new Vec3d(1, 0, 0) : Vec3d.Up;
-                Rotation = Quaternion.LookRotation(f.ToVector3(), up.ToVector3());
+                var want = Quaternion.LookRotation(f.ToVector3(), up.ToVector3());
+                // 영향권을 넘을 때 기준 천체가 바뀌어도 방향이 확 돌지 않게, 그때만 부드럽게 잇는다
+                if (_facedFrom != Segment)
+                    _turn = _facedFrom == null ? Quaternion.identity : Rotation * Quaternion.Inverse(want);
+                _facedFrom = Segment;
+                _turn = Quaternion.Slerp(_turn, Quaternion.identity, 1 - Mathf.Exp(-4f * Time.unscaledDeltaTime));
+                Rotation = _turn * want;
             }
         }
 
@@ -168,7 +174,8 @@ namespace SolarVoyage.Client
         }
 
         private System.Collections.Generic.List<PathTrace> _traces;
-        private SpacePath.Segment _tracedFrom;
+        private SpacePath.Segment _tracedFrom, _facedFrom;
+        private Quaternion _turn = Quaternion.identity;
 
         /// <summary>지나온 길 · 갈 길. 먼 길은 태양 기준, 지금 곁에 있는 천체의 길은 그 천체와 함께 움직이게 그린다.</summary>
         public void DrawPath(OrbitLines lines, Vec3d camPos)
@@ -179,6 +186,8 @@ namespace SolarVoyage.Client
             for (var i = 0; i < _traces.Count; i++) // 선 하나가 구간 하나
             {
                 var s = Probe.Path.Segments[i];
+                var frame = _traces[i].Frame;
+                _traces[i].Edge = frame.Kind == BodyKind.Planet ? PathTrace.EdgeAt(frame, Position) : 0;
                 PathLines.Draw(lines, _traces[i], t, s == Segment ? Position : (Vec3d?)null, camPos, PastColor, AheadColor, s.Center.Parent == null ? 4000 : 900);
             }
         }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Linq;
 using NUnit.Framework;
@@ -198,6 +199,106 @@ namespace SolarVoyage.Tests
                     for (var i = 1; i < tr.Line.Count; i++)
                         Assert.Less((tr.At(i, tr.OuterNow) - tr.At(i - 1, tr.OuterNow)).Magnitude, 0.15 * Units.AU, $"{tr.Frame.Name} {i}");
             }
+        }
+
+        /// <summary>출발부터 도착 뒤 선회까지 기수가 한 프레임에 확 돌아가지 않는다 (스윙바이로 드나들 때, 분사할 때, 선회를 시작할 때).</summary>
+        [TestCase("earth", "mars", 600.0)]
+        [TestCase("earth", "mars", 3600.0)]
+        [TestCase("neptune", "earth", 3600.0)]
+        public void RouteFlight_NoseNeverSnaps(string from, string to, double warp)
+        {
+            var system = TestData.System;
+            var t = Date(2026, 11, 1);
+            var ship = ShipAt(system, from, t);
+            var route = new RoutePlanner(system, ship.RouteStart(system, t), system.Find(to)).Plan().Find(r => r.Kind == RouteKind.PlanetAssist);
+            Assert.IsTrue(route.Possible, route.Problem);
+            ship.StartRoute(route);
+            const float real = 1 / 60f;
+            double worst = 0, at = 0;
+            var last = ship.Rotation;
+            void Step(double dt, bool check)
+            {
+                system.Update(system.Time + dt);
+                ship.Step(default, real, dt, system);
+                var turn = UnityEngine.Quaternion.Angle(last, ship.Rotation);
+                if (check && turn > worst) { worst = turn; at = system.Time; }
+                last = ship.Rotation;
+            }
+            // 구간이 바뀌는 곳(영향권 경계 · 분사 · 최근접)마다 앞뒤를 60 fps로 난다
+            var times = route.Path.Segments.ConvertAll(s => s.End);
+            foreach (var edge in times)
+            {
+                var begin = edge - warp * real * 120;
+                if (begin > system.Time)
+                {
+                    Step(begin - system.Time, false);
+                    for (var i = 0; i < 120; i++) Step(0, false);
+                }
+                while (system.Time < edge + warp * real * 120) Step(warp * real, true);
+            }
+            TestContext.WriteLine($"{from} → {to} ×{warp}: 한 프레임에 가장 크게 {worst:0.0}° ({(at - route.Depart) / Units.Day:0}일째)");
+            Assert.IsTrue(ship.Orbiting);
+            Assert.Less(worst, 8);
+        }
+
+        /// <summary>G로 가서 선회를 시작할 때도 기수가 확 돌지 않고, 그 사이에 풀어도 선회하던 속도 그대로다.</summary>
+        [Test]
+        public void StartOrbit_NoseTurnsSmoothly_VelocityIsTrue()
+        {
+            var system = TestData.System;
+            var ship = ShipAt(system, "earth", Date(2026, 11, 1));
+            ship.ToggleOrbit(system.Find("moon") ?? system.Find("earth").Children[0]);
+            var last = ship.Rotation;
+            var started = 0;
+            for (var i = 0; i < 2000000 && started < 5; i++)
+            {
+                system.Update(system.Time + 1);
+                ship.Step(default, 1 / 60f, 1, system);
+                if (ship.Orbiting)
+                {
+                    started++;
+                    Assert.Less(UnityEngine.Quaternion.Angle(last, ship.Rotation), 12);
+                }
+                last = ship.Rotation;
+            }
+            Assert.AreEqual(5, started);
+            var r = ship.Position - ship.Target.Position;
+            Assert.AreEqual(0, Vec3d.Dot(ship.RelativeVelocity.Normalized, r.Normalized), 1e-3, "접선 방향");
+            var v = ship.RelativeVelocity;
+            ship.CancelAutopilot();
+            Assert.Less((ship.RelativeVelocity - v).Magnitude, 1);
+        }
+
+        /// <summary>영향권 경계를 넘는 순간에도 그려 둔 길이 다른 자리로 건너뛰지 않는다.</summary>
+        [Test]
+        public void PathTrace_StaysPut_WhenCrossingInfluence()
+        {
+            var system = TestData.System;
+            var t = Date(2026, 11, 1);
+            var ship = ShipAt(system, "earth", t);
+            var path = new RoutePlanner(system, ship.RouteStart(system, t), system.Find("mars")).Plan().Find(r => r.Kind == RouteKind.PlanetAssist).Path;
+            var checkedEdges = 0;
+            for (var i = 0; i + 1 < path.Segments.Count; i++)
+            {
+                if (path.Segments[i].Center == path.Segments[i + 1].Center)
+                    continue;
+                var at = path.Segments[i].End;
+                system.Update(at);
+                var pos = path.HeliocentricPosition(at);
+                List<PathTrace> Traces(int k)
+                {
+                    var list = PathTrace.From(path, path.Segments[k]);
+                    foreach (var tr in list)
+                        tr.Edge = tr.Frame.Parent != null ? PathTrace.EdgeAt(tr.Frame, pos) : 0;
+                    return list;
+                }
+                List<PathTrace> a = Traces(i), b = Traces(i + 1);
+                for (var k = 0; k < a.Count; k++)
+                    for (var j = 0; j < a[k].Line.Count; j += 7)
+                        Assert.Less((a[k].Frame.Position + a[k].At(j, a[k].OuterNow) - b[k].Frame.Position - b[k].At(j, b[k].OuterNow)).Magnitude, 1e6, $"경계 {i}, 선 {k}");
+                checkedEdges++;
+            }
+            Assert.GreaterOrEqual(checkedEdges, 6);
         }
 
         /// <summary>목표 기준 속도는 스윙바이가 다 끝난 뒤에만 나온다.</summary>

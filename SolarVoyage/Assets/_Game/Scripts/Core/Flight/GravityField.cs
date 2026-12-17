@@ -301,7 +301,37 @@ namespace SolarVoyage.Core.Flight
 
         /// <summary>i번째 점을 그릴 자리 (Frame 기준). outerNow는 OuterNow.</summary>
         public Vec3d At(int i, Vec3d outerNow)
-            => _shift == null || _shift[i] <= 0 ? Line[i].r : Line[i].r + (_then[i] - outerNow) * _shift[i];
+        {
+            if (_shift == null)
+                return Line[i].r;
+            var k = _shift[i] + (1 - _shift[i]) * Edge;
+            return k <= 0 ? Line[i].r : Line[i].r + (_then[i] - outerNow) * k;
+        }
+
+        /// <summary>
+        /// 1 = 모두 "그때 이 천체가 있을 자리"(바깥 길과 같은 기준)에, 0 = 이 천체와 함께 움직이게 그린다.
+        /// 영향권 경계를 넘는 순간 선과 표시가 다른 자리로 건너뛰지 않게, 안으로 들어가는 만큼 1에서 0으로 옮긴다 (EdgeAt).
+        /// </summary>
+        public double Edge { get; set; }
+
+        /// <summary>position에 있는 물체가 태양을 도는 천체 planet의 영향권 가장자리에 얼마나 가까운지 (안쪽 절반 0 → 경계 1).</summary>
+        public static double EdgeAt(Body planet, Vec3d position)
+        {
+            var x = System.Math.Clamp(((position - planet.Position).Magnitude / RoutePlanner.Influence(planet) - 0.5) / 0.48, 0, 1);
+            return x * x * (3 - 2 * x);
+        }
+
+        /// <summary>태양을 도는 천체와 함께 그리는 선이면 바깥 기준의 자리도 모두 구해 둔다.</summary>
+        private void Anchor()
+        {
+            if (Frame.Parent == null || Frame.Parent.Parent != null || _outer != null && _outer != Frame.Parent)
+                return;
+            _outer = Frame.Parent;
+            _shift ??= new double[Line.Count];
+            _then ??= new Vec3d[Line.Count];
+            for (var i = 0; i < Line.Count; i++)
+                _then[i] = SolarSystem.AbsolutePosition(Frame, Line[i].t) - SolarSystem.AbsolutePosition(_outer, Line[i].t);
+        }
 
         /// <summary>이어지는 선들의 끝을 맞춘다.</summary>
         public static void Join(List<PathTrace> traces)
@@ -388,6 +418,8 @@ namespace SolarVoyage.Core.Flight
                 list.Add(line);
             }
             Join(list);
+            foreach (var line in list)
+                line.Anchor();
             return list;
         }
     }
