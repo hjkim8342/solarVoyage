@@ -24,6 +24,12 @@
 .m-head .m-button { margin: 0 0 0 6px; }
 .mobile .right-col .m-top { margin-top: 0; }
 .mobile .card { width: 216px; padding: 8px 14px 9px 14px; margin: 8px 0 2px 0; }
+.mobile.portrait .card { width: 186px; }
+.mobile.card-open .card { width: 280px; background-color: rgba(7, 11, 19, 0.92); }
+.mobile.portrait.card-open .card { width: 340px; }
+.mobile.landscape.card-open .m-pad, .mobile.portrait.card-open .time .m-row { display: none; }
+.mobile .card-row { margin-bottom: 4px; }
+.mobile .card-row-key, .mobile .card-row-val { padding: 0; margin: 0; }
 .mobile .card-name { font-size: 20px; }
 .mobile .card-dist { font-size: 14px; color: rgb(127, 212, 255); }
 .mobile .card-kind, .mobile .card-en, .mobile .card-sep, .mobile .card-light, .mobile .card-rows { display: none; }
@@ -84,8 +90,10 @@
 .mobile .sheet > .caps { width: 100%; font-size: 10px; letter-spacing: 1px; margin: 0 0 2px 0; -unity-text-align: middle-center; }
 .mobile .menu-item { width: 154px; height: 38px; margin: 6px 4px 0 4px; font-size: 13px; }
 .mobile .vol-row { width: 320px; height: 32px; margin-top: 2px; }
+.mobile.landscape .help { width: 700px; }
 .mobile .help-cols { margin-top: 2px; }
-.mobile .help-col { width: 334px; margin-right: 0; }
+.mobile.portrait .help-cols { flex-direction: column; }
+.mobile .help-col { width: 330px; margin-right: 0; }
 .mobile .help-group { margin: 3px 0 1px 0; font-size: 10px; }
 .mobile .help-row { margin-bottom: 1px; }
 .mobile .help-keys .key { display: flex; height: 17px; margin: 0; font-size: 10px; }

@@ -16,7 +16,7 @@ namespace SolarVoyage.Client.Ui
         private readonly VisualElement _top, _stick, _knob, _pad, _moves, _approach, _orbit, _plan, _stop, _boost;
         private readonly Label _warp, _view;
 
-        public static readonly (string group, (string[] keys, string desc)[] rows)[] Help =
+        public static readonly (string group, (string[] keys, string desc)[] rows)[] HelpLeft =
         {
             ("화면", new[]
             {
@@ -25,6 +25,14 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "누르기" }, "천체 고르기 · 빈 곳은 해제"),
                 (new[] { "이름 카드" }, "누르면 자세한 정보 펴기 / 접기"),
             }),
+            ("시간", new[]
+            {
+                (new[] { "− · +" }, "배속 내림 / 올림. 가운데를 누르면 실시간으로"),
+            }),
+        };
+
+        public static readonly (string group, (string[] keys, string desc)[] rows)[] HelpRight =
+        {
             ("이동", new[]
             {
                 (new[] { "가기" }, "고른 천체로 날아가 따라간다"),
@@ -34,10 +42,6 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "가속 · 감속" }, "누르는 동안 추력을 올리고 내린다"),
                 (new[] { "부스트" }, "누르는 동안 광속의 99%까지"),
                 (new[] { "정지" }, "하던 이동을 멈추고 그 자리에 선다"),
-            }),
-            ("시간", new[]
-            {
-                (new[] { "− · +" }, "배속 내림 / 올림. 가운데를 누르면 실시간으로"),
             }),
         };
 
@@ -77,7 +81,11 @@ namespace SolarVoyage.Client.Ui
             head.SendToBack();
             Button(head, "목록", () => GameRoot.Instance.CmdList(), "m-view");
             Button(head, "메뉴", () => GameRoot.Instance.MenuOpen = true, "m-view");
-            card.RegisterCallback<ClickEvent>(_ => card.ToggleInClassList("open"));
+            card.RegisterCallback<ClickEvent>(_ =>
+            {
+                card.ToggleInClassList("open");
+                top.EnableInClassList("card-open", card.ClassListContains("open")); // 펴면 아래 단추 자리까지 쓴다
+            });
             _moves = Box(right, "m-row", "m-head");
             _approach = Button(_moves, "가기", () => GameRoot.Instance.CmdApproach(), "m-view");
             _orbit = Button(_moves, "선회", () => GameRoot.Instance.CmdOrbit(), "m-view");

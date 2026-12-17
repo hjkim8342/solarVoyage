@@ -93,7 +93,7 @@ namespace SolarVoyage.Client.Ui
                     card.RegisterCallback<ClickEvent>(_ => plan.Choose(r));
                 }
                 else
-                    Text(card, "route-problem", r.Problem);
+                    Text(card, "route-problem", Platform.Words(r.Problem));
                 if (r == plan.Chosen)
                     Details(card, r);
                 if (!double.IsNaN(r.BetterDate))

@@ -618,9 +618,10 @@ namespace SolarVoyage.Client.Ui
             _help.RegisterCallback<ClickEvent>(e => { if (e.target == _help) GameRoot.Instance.HelpOpen = false; });
             var sheet = Box(_help, "sheet", "glass");
             Text(sheet, "sheet-title light", "조작법");
+            sheet.AddToClassList("help");
             Text(sheet, "caps", Platform.Mobile ? "바깥을 누르면 닫힙니다" : Platform.HelpKey + " 닫기");
             var cols = Box(sheet, "help-cols");
-            foreach (var groups in Platform.Mobile ? new[] { MobileUi.Help } : new[] { HelpLeft, HelpRight })
+            foreach (var groups in Platform.Mobile ? new[] { MobileUi.HelpLeft, MobileUi.HelpRight } : new[] { HelpLeft, HelpRight })
             {
                 var col = Box(cols, "help-col");
                 foreach (var (group, rows) in groups)
