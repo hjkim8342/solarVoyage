@@ -7,7 +7,7 @@ using static SolarVoyage.Client.Ui.UiRoot;
 
 namespace SolarVoyage.Client.Ui
 {
-    /// <summary>궤도 계산 창 (O, 왼쪽): 목표 · 출발일 · 길 비교 (연료가 적게 드는 것부터) · 고른 길의 자세한 값 · 출발. 궤도 비행 중에는 날아가는 길 하나와 지나온 · 다음 지점.</summary>
+    /// <summary>궤도 계산 창 (O, 왼쪽): 목표 · 출발일 · 길 비교 (속도 변화량이 적게 드는 것부터) · 고른 길의 자세한 값 · 출발. 궤도 비행 중에는 날아가는 길 하나와 지나온 · 다음 지점.</summary>
     public sealed class PlanUi
     {
         private readonly VisualElement _panel, _rows, _go, _today, _dateRow;
@@ -57,7 +57,7 @@ namespace SolarVoyage.Client.Ui
         private static string Name(Route r) => r.Kind switch
         {
             RouteKind.Straight => "직선",
-            RouteKind.Transfer => "연료 절약 궤도",
+            RouteKind.Transfer => "고효율 궤도",
             RouteKind.MoonAssist => "달 스윙바이",
             _ => "행성 스윙바이",
         };
@@ -67,9 +67,9 @@ namespace SolarVoyage.Client.Ui
             if (r.Kind == RouteKind.Straight)
                 return "엔진을 계속 켜고 곧게 (F와 같다)";
             if (r.Kind == RouteKind.Transfer)
-                return "출발 · 도착 때만 분사하고 태양을 돌며 바로 간다";
+                return "출발 · 도착 때만 분사하고 태양을 돌며 간다";
             var bodies = r.Points.FindAll(p => p.Flyby).ConvertAll(p => p.Body.Name);
-            return bodies.Count == 1 ? $"{bodies[0]} 곁을 지나며 방향과 속도를 바꾼다" : $"{string.Join(" → ", bodies)} 곁을 차례로 지나며 방향과 속도를 바꾼다";
+            return bodies.Count == 1 ? $"{bodies[0]} 중력으로 방향과 속도를 바꿔 효율을 높인다" : $"{string.Join(" → ", bodies)} 중력으로 방향과 속도를 바꿔 효율을 높인다";
         }
 
         private void Build(FlightPlan plan)
@@ -135,11 +135,14 @@ namespace SolarVoyage.Client.Ui
             }
             Row("출발 속도", $"{Speed(r.DepartSpeed)}  ({r.Points[0].Body?.Name ?? "태양"} 기준)");
             Row("최고 속도", $"{Speed(r.MaxSpeed)}  (태양 기준)");
-            Row("도착 속도", $"{Speed(r.ArriveSpeed)}  ({r.Points[^1].Body.Name} 기준, 감속 전)");
+            var goal = r.Points[^1].Body.Name;
+            Row("도착 속도", double.IsNaN(r.ArriveSpeedBefore) ? $"{Speed(r.ArriveSpeed)}  ({goal} 기준, 감속 전)"
+                : $"{Route.Change(r.ArriveSpeedBefore, r.ArriveSpeed)}\n{goal} 기준, 스윙바이로 줄이기 전 → 후");
             foreach (var p in r.Points)
             {
                 Row(Date(p.Time), p.Flyby
-                    ? $"{p.Label}  ·  표면에서 {Fmt.Distance(p.Altitude)}  ·  속도 {(p.Gain >= 0 ? "+" : "−")}{System.Math.Abs(p.Gain) / 1000:0.00} km/s" + (p.DeltaV > 5 ? $"  ·  분사 {p.DeltaV / 1000:0.00} km/s" : "") + $"\n목적  ·  {r.Purpose(p)}"
+                    ? $"{p.Label}  ·  표면에서 {Fmt.Distance(p.Altitude)}" + (p.DeltaV > 5 ? $"  ·  분사 {p.DeltaV / 1000:0.00} km/s" : "") + $"\n{p.Body.Parent.Name} 기준  {Route.Change(p.SpeedBefore, p.SpeedAfter)}\n목적  ·  {r.Purpose(p)}"
+                    : p == r.Points[^1] ? $"{p.Label}  ·  {p.DeltaV / 1000:0.00} km/s\n{goal} 기준  {Route.Change(r.ArriveSpeed, r.OrbitSpeed)}  ·  선회 속도로"
                     : $"{p.Label}  ·  {p.DeltaV / 1000:0.00} km/s",
                     next == null ? null : p == next ? "next" : p.Time < next.Time ? "past" : null);
             }

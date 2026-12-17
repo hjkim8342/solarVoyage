@@ -220,7 +220,7 @@ namespace SolarVoyage.Core.Flight
                 {
                     if (p.DeltaV > 0.5) _burnShow = 1.6;
                     _turnFrom = Rotation;
-                    Notice?.Invoke(p.Flyby ? $"{p.Label} — 표면에서 {FormatDistance(p.Altitude)}, 속도 {(p.Gain >= 0 ? "+" : "−")}{FormatSpeed(p.Gain)}  ·  {Route.Purpose(p)}"
+                    Notice?.Invoke(p.Flyby ? $"{p.Label} — 표면에서 {FormatDistance(p.Altitude)}, {p.Body.Parent.Name} 기준 {Route.Change(p.SpeedBefore, p.SpeedAfter)}  ·  {Route.Purpose(p)}"
                         : $"{p.Label} — {FormatSpeed(p.DeltaV)}");
                 }
             var path = Route.Path;

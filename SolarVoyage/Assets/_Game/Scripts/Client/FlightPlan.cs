@@ -100,7 +100,7 @@ namespace SolarVoyage.Client
                 else if (!t.Canceled)
                 {
                     Routes = RoutePlanner.Arrange(_found);
-                    Chosen = Routes.Find(r => r.Kind == _wantKind && r.Possible) ?? Routes.Find(r => r.Possible); // 맨 위 = 연료가 가장 적게 드는 길
+                    Chosen = Routes.Find(r => r.Kind == _wantKind && r.Possible) ?? Routes.Find(r => r.Possible); // 맨 위 = 속도 변화량이 가장 적은 길
                 }
             }
             // 도착하거나 자동 비행이 풀리면 창을 닫는다 (두면 이미 닿은 천체까지 다시 계산한다)

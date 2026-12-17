@@ -106,7 +106,7 @@ namespace SolarVoyage.Tests
                 Assert.Less(p.DeltaV, 600);
             }
             CheckContinuous(assist);
-            // 스윙바이가 연료를 덜 쓰므로 맨 위에 오고, 바로 가는 궤도는 빠진다
+            // 스윙바이가 속도 변화량이 적으므로 맨 위에 오고, 바로 가는 궤도는 빠진다
             var shown = RoutePlanner.Arrange(routes);
             Assert.AreNotEqual(RouteKind.Transfer, shown[0].Kind);
             Assert.IsFalse(shown.Any(r => r.Kind == RouteKind.Transfer));
@@ -321,6 +321,32 @@ namespace SolarVoyage.Tests
             Run(ship, system, route.Arrive + 60, 60);
             Assert.IsTrue(ship.Orbiting);
             Assert.IsNull(ship.Destination);
+        }
+
+        /// <summary>스윙바이 설명: 전 · 후 속도는 실제로 날아가는 길의 속도와 같고, 목적은 정해 둔 문구로 나온다.</summary>
+        [TestCase("neptune", "earth", 2026)]
+        [TestCase("earth", "mars", 2026)]
+        [TestCase("earth", "jupiter", 2026)]
+        public void Swingby_SpeedsAndPurpose(string from, string to, int year)
+        {
+            var system = TestData.System;
+            var r = Planner(system, Date(year, 12, 16), from, to).Plan().Find(x => x.Kind == RouteKind.PlanetAssist);
+            Assert.IsTrue(r.Possible, r.Problem);
+            var goal = system.Find(to);
+            foreach (var p in r.Points.Where(p => p.Flyby))
+            {
+                var i = r.Path.Segments.FindIndex(s => s.Center == p.Body && System.Math.Abs(s.End - p.Time) < 1);
+                // 영향권에 들어가기 바로 전과 나온 바로 뒤, 태양을 도는 구간에서 잰 속도
+                Assert.AreEqual(r.Path.Segments[i - 1].V[^1].Magnitude, p.SpeedBefore, 60, p.Label);
+                Assert.AreEqual(r.Path.Segments[i + 2].V[0].Magnitude, p.SpeedAfter, 60, p.Label);
+                TestContext.WriteLine($"{p.Label}: {Route.Change(p.SpeedBefore, p.SpeedAfter)} | {r.Purpose(p)}");
+                StringAssert.IsMatch("^(.+ 선회 속도에 맞추기|.+(으로|로) 가기|.+(을|를) 다시 지나기) 위한 (가속|감속|방향 변경)$", r.Purpose(p));
+            }
+            TestContext.WriteLine($"도착 {r.ArriveSpeedBefore:0} → {r.ArriveSpeed:0} → {r.OrbitSpeed:0}");
+            Assert.AreEqual(r.Points.Any(p => p.Flyby && p.Body == goal), !double.IsNaN(r.ArriveSpeedBefore));
+            if (!double.IsNaN(r.ArriveSpeedBefore))
+                Assert.Greater(r.ArriveSpeedBefore, r.ArriveSpeed);
+            Assert.AreEqual(r.Points[^1].DeltaV, r.ArriveSpeed - r.OrbitSpeed, 1);
         }
 
         [Test]
