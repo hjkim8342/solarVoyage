@@ -3,7 +3,7 @@
 
   tools/web/pack.py <버전> <빌드 폴더(…/Web/SolarVoyage)> <천체 자료 폴더> <결과 폴더> [mobile]
 
-mobile = 폰판: 소행성은 밝은 것 15만 개만, 탐사선 항로는 빼고, 버전 정보는 latest-mobile.json.
+mobile = 폰판: 소행성은 밝은 것 15만 개만, 버전 정보는 latest-mobile.json.
 
 결과: <결과>/play.js, <결과>/latest.json, <결과>/v<버전>-<내용>/…
 """
@@ -17,7 +17,7 @@ if mobile:
     import array, struct, tempfile
     light = pathlib.Path(tempfile.mkdtemp())
     for f in data.iterdir():
-        if f.is_file() and not f.name.startswith("probes"):
+        if f.is_file():
             shutil.copy(f, light)
     raw = (data / "minor_planets.bin").read_bytes()
     n = struct.unpack_from("<i", raw, 4)[0]

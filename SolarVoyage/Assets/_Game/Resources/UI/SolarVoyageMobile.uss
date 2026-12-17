@@ -84,12 +84,38 @@
 .mobile .toast { font-size: 12px; padding: 6px 14px; white-space: normal; max-width: 340px; -unity-text-align: middle-center; }
 .mobile.portrait .toasts { top: 250px; }
 
+/* 공격 · 실제 탐사선 */
+.mobile .m-head .m-view { padding: 0 10px; }
+.mobile.replaying .m-stick, .mobile.replaying .m-pad, .mobile.replaying .speed { display: none; }
+.mobile .attack-tabs { margin: 0 4px 4px 4px; }
+.mobile .attack-about { font-size: 11px; margin: 2px 6px 4px 6px; }
+.mobile .attack-foot { margin: 4px 4px 0 4px; }
+.mobile .attack-speed-text { margin: 3px 0 3px 40px; font-size: 11px; }
+.mobile .attack-meter { margin: 4px 0 3px 0; }
+.mobile .attack-grade { font-size: 13px; }
+.mobile .attack-undo { margin: 4px 2px 0 2px; }
+.mobile .attack-fire { height: 44px; }
+.mobile .probe-row { padding: 9px 10px; }
+.mobile .replay { bottom: 8px; }
+.mobile .replay-caption { font-size: 14px; }
+.mobile .replay-caption-text { font-size: 11px; margin: 0 0 6px 0; max-width: 420px; }
+.mobile .replay-name { font-size: 12px; }
+.mobile .replay-speed { font-size: 28px; }
+.mobile .replay-line { width: 440px; margin-top: 4px; }
+.mobile .replay-date { width: 66px; font-size: 10px; }
+.mobile .replay-hit { height: 34px; }
+.mobile .replay-buttons { margin-top: 4px; }
+.mobile .replay-buttons .action { height: 36px; padding: 0 10px; margin: 0 3px; }
+.mobile .replay .mode { display: none; }
+.mobile.landscape.panel-open .replay { left: 360px; }
+
 /* 조작법 · 메뉴 · 설정 */
 .mobile .sheet { padding: 14px 18px 16px 18px; flex-direction: row; flex-wrap: wrap; justify-content: center; width: 370px; max-height: 96%; }
 .mobile .sheet-title { width: 100%; font-size: 18px; margin: 0; -unity-text-align: middle-center; }
 .mobile .sheet > .caps { width: 100%; font-size: 10px; letter-spacing: 1px; margin: 0 0 2px 0; -unity-text-align: middle-center; }
 .mobile .menu-item { width: 154px; height: 38px; margin: 6px 4px 0 4px; font-size: 13px; }
 .mobile .vol-row { width: 320px; height: 32px; margin-top: 2px; }
+.mobile.landscape .sheet { width: 540px; }
 .mobile.landscape .help { width: 700px; }
 .mobile .help-cols { margin-top: 2px; }
 .mobile.portrait .help-cols { flex-direction: column; }

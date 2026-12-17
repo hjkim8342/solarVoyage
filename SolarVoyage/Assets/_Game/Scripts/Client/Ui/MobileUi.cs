@@ -13,7 +13,7 @@ namespace SolarVoyage.Client.Ui
     /// </summary>
     public sealed class MobileUi
     {
-        private readonly VisualElement _top, _stick, _knob, _pad, _moves, _approach, _orbit, _plan, _stop, _boost;
+        private readonly VisualElement _top, _stick, _knob, _pad, _moves, _approach, _orbit, _plan, _attack, _stop, _boost;
         private readonly Label _warp, _view;
         private Vector4 _insets;
         private float _insetsAt;
@@ -59,6 +59,7 @@ namespace SolarVoyage.Client.Ui
             Add("이름표", () => GameRoot.Instance.CmdToggleLabels());
             Add("추진 방식", () => GameRoot.Instance.CmdPropulsion());
             Add("중력 비행", () => GameRoot.Instance.CmdGravity());
+            Add("실제 탐사선", () => GameRoot.Instance.CmdProbes());
             Add("조작법", () => GameRoot.Instance.HelpOpen = true);
         }
 
@@ -92,6 +93,7 @@ namespace SolarVoyage.Client.Ui
             _approach = Button(_moves, "가기", () => GameRoot.Instance.CmdApproach(), "m-view");
             _orbit = Button(_moves, "선회", () => GameRoot.Instance.CmdOrbit(), "m-view");
             _plan = Button(_moves, "궤도", () => GameRoot.Instance.CmdPlan(), "m-view");
+            _attack = Button(_moves, "공격", () => GameRoot.Instance.CmdAttack(), "m-view");
 
             // 왼쪽 아래: 조종 원
             _stick = Box(top, "m-stick");
@@ -120,7 +122,11 @@ namespace SolarVoyage.Client.Ui
             Hold(_pad, "가속", on => GameRoot.Instance.TouchControls.ThrottleUp = on);
 
             // 창 닫기 단추
-            top.Query(null, "list").ForEach(p => Button(p, "닫기", () => GameRoot.Instance.ListOpen = GameRoot.Instance.PlanOpen = false, "m-close"));
+            top.Query(null, "list").ForEach(p => Button(p, "닫기", () =>
+            {
+                var g = GameRoot.Instance;
+                g.ListOpen = g.PlanOpen = g.AttackOpen = g.ProbesOpen = false;
+            }, "m-close"));
             // 메뉴 바깥을 누르면 닫힌다. 창 · 메뉴는 단추보다 위에 둔다
             menu.RegisterCallback<ClickEvent>(e => { if (e.target == menu) GameRoot.Instance.MenuOpen = false; });
             top.Query(null, "list").ForEach(p => p.BringToFront());
@@ -202,12 +208,16 @@ namespace SolarVoyage.Client.Ui
             var portrait = _top.layout.height > _top.layout.width;
             _top.EnableInClassList("portrait", portrait);
             _top.EnableInClassList("landscape", !portrait);
-            _top.EnableInClassList("panel-open", g.ListOpen || g.PlanOpen);
+            var replay = g.Replay != null;
+            _top.EnableInClassList("panel-open", g.ListOpen || g.PlanOpen || g.AttackOpen || g.ProbesOpen);
+            _top.EnableInClassList("replaying", replay);
             _warp.text = Fmt.Warp(g.Clock.Warp);
             _view.text = g.Rig.Cockpit ? "시점" : g.Rig.ModeName;
             var body = Selection.Body != null;
             var ship = g.Ship;
-            _moves.style.display = Selection.Has || ship.Autopilot == AutopilotMode.Route ? DisplayStyle.Flex : DisplayStyle.None;
+            _moves.style.display = !replay && (Selection.Has || ship.Autopilot == AutopilotMode.Route) ? DisplayStyle.Flex : DisplayStyle.None;
+            _attack.style.display = body ? DisplayStyle.Flex : DisplayStyle.None;
+            _attack.EnableInClassList("on", g.AttackOpen);
             _approach.style.display = Selection.Has ? DisplayStyle.Flex : DisplayStyle.None;
             _orbit.style.display = body ? DisplayStyle.Flex : DisplayStyle.None;
             var target = body ? ship.Target == Selection.Body : Selection.Belt != null && ship.TargetBelt == Selection.Belt;

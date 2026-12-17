@@ -188,7 +188,7 @@ namespace SolarVoyage.Client
             foreach (var b in System.Bodies)
                 AddView(b);
             Catalog = MinorCatalog.Load(Path.Combine(dataDir, "minor_catalog.bin"));
-            Probes = Platform.Mobile ? new ProbeCatalog() : ProbeCatalog.Load(dataDir);
+            Probes = ProbeCatalog.Load(dataDir);
             Comets = CometCatalog.Load(Path.Combine(dataDir, "comet_catalog.bin"));
             _sky = new SkyView(dataDir);
             Asteroids = new AsteroidView(dataDir);
@@ -606,6 +606,12 @@ namespace SolarVoyage.Client
                 ReadMouse(Mouse.current); // 마우스를 쓰는 기기
             if (input.Boost && Ship.Propulsion == Propulsion.PresentDay)
                 input.Boost = false;
+            // 공격: 창의 발사 단추를 누르는 동안 (키보드의 Z와 같다)
+            var fire = FireButton && Replay == null && !MenuOpen;
+            Weapons.Trigger(fire && !_fireButtonWas, fire);
+            _fireButtonWas = fire;
+            if (Replay != null)
+                return default; // 재현 중에는 우주선을 조종하지 않는다
             return input;
         }
 

@@ -13,8 +13,8 @@ mkdir -p $P $OUT
 rsync -a --delete $REPO_ROOT/SolarVoyage/Packages/ $P/Packages/
 rsync -a --delete $REPO_ROOT/SolarVoyage/ProjectSettings/ $P/ProjectSettings/
 if [[ $KIND == mobile ]]; then
-  # 폰판에는 탐사선 재현이 없다: 탐사선 모양 · 항로를 넣지 않는다. 텍스처 규칙 · 코드는 SV_MOBILE로 갈린다
-  rsync -a --delete --delete-excluded --exclude '/_Game/Resources/Probes' --exclude '/_Game/Resources/Probes.meta' $REPO_ROOT/SolarVoyage/Assets/ $P/Assets/
+  # 텍스처 규칙 · 코드는 SV_MOBILE로 갈린다
+  rsync -a --delete $REPO_ROOT/SolarVoyage/Assets/ $P/Assets/
   python3 - $P/ProjectSettings/ProjectSettings.asset <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
