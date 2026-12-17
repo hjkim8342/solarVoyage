@@ -6,6 +6,8 @@
   // 폰 · 태블릿이면 가벼운 폰판을 쓴다 (아이패드는 맥이라고 알려서 손가락 수로 가른다). 컴퓨터에서 확인할 때는 주소에 ?mobile
   const phone = /iPhone|iPod|iPad|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
     || new URLSearchParams(location.search).has("mobile");
+  /** 홈 화면 아이콘으로 열었는지: 주소창 없이 화면을 다 쓴다. 이때는 브라우저 이름이 나오지 않는다. */
+  const home = navigator.standalone === true || ["standalone", "fullscreen"].some((m) => matchMedia(`(display-mode: ${m})`).matches);
   const STEP = "solar-voyage-step";
   const remember = (step) => { try { if (phone) step ? localStorage.setItem(STEP, step) : localStorage.removeItem(STEP); } catch {} };
   /** 폰 브라우저는 메모리가 모자라면 아무 말 없이 페이지를 다시 연다. 지난번에 그렇게 꺼졌으면 어디까지 갔는지. */
@@ -19,7 +21,7 @@
     if (/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\/|DaumApps|; wv\)|GSA\//i.test(ua)) return `앱 안에서 열린 화면에서는 할 수 없습니다. ${open}`;
     if (/Firefox|FxiOS/.test(ua)) return `Firefox에서는 할 수 없습니다. ${open}`;
     if (/SamsungBrowser/.test(ua)) return `삼성 인터넷에서는 할 수 없습니다. ${open}`;
-    if (apple) return /CriOS/.test(ua) ? null : `${/EdgiOS|OPT\/|OPiOS|Whale|DuckDuckGo|Brave/.test(ua) ? "이 브라우저" : "Safari"}에서는 할 수 없습니다. ${open}`;
+    if (apple) return home || /CriOS/.test(ua) ? null : `${/EdgiOS|OPT\/|OPiOS|Whale|DuckDuckGo|Brave/.test(ua) ? "이 브라우저" : "Safari"}에서는 할 수 없습니다. ${open}`;
     if (!/Chrome\/|Chromium\//.test(ua)) return `${/Safari\//.test(ua) ? "Safari" : "이 브라우저"}에서는 할 수 없습니다. ${open}`;
     return null;
   }
@@ -129,10 +131,20 @@
     };
     const kinds = ["touchstart", "touchmove", "touchend", "touchcancel"];
     for (const k of kinds) canvas.addEventListener(k, turn, { capture: true, passive: false });
-    return () => {
+    // 노치 · 둥근 모서리 · 아래 막대에 가리는 너비: 게임에서 본 왼쪽 · 위 · 오른쪽 · 아래 (CSS 픽셀)
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+    box.appendChild(probe);
+    const insets = () => {
+      const s = getComputedStyle(probe), [t, r, b, l] = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map((v) => parseFloat(v) || 0);
+      return turned ? [t, r, b, l] : [l, t, r, b];
+    };
+    const stop = () => {
+      probe.remove();
       watch.disconnect();
       for (const k of kinds) canvas.removeEventListener(k, turn, true);
     };
+    return { insets, stop };
   }
 
   function script(src) {
@@ -183,12 +195,12 @@
       canvas.addEventListener("touchmove", menu, { passive: false });
       document.addEventListener("gesturestart", menu);
     }
-    const unturn = phone ? landscape(canvas) : () => {};
+    const screen = phone ? landscape(canvas) : null;
     const leave = async () => {
       remember(null);
       window.removeEventListener("keydown", keys, true);
       canvas.removeEventListener("contextmenu", menu);
-      unturn();
+      screen?.stop();
       if (game) await game.Quit().catch(() => {});
       onLeave();
     };
@@ -212,6 +224,7 @@
       showBanner: (msg, type) => console[type === "error" ? "error" : "warn"](msg),
       svLeave: leave,
       svFullscreen: full,
+      svInsets: () => screen?.insets() ?? [0, 0, 0, 0],
       preRun: [(m) => {
         m.FS_createPath("/", "svdata", true, true);
         names.forEach((n, i) => m.FS_createDataFile("/svdata", n, bytes[i], true, true, true));
@@ -224,5 +237,5 @@
     return { version: info.version, instance: game, leave };
   }
 
-  window.SolarVoyageWeb = { check, blocked, latest, start, phone, crashedAt };
+  window.SolarVoyageWeb = { check, blocked, latest, start, phone, home, crashedAt };
 })();

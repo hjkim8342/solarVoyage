@@ -14,6 +14,7 @@ namespace SolarVoyage.Client
 #if UNITY_WEBGL && !UNITY_EDITOR
         public const bool Web = true;
         [System.Runtime.InteropServices.DllImport("__Internal")] private static extern float SV_PixelRatio();
+        [System.Runtime.InteropServices.DllImport("__Internal")] private static extern float SV_Inset(int side);
         [System.Runtime.InteropServices.DllImport("__Internal")] private static extern void SV_Leave();
         [System.Runtime.InteropServices.DllImport("__Internal")] private static extern void SV_Fullscreen();
 #else
@@ -21,6 +22,7 @@ namespace SolarVoyage.Client
         private static void SV_Leave() { }
         private static void SV_Fullscreen() { }
         private static float SV_PixelRatio() => 1;
+        private static float SV_Inset(int side) => 0;
 #endif
 
         /// <summary>
@@ -36,6 +38,9 @@ namespace SolarVoyage.Client
         /// <summary>화면 픽셀 ÷ CSS 픽셀. 폰판의 UI 크기와 손가락 움직임의 기준.</summary>
         public static float PixelRatio { get; set; } = 0;
         public static float Ratio => PixelRatio > 0 ? PixelRatio : PixelRatio = Mathf.Max(SV_PixelRatio(), 0.5f);
+
+        /// <summary>노치 · 둥근 모서리 · 아래 막대에 가리는 너비 (CSS 픽셀): 왼쪽, 위, 오른쪽, 아래. 홈 화면 아이콘으로 열면 생긴다.</summary>
+        public static Vector4 Insets => new(SV_Inset(0), SV_Inset(1), SV_Inset(2), SV_Inset(3));
 
         private static readonly (string key, string touch)[] TouchWords =
         {

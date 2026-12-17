@@ -15,6 +15,8 @@ namespace SolarVoyage.Client.Ui
     {
         private readonly VisualElement _top, _stick, _knob, _pad, _moves, _approach, _orbit, _plan, _stop, _boost;
         private readonly Label _warp, _view;
+        private Vector4 _insets;
+        private float _insetsAt;
 
         public static readonly (string group, (string[] keys, string desc)[] rows)[] HelpLeft =
         {
@@ -127,6 +129,35 @@ namespace SolarVoyage.Client.Ui
             menu.BringToFront();
         }
 
+        /// <summary>단추 · 창은 가리지 않는 자리 안에 두고, 이름표 · 어두운 바탕 · 속도는 화면 전체를 기준으로 둔다.</summary>
+        private void FitInsets()
+        {
+            if (Time.unscaledTime < _insetsAt)
+                return;
+            _insetsAt = Time.unscaledTime + 0.5f;
+            var i = Platform.Insets * UiScale.PerCss;
+            if (i == _insets)
+                return;
+            _insets = i;
+            void Set(VisualElement e, float sign)
+            {
+                e.style.left = i.x * sign;
+                e.style.right = i.z * sign;
+            }
+            Set(_top, 1);
+            _top.style.top = i.y;
+            _top.style.bottom = i.w;
+            foreach (var kind in new[] { "labels", "sheet-backdrop", "speed", "toasts" })
+                _top.Query(null, kind).ForEach(e =>
+                {
+                    Set(e, -1);
+                    if (kind is "speed" or "toasts")
+                        return;
+                    e.style.top = -i.y;
+                    e.style.bottom = -i.w;
+                });
+        }
+
         private static Label Button(VisualElement parent, string text, Action act, string kind)
         {
             var b = Text(parent, "m-button " + kind, text);
@@ -167,6 +198,7 @@ namespace SolarVoyage.Client.Ui
 
         public void Update(GameRoot g)
         {
+            FitInsets();
             var portrait = _top.layout.height > _top.layout.width;
             _top.EnableInClassList("portrait", portrait);
             _top.EnableInClassList("landscape", !portrait);

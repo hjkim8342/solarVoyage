@@ -27,6 +27,9 @@ namespace SolarVoyage.Client.Ui
             }
         }
 
+        /// <summary>폰판에서 CSS 1픽셀이 화면 요소로 얼마인지.</summary>
+        public static float PerCss => 1 / Value;
+
         public static void Apply(PanelSettings panel)
         {
             if (Platform.Mobile)
