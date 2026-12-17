@@ -22,8 +22,14 @@ namespace SolarVoyage.Core.Flight
         /// <summary>분사로 바꾸는 속도 (m/s). 0 = 분사 없음.</summary>
         public double DeltaV;
         public Body Body;
-        /// <summary>스윙바이: 표면에서 가장 가까운 거리 (m), 얻은(+) · 잃은(−) 속도 (m/s, 중심 천체 기준).</summary>
-        public double Altitude, Gain;
+        /// <summary>표면에서 가장 가까운 거리 (m).</summary>
+        public double Altitude;
+        /// <summary>스윙바이 전 · 후의 속도 (m/s, 중심 천체 기준: 행성이면 태양, 달이면 지구).</summary>
+        public double SpeedBefore, SpeedAfter;
+        /// <summary>스윙바이로 얻은(+) · 잃은(−) 속도 (m/s).</summary>
+        public double Gain => SpeedAfter - SpeedBefore;
+        /// <summary>스윙바이하는 천체에 다가가는 속도의 제곱 (m²/s², 중력에 끌려 빨라진 몫은 뺀 것).</summary>
+        public double ApproachSq;
         public bool Flyby;
     }
 
@@ -59,14 +65,52 @@ namespace SolarVoyage.Core.Flight
             if (!p.Flyby || i < 0 || i + 1 >= Points.Count)
                 return null;
             Body goal = Points[^1].Body, next = Points[i + 1].Body;
-            // 목표에 한 번 닿은 뒤로는 모두 도착할 때의 감속을 줄이려는 것
-            for (var k = 1; k <= i; k++)
-                if (Points[k].Flyby && Points[k].Body == goal)
-                    return $"{goal.Name}에 들어갈 때의 감속량을 줄인다";
-            var how = System.Math.Abs(p.Gain) < 100 ? "방향을 틀어" : p.Gain > 0 ? "속도를 얻어" : "속도를 줄여";
+            var how = System.Math.Abs(p.Gain) < 100 ? "방향 변경" : p.Gain > 0 ? "가속" : "감속";
+            // 목표에 한 번 닿은 뒤로는 모두 목표에 다가가는 속도를 선회 속도 가까이 낮추려는 것
+            // (목표보다 느리게 돌고 있으면 태양 기준으로는 빨라진다)
+            var met = FirstMeeting();
+            if (met >= 0 && i >= met)
+                return $"{goal.Name} 선회 속도에 맞추기 위한 {how}";
             if (p.Body.Parent?.Parent != null)
-                return $"{how} {p.Body.Parent.Name}의 중력을 벗어난다";
-            return next == p.Body ? $"{how} 궤도를 바꾸고 {next.Name}에 다시 온다" : $"{how} {next.Name}까지 간다";
+                return $"{p.Body.Parent.Name} 중력 탈출을 위한 {how}";
+            return next == p.Body ? $"{next.Name}{Josa(next.Name, "을", "를")} 다시 지나기 위한 {how}" : $"{next.Name}{Josa(next.Name, "으로", "로")} 가기 위한 {how}";
+        }
+
+        /// <summary>목표에 처음 닿는 스윙바이의 번호. 없으면 -1.</summary>
+        private int FirstMeeting()
+        {
+            for (var k = 1; k < Points.Count - 1; k++)
+                if (Points[k].Flyby && Points[k].Body == Points[^1].Body)
+                    return k;
+            return -1;
+        }
+
+        /// <summary>목표에 처음 닿았을 때 스윙바이로 줄이지 않고 바로 들어갔다면의 도착 속도 (ArriveSpeed와 같은 자리 · 같은 기준). 그런 길이 아니면 NaN.</summary>
+        public double ArriveSpeedBefore
+        {
+            get
+            {
+                var k = FirstMeeting();
+                return k < 0 ? double.NaN : System.Math.Sqrt(System.Math.Max(0, Points[k].ApproachSq + 2 * Points[k].Body.Gm / OrbitRadius));
+            }
+        }
+
+        /// <summary>도착해서 도는 속도 (도착 천체 기준).</summary>
+        public double OrbitSpeed => System.Math.Sqrt(Points[^1].Body.Gm / OrbitRadius);
+
+        /// <summary>속도가 얼마에서 얼마로 바뀌는지: "38.89 → 36.61 km/s (−2.28)".</summary>
+        public static string Change(double from, double to)
+        {
+            double a = System.Math.Round(from / 1000, 2), b = System.Math.Round(to / 1000, 2);
+            return $"{a:0.00} → {b:0.00} km/s ({(b >= a ? "+" : "−")}{System.Math.Abs(b - a):0.00})";
+        }
+
+        /// <summary>받침에 맞는 조사. "으로"는 ㄹ 받침 뒤에서 "로"가 된다.</summary>
+        private static string Josa(string word, string closed, string open)
+        {
+            var c = word[^1];
+            var end = c is >= '가' and <= '힣' ? (c - '가') % 28 : 0;
+            return end == 0 || (end == 8 && closed == "으로") ? open : closed;
         }
     }
 }

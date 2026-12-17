@@ -321,8 +321,8 @@ namespace SolarVoyage.Core.Flight
         }
 
         /// <summary>
-        /// 화면에 보일 차례로 고른다: 갈 수 있는 길을 연료가 적게 드는 것부터, 그다음 직선, 지금 못 가는 길.
-        /// 스윙바이 없이 바로 가는 궤도는 스윙바이보다 연료가 더 들면 뺀다 (사용자 결정 2026-12-16).
+        /// 화면에 보일 차례로 고른다: 갈 수 있는 길을 속도 변화량이 적은 것부터, 그다음 직선, 지금 못 가는 길.
+        /// 스윙바이 없이 바로 가는 궤도는 스윙바이보다 속도 변화량이 크면 뺀다 (사용자 결정 2026-12-16).
         /// </summary>
         public static List<Route> Arrange(List<Route> routes)
         {
@@ -1022,8 +1022,12 @@ namespace SolarVoyage.Core.Flight
             route.Path.AddArc(s.Body, s.Body.Gm, s.EdgeIn, s.EdgeVIn, s.TimeIn, s.Time);
             route.Path.AddArc(s.Body, s.Body.Gm, s.P, s.VOut, s.Time, s.TimeOut);
             var dv = System.Math.Abs(s.VOut.Magnitude - s.VIn.Magnitude);
-            var gain = (Vel(s.Body, s.TimeOut) + s.EdgeVOut).Magnitude - (Vel(s.Body, s.TimeIn) + s.EdgeVIn).Magnitude;
-            route.Points.Add(new RoutePoint { Label = $"{s.Body.Name} 스윙바이", Time = s.Time, DeltaV = dv, Body = s.Body, Flyby = true, Altitude = s.Rp - s.Body.Radius, Gain = gain });
+            route.Points.Add(new RoutePoint
+            {
+                Label = $"{s.Body.Name} 스윙바이", Time = s.Time, DeltaV = dv, Body = s.Body, Flyby = true, Altitude = s.Rp - s.Body.Radius,
+                SpeedBefore = (Vel(s.Body, s.TimeIn) + s.EdgeVIn).Magnitude, SpeedAfter = (Vel(s.Body, s.TimeOut) + s.EdgeVOut).Magnitude,
+                ApproachSq = s.VIn.SqrMagnitude - 2 * s.Body.Gm / s.Rp,
+            });
             route.DeltaV += dv;
         }
 
