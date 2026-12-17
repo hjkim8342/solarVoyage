@@ -32,11 +32,20 @@ namespace SolarVoyage.EditorTools
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled; // 압축은 pack.py에서
             PlayerSettings.WebGL.dataCaching = false;
             PlayerSettings.WebGL.nameFilesAsHashes = false;
+#if SV_MOBILE
+            PlayerSettings.WebGL.initialMemorySize = 256; // 폰 브라우저는 메모리를 많이 쓰면 페이지를 닫는다
+            PlayerSettings.WebGL.maximumMemorySize = 2048;
+#else
             PlayerSettings.WebGL.initialMemorySize = 512;
             PlayerSettings.WebGL.maximumMemorySize = 4096;
+#endif
             PlayerSettings.WebGL.wasm2023 = true;
             UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.RuntimeSpeed;
+#if SV_MOBILE
+            EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC;
+#else
             EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.DXT;
+#endif
             PlayerSettings.WebGL.powerPreference = WebGLPowerPreference.HighPerformance;
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
             PlayerSettings.runInBackground = true;

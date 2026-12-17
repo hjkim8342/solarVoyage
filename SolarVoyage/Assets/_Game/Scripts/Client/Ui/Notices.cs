@@ -6,6 +6,6 @@ namespace SolarVoyage.Client.Ui
     public static class Notices
     {
         public static event Action<string> Posted;
-        public static void Show(string text) => Posted?.Invoke(text);
+        public static void Show(string text) => Posted?.Invoke(Platform.Words(text));
     }
 }

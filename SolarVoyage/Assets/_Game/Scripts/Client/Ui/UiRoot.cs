@@ -47,6 +47,7 @@ namespace SolarVoyage.Client.Ui
         // 목록
         private ReplayUi _replay;
         private PlanUi _plan;
+        private MobileUi _mobile;
         private AttackUi _attack;
         private Label _gravity;
         private VisualElement _cross;
@@ -142,6 +143,13 @@ namespace SolarVoyage.Client.Ui
             _toasts.pickingMode = PickingMode.Ignore;
             BuildHelp(top);
             BuildMenu(top);
+            if (Platform.Mobile)
+            {
+                _root.styleSheets.Add(Resources.Load<StyleSheet>("UI/SolarVoyageMobile"));
+                top.AddToClassList("mobile");
+                _tree.fixedItemHeight = 40;
+                _mobile = new MobileUi(top, _card, _help, _menu);
+            }
         }
 
         // ── 만들기 ─────────────────────────────────────────
@@ -359,7 +367,7 @@ namespace SolarVoyage.Client.Ui
                 if (r.userData is not TreeItem it) return;
                 var g = GameRoot.Instance;
                 var onChevron = r[1].worldBound.Contains(e.position);
-                // 묶음(소행성 분류 · 혜성): 소행성대 · 카이퍼 벨트는 이름을 누르면 지대를 고르고 ▸를 누르면 펼친다.
+                // 묶음(소행성 분류 · 혜성): 소행성대 · 카이퍼 벨트는 이름을 누르면 지대를 고르고 ▶를 누르면 펼친다.
                 if (it.Group != null && (it.Belt == null || onChevron))
                 {
                     if (!_expandedGroups.Remove(it.Group)) _expandedGroups.Add(it.Group);
@@ -421,7 +429,7 @@ namespace SolarVoyage.Client.Ui
             name.EnableInClassList("moon", it.Depth >= 2);
             if (it.Group != null)
             {
-                chevron.text = _expandedGroups.Contains(it.Group) ? "▾" : "▸";
+                chevron.text = _expandedGroups.Contains(it.Group) ? "▼" : "▶";
                 dot.style.backgroundColor = it.Group == CometGroup ? CometDot : it.Belt != null ? new Color(0.8f, 0.75f, 0.65f, 0.6f) : MinorDot;
                 dot.style.width = dot.style.height = 8;
                 name.text = it.Belt != null ? it.Belt.Name : it.Group == CometGroup ? "혜성" : MinorClasses.Name(GroupClass(it.Group));
@@ -430,7 +438,7 @@ namespace SolarVoyage.Client.Ui
             }
             else
             {
-                chevron.text = body != null && it.Depth >= 1 && HasMoons(body) ? (_expanded.Contains(body) ? "▾" : "▸") : "";
+                chevron.text = body != null && it.Depth >= 1 && HasMoons(body) ? (_expanded.Contains(body) ? "▼" : "▶") : "";
                 var v = body != null ? g.ViewOf(body) : null;
                 dot.style.backgroundColor = v != null && it.Comet < 0 ? v.Visual.DotColor : it.Comet >= 0 ? CometDot : it.Minor >= 0 ? MinorDot : Color.white;
                 dot.style.width = dot.style.height = it.Depth == 0 ? 10 : it.Depth == 1 ? 8 : 5;
@@ -610,9 +618,9 @@ namespace SolarVoyage.Client.Ui
             _help.RegisterCallback<ClickEvent>(e => { if (e.target == _help) GameRoot.Instance.HelpOpen = false; });
             var sheet = Box(_help, "sheet", "glass");
             Text(sheet, "sheet-title light", "조작법");
-            Text(sheet, "caps", Platform.HelpKey + " 닫기");
+            Text(sheet, "caps", Platform.Mobile ? "바깥을 누르면 닫힙니다" : Platform.HelpKey + " 닫기");
             var cols = Box(sheet, "help-cols");
-            foreach (var groups in new[] { HelpLeft, HelpRight })
+            foreach (var groups in Platform.Mobile ? new[] { MobileUi.Help } : new[] { HelpLeft, HelpRight })
             {
                 var col = Box(cols, "help-col");
                 foreach (var (group, rows) in groups)
@@ -652,7 +660,9 @@ namespace SolarVoyage.Client.Ui
             });
             MenuItem(_menuMain, "전체 복구", () => GameRoot.Instance.ResetAll());
             MenuItem(_menuMain, "설정", () => GameRoot.Instance.SettingsOpen = true);
-            if (Platform.Web)
+            if (Platform.Mobile)
+                MobileUi.AddMenu((text, act) => MenuItem(_menuMain, text, act));
+            else if (Platform.Web)
                 MenuItem(_menuMain, "전체 화면", Platform.Fullscreen);
             MenuItem(_menuMain, "끝내기", Platform.Quit);
 
@@ -774,14 +784,14 @@ namespace SolarVoyage.Client.Ui
             UpdateWhere(g);
             _list.style.display = g.ListOpen ? DisplayStyle.Flex : DisplayStyle.None;
             var wh = _where.layout.height;
-            if (!float.IsNaN(wh) && wh > 0)
+            if (!float.IsNaN(wh) && wh > 0 && !Platform.Mobile)
                 _list.style.bottom = 24 + wh + 12; // 왼쪽 아래 상태창 바로 위까지
             _replay.Update(g);
             _plan.Update(g);
             _attack.Update(g);
-            _where.style.display = g.ProbesOpen || (g.PlanOpen || g.AttackOpen) && g.Replay == null ? DisplayStyle.None : DisplayStyle.Flex; // 궤도 계산 · 탐사선 창은 아래까지 쓴다
+            _where.style.display = Platform.Mobile || g.ProbesOpen || (g.PlanOpen || g.AttackOpen) && g.Replay == null ? DisplayStyle.None : DisplayStyle.Flex; // 궤도 계산 · 탐사선 창은 아래까지 쓴다
             _toasts.EnableInClassList("high", g.Replay != null);
-            _speedPanel.style.display = g.Replay != null ? DisplayStyle.None : DisplayStyle.Flex;
+            _speedPanel.style.display = g.Replay != null || Platform.Mobile && (g.ListOpen || g.PlanOpen) ? DisplayStyle.None : DisplayStyle.Flex;
             _list.EnableInClassList("hidden", false);
             if (g.ListOpen && Time.unscaledTime > _treeRefreshAt)
             {
@@ -795,6 +805,7 @@ namespace SolarVoyage.Client.Ui
             _menuMain.style.display = g.SettingsOpen ? DisplayStyle.None : DisplayStyle.Flex;
             _settings.style.display = g.SettingsOpen ? DisplayStyle.Flex : DisplayStyle.None;
             UpdateLabels(g);
+            _mobile?.Update(g);
         }
 
         private void UpdateTime(GameRoot g)
@@ -848,12 +859,12 @@ namespace SolarVoyage.Client.Ui
             {
                 var next = s.NextPoint;
                 var t = g.Clock.Seconds;
-                mode = $"↝  {s.Route.Target.Name}행 궤도" + (next != null ? $"  ·  {next.Label} {Fmt.Duration(next.Time - t)} 뒤" : "")
+                mode = $"→  {s.Route.Target.Name}행 궤도" + (next != null ? $"  ·  {next.Label} {Fmt.Duration(next.Time - t)} 뒤" : "")
                     + (next != s.Route.Points[^1] ? $"  ·  도착 {Fmt.Duration(s.EtaSeconds)} 뒤" : "") + "  ·  O 길 정보";
             }
             else if (s.InGravity) mode = GravityMode(g, s, ref cls);
             else
-            if (s.Orbiting) mode = $"◎  {s.Target.Name} 선회 중  ·  반지름 {Fmt.Distance(s.OrbitRadius)}  ·  한 바퀴 {Fmt.Duration(s.OrbitPeriod)}";
+            if (s.Orbiting) mode = $"○  {s.Target.Name} 선회 중  ·  반지름 {Fmt.Distance(s.OrbitRadius)}  ·  한 바퀴 {Fmt.Duration(s.OrbitPeriod)}";
             else if (s.Autopilot != AutopilotMode.None)
             {
                 var name = s.Target != null ? s.Target.Name : s.TargetBelt?.Name;
@@ -865,11 +876,11 @@ namespace SolarVoyage.Client.Ui
             else if (s.Boosting) { mode = "부스트  ·  광속의 99%까지"; cls = "warm"; }
             else if (s.FastStopping) { mode = "정지 중"; cls = "dim"; }
             else if (s.Throttle == 0 && s.Speed != 0) mode = "관성 비행 (엔진 끔)";
-            else if (s.FollowBody != null) mode = $"⊙  {s.FollowBody.Name} 따라가는 중";
+            else if (s.FollowBody != null) mode = $"●  {s.FollowBody.Name} 따라가는 중";
             else { mode = "자유 비행"; cls = "dim"; }
             if (s.Orbiting || s.Autopilot != AutopilotMode.None || (s.FollowBody != null && s.Speed != 0))
                 mode += "  ·  X 정지";
-            _mode.text = mode;
+            _mode.text = Platform.Words(mode);
             _mode.EnableInClassList("accent", cls == "accent");
             _mode.EnableInClassList("warm", cls == "warm");
             _mode.EnableInClassList("dim", cls == "dim");
@@ -878,7 +889,7 @@ namespace SolarVoyage.Client.Ui
         private static string GravityMode(GameRoot g, ShipFlight s, ref string cls)
         {
             if (s.Landed)
-                return $"⊙  {s.Frame.Name} 표면";
+                return $"●  {s.Frame.Name} 표면";
             if (s.Boosting) { cls = "warm"; return "중력 비행  ·  부스트"; }
             if (s.FastStopping) { cls = "dim"; return "정지 중"; }
             var p = g.Plan.Prediction;

@@ -43,8 +43,16 @@ namespace SolarVoyage.EditorTools
             // 웹도 실행 파일과 똑같은 화질로
             var web = ti.GetPlatformTextureSettings("WebGL");
             web.overridden = true;
+#if SV_MOBILE
+            // 폰은 BC7을 못 읽어 ASTC로. 6x6은 크기가 나누어떨어지지 않아 밉맵이 빠지므로 쓰지 않는다.
+            // 가까이서 자주 보는 단단한 표면은 4x4 (1바이트), 나머지는 8x8 (1/4바이트)
+            var fine = name is "earth_daymap" or "moon" or "mars" or "mercury";
+            web.maxTextureSize = name.Contains("normal") ? 2048 : 4096;
+            web.format = fine || name.Contains("normal") ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.ASTC_8x8;
+#else
             web.maxTextureSize = 8192;
             web.format = name.Contains("normal") ? TextureImporterFormat.BC5 : TextureImporterFormat.BC7;
+#endif
             ti.SetPlatformTextureSettings(web);
 #endif
         }

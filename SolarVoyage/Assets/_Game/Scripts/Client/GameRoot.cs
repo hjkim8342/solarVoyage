@@ -188,7 +188,7 @@ namespace SolarVoyage.Client
             foreach (var b in System.Bodies)
                 AddView(b);
             Catalog = MinorCatalog.Load(Path.Combine(dataDir, "minor_catalog.bin"));
-            Probes = ProbeCatalog.Load(dataDir);
+            Probes = Platform.Mobile ? new ProbeCatalog() : ProbeCatalog.Load(dataDir);
             Comets = CometCatalog.Load(Path.Combine(dataDir, "comet_catalog.bin"));
             _sky = new SkyView(dataDir);
             Asteroids = new AsteroidView(dataDir);
@@ -233,7 +233,7 @@ namespace SolarVoyage.Client
             var data = Cam.GetUniversalAdditionalCameraData();
             data.renderPostProcessing = true;
             data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            data.antialiasingQuality = AntialiasingQuality.High;
+            data.antialiasingQuality = Platform.Mobile ? AntialiasingQuality.Medium : AntialiasingQuality.High;
             data.renderShadows = false;
         }
 
@@ -518,6 +518,8 @@ namespace SolarVoyage.Client
 
         private ShipInput ReadInput()
         {
+            if (Platform.Mobile)
+                return ReadTouch();
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             var input = new ShipInput();
@@ -581,6 +583,82 @@ namespace SolarVoyage.Client
             if (mouse != null)
                 ReadMouse(mouse);
             return input;
+        }
+
+        // ── 손가락 (폰판) ────────────────────────────────────
+        // 화면 단추 · 조종 원은 MobileUi가 읽고, 여기서는 우주 쪽을 만진 손가락만 본다: 하나 = 시점 회전 · 누르면 고르기, 둘 = 거리.
+
+        /// <summary>화면 단추와 조종 원의 지금 상태.</summary>
+        public ShipInput TouchControls;
+
+        private readonly Dictionary<int, Vector2> _fingers = new();
+        private bool _touchMoved, _touched;
+        private float _pinch;
+
+        private ShipInput ReadTouch()
+        {
+            var input = MenuOpen ? default : TouchControls;
+            TouchControls.Stop = false;
+            var screen = Touchscreen.current;
+            if (screen != null)
+                ReadFingers(screen);
+            if (!_touched && Mouse.current != null && !MenuOpen)
+                ReadMouse(Mouse.current); // 마우스를 쓰는 기기
+            if (input.Boost && Ship.Propulsion == Propulsion.PresentDay)
+                input.Boost = false;
+            return input;
+        }
+
+        private void ReadFingers(Touchscreen screen)
+        {
+            var sum = Vector2.zero;
+            foreach (var touch in screen.touches)
+            {
+                var id = touch.touchId.ReadValue();
+                var phase = touch.phase.ReadValue();
+                var pos = touch.position.ReadValue();
+                if (phase == UnityEngine.InputSystem.TouchPhase.Began && !_fingers.ContainsKey(id))
+                {
+                    _touched = true;
+                    if (MenuOpen || HelpOpen || UiRoot.Instance != null && UiRoot.Instance.BlocksPointer(pos))
+                        continue;
+                    if (_fingers.Count == 0)
+                    {
+                        _touchMoved = false;
+                        _pressPos = pos;
+                    }
+                    _fingers[id] = pos;
+                    _pinch = 0;
+                    continue;
+                }
+                if (!_fingers.TryGetValue(id, out var last))
+                    continue;
+                if (phase is UnityEngine.InputSystem.TouchPhase.Ended or UnityEngine.InputSystem.TouchPhase.Canceled or UnityEngine.InputSystem.TouchPhase.None)
+                {
+                    _fingers.Remove(id);
+                    _pinch = 0;
+                    if (phase == UnityEngine.InputSystem.TouchPhase.Ended && _fingers.Count == 0 && !_touchMoved)
+                        PickAt(pos);
+                    continue;
+                }
+                sum += pos - last;
+                _fingers[id] = pos;
+                if (Vector2.Distance(pos, _pressPos) > 10f * Platform.Ratio || _fingers.Count > 1)
+                    _touchMoved = true;
+            }
+            if (_fingers.Count == 1 && _touchMoved)
+                Rig.Rotate(sum / Platform.Ratio * 0.9f);
+            else if (_fingers.Count == 2)
+            {
+                Vector2 a = default, b = default;
+                var i = 0;
+                foreach (var p in _fingers.Values)
+                    if (i++ == 0) a = p; else b = p;
+                var d = Mathf.Max(Vector2.Distance(a, b), 1);
+                if (_pinch > 0)
+                    Rig.Scroll(Mathf.Clamp(Mathf.Log(d / _pinch) * 14f, -3f, 3f)); // 두 배로 벌리면 휠 열 칸쯤
+                _pinch = d;
+            }
         }
 
         private void ReadMouse(Mouse mouse)

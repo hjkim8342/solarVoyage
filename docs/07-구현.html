@@ -49,6 +49,7 @@ li{margin:3px 0}
 <a href="08-궤도계산-탐사선.html">08. 궤도 계산 · 실제 탐사선 재현</a>
 <a href="09-공격-충돌.html">09. 공격 · 충돌</a>
 <a href="10-우주선.html">10. 우주선</a>
+<a href="11-폰-브라우저.html">11. 폰 브라우저판</a>
 </nav>
 <main>
 <h1>07. 구현 — 첫 번째 플레이 가능한 버전</h1>
@@ -69,6 +70,7 @@ li{margin:3px 0}
 </ul>
 </li>
 </ul>
+<p><strong>폰 브라우저판 (2026-12-18).</strong> 같은 주소에 폰으로 들어오면 가벼운 빌드를 받는다 (<a href="11-폰-브라우저.html">11 문서</a>).</p>
 <p><strong>웹판 (2026-12-16).</strong> selmenium.com/game/solar-voyage/play. Unity 웹 빌드(WebGPU — 소행성 위치를 컴퓨트 셰이더로 계산해서 WebGL2로는 안 된다), 화질 · 기능은 실행 파일과 같다. 스레드가 없어서 궤도 계산 · 조각 만들기는 <code>Background</code>가 매 프레임 조금씩 한다. <code>tools/web/release.sh &lt;버전&gt;</code>이 빌드해 런처 저장소 릴리스(web-v…)에 올리고, 사이트가 그 파일을 내보낸다. <code>tools/release.sh</code>가 마지막에 함께 부른다.</p>
 <p><strong>macOS 런처 (2026-12-16).</strong> 사람이 받는 파일은 DMG다 (앱을 Applications로 끌어다 놓는다). 다운로드 폴더에서 앱을 바로 열면 macOS가 임시 자리에서 실행하는데, 그 자리가 안 풀리면 다시 받은 앱이 오류 -47로 열리지 않는다. 런처가 스스로 업데이트할 때는 zip을 쓴다 (manifest의 <code>macDmg</code> · <code>mac</code>).</p>
 <h2>2. 된 것</h2>

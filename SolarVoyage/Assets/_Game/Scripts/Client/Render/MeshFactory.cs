@@ -100,18 +100,22 @@ namespace SolarVoyage.Client.Render
             var rng = new System.Random(seed);
             var offs = new Vector3((float)rng.NextDouble() * 100, (float)rng.NextDouble() * 100, (float)rng.NextDouble() * 100);
             var stretch = new Vector3(1f, 0.65f + (float)rng.NextDouble() * 0.35f, 0.75f + (float)rng.NextDouble() * 0.25f);
+            // 큰 크레이터 몇 개의 자리와 크기. 점마다 새로 만들면 천체 400여 개에 메모리 1.6 GB가 쓰레기로 쌓인다 (웹은 시작이 끝나야 치운다)
+            var craters = new Vector4[6];
+            for (var k = 0; k < craters.Length; k++)
+            {
+                var cr = new System.Random(seed * 31 + k);
+                var c = new Vector3((float)cr.NextDouble() * 2 - 1, (float)cr.NextDouble() * 2 - 1, (float)cr.NextDouble() * 2 - 1).normalized;
+                craters[k] = new Vector4(c.x, c.y, c.z, 0.25f + (float)cr.NextDouble() * 0.35f);
+            }
             for (var i = 0; i < src.Length; i++)
             {
                 var p = src[i];
                 var n = Fbm(p * 1.6f + offs) * roughness + Fbm(p * 5f + offs * 2) * roughness * 0.25f;
-                // 큰 크레이터 몇 개
                 var crater = 0f;
-                for (var k = 0; k < 6; k++)
+                foreach (var c in craters)
                 {
-                    var cr = new System.Random(seed * 31 + k);
-                    var c = new Vector3((float)cr.NextDouble() * 2 - 1, (float)cr.NextDouble() * 2 - 1, (float)cr.NextDouble() * 2 - 1).normalized;
-                    var size = 0.25f + (float)cr.NextDouble() * 0.35f;
-                    var d = Vector3.Distance(p, c) / size;
+                    var d = Vector3.Distance(p, c) / c.w;
                     if (d < 1)
                         crater -= (1 - d * d) * 0.12f;
                     else if (d < 1.3f)

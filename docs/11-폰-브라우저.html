@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11. 폰 브라우저판</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#2f5fd0;--code:#f5f5f7;--quote:#f3f6fd}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#e8e8ed;--muted:#9a9aa2;--line:#2c2c31;--accent:#7aa2ff;--code:#1e1e22;--quote:#1a1f2b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all}
+.wrap{display:flex;max-width:1200px;margin:0 auto}
+nav{width:230px;flex-shrink:0;padding:32px 20px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);font-size:14px}
+nav h2{font-size:13px;color:var(--muted);margin:0 0 12px;text-transform:uppercase;letter-spacing:.05em}
+nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav a:hover{background:var(--code)}
+nav a.cur{background:var(--quote);color:var(--accent);font-weight:600}
+main{flex:1;min-width:0;padding:32px 48px 80px;max-width:1000px}
+main img{width:100%;border-radius:6px;display:block;margin-bottom:4px}
+h1{font-size:28px;margin:0 0 20px;line-height:1.3}
+h2{font-size:21px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--accent)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+blockquote{margin:16px 0;padding:12px 18px;background:var(--quote);border-left:3px solid var(--accent);border-radius:0 6px 6px 0}
+blockquote p{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--code);font-weight:600;white-space:nowrap}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.45}
+pre code{background:none;padding:0;font-family:ui-monospace,"SF Mono",Menlo,"D2Coding",monospace}
+ul,ol{padding-left:24px}
+li{margin:3px 0}
+@media (max-width:800px){.wrap{display:block}nav{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><h2>태양계 둘러보기 기획</h2>
+<a href="00-기획.html">태양계 둘러보기 — 기획 초안</a>
+<a href="01-리소스-엔진.html">01. 리소스 예상 · 엔진 검토</a>
+<a href="02-근접관찰-데이터.html">02. 위성 · 소행성까지 근접 관찰 — 가능한가, 데이터는 얼마나</a>
+<a href="03-데이터갱신-하늘배경.html">03. 새 발견 반영(데이터 갱신) · 하늘 배경(우리은하)</a>
+<a href="04-UI-천체목록.html">04. UI — 천체 목록 (트리)</a>
+<a href="05-속도-시간배속.html">05. 속도 · 시간 배속</a>
+<a href="06-조작법.html">06. 조작법</a>
+<a href="07-구현.html">07. 구현 — 첫 번째 플레이 가능한 버전</a>
+<a href="08-궤도계산-탐사선.html">08. 궤도 계산 · 실제 탐사선 재현</a>
+<a href="09-공격-충돌.html">09. 공격 · 충돌</a>
+<a href="10-우주선.html">10. 우주선</a>
+<a href="11-폰-브라우저.html" class=cur>11. 폰 브라우저판</a>
+</nav>
+<main>
+<h1>11. 폰 브라우저판</h1>
+<blockquote>
+<p>정한 것 (사용자 결정, 2026-12-18)</p>
+<ul>
+<li>앱은 만들지 않고 <strong>폰 브라우저</strong>에서만 한다. 기준 기기는 iPhone 16 Pro의 Chrome.</li>
+<li>폰에서 버겁거나 단추로 하기 어려운 기능은 뺀다.</li>
+<li>Safari와 실행이 안 되는 브라우저는 시작하기 전에 막는다.</li>
+</ul>
+</blockquote>
+<h2>1. 여는 곳</h2>
+<p>PC 웹판과 같은 주소(selmenium.com/game/solar-voyage/play)다. 폰 · 태블릿이면 <code>play.js</code>가 폰판을 받는다. PC에서 확인할 때는 주소 끝에 <code>?mobile</code>을 붙인다.</p>
+<table>
+<thead><tr><th>기기</th><th>되는 브라우저</th><th>막는 브라우저</th></tr></thead>
+<tbody>
+<tr><td>아이폰 · 아이패드 (iOS 26 이상)</td><td>Chrome</td><td>Safari, Edge, Firefox, 앱 안에서 열린 화면 (카카오톡, 네이버 등)</td></tr>
+<tr><td>안드로이드</td><td>최신 Chrome</td><td>삼성 인터넷, Firefox, 앱 안에서 열린 화면</td></tr>
+<tr><td>PC</td><td>Chrome, Edge 등 크로미움 계열</td><td>Safari, Firefox</td></tr>
+</tbody>
+</table>
+<p>되는 브라우저라도 WebGPU가 없거나 텍스처 형식을 읽지 못하는 기기면 이유를 알려 주고 시작하지 않는다.</p>
+<h2>2. PC판과 다른 점</h2>
+<table>
+<thead><tr><th>항목</th><th>PC 웹판</th><th>폰판</th></tr></thead>
+<tbody>
+<tr><td>천체 표면</td><td>최대 8K (BC7)</td><td>최대 4K (지구 · 달 · 화성 · 수성은 ASTC 4×4, 나머지는 8×8)</td></tr>
+<tr><td>소행성 점</td><td>159만 개</td><td>큰 것부터 15만 개</td></tr>
+<tr><td>화면 해상도</td><td>화면 그대로</td><td>CSS 픽셀의 2배까지</td></tr>
+<tr><td>공격 · 충돌 (09 문서)</td><td>있음</td><td>없음</td></tr>
+<tr><td>실제 탐사선 재현 (08 문서)</td><td>있음</td><td>없음</td></tr>
+<tr><td>천체 목록, 가기, 선회, 궤도 계산, 배속, 조종석, 중력 비행</td><td>있음</td><td>있음</td></tr>
+</tbody>
+</table>
+<h2>3. 조작</h2>
+<table>
+<thead><tr><th>손가락 · 단추</th><th>하는 일</th></tr></thead>
+<tbody>
+<tr><td>한 손가락으로 끌기</td><td>시점 돌리기</td></tr>
+<tr><td>두 손가락 벌리기 / 모으기</td><td>가까이 / 멀리</td></tr>
+<tr><td>천체 누르기</td><td>고르기. 빈 곳은 해제</td></tr>
+<tr><td>왼쪽 아래 원</td><td>기수 방향</td></tr>
+<tr><td>오른쪽 아래 가속 · 감속 · 부스트</td><td>누르는 동안 듣는다</td></tr>
+<tr><td>정지</td><td>하던 이동을 멈추고 그 자리에 선다</td></tr>
+<tr><td>왼쪽 위 − · +</td><td>배속. 가운데를 누르면 실시간</td></tr>
+<tr><td>오른쪽 위 이름 카드</td><td>누르면 자세한 정보를 펴고 접는다. 아래에 가기 · 선회 · 궤도</td></tr>
+<tr><td>메뉴</td><td>궤도선, 이름표, 추진 방식, 중력 비행, 조작법, 설정, 전체 복구</td></tr>
+</tbody>
+</table>
+<p>가로와 세로 화면 모두 된다. 목록과 궤도 계산 창은 가로면 왼쪽, 세로면 아래쪽에 하나만 열린다.</p>
+<h2>4. 메모리</h2>
+<p>아이폰 브라우저는 메모리를 많이 쓰면 아무 말 없이 페이지를 다시 연다. 그래서 텍스처를 줄이고, 꺼졌다면 다음에 열 때 시작 화면에 어느 단계였는지 알려 준다 (받는 중 · 켜는 중 · 하는 중).</p>
+<h2>5. 만들고 올리기</h2>
+<ul>
+<li>같은 프로젝트를 <code>SV_MOBILE</code>로 따로 빌드한다: <code>tools/web/build.sh mobile</code></li>
+<li><code>tools/release.sh</code>가 PC 웹판 다음에 폰판도 올린다. 폰판만 올릴 때는 <code>tools/web/release.sh &lt;버전&gt; mobile</code></li>
+<li>화면 배치는 <code>MobileUi</code>와 <code>SolarVoyageMobile.uss</code>, 손가락 입력은 <code>GameRoot.ReadTouch</code></li>
+</ul>
+</main>
+</div>
+</body>
+</html>

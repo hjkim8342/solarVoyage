@@ -29,6 +29,13 @@ namespace SolarVoyage.Client.Ui
 
         public static void Apply(PanelSettings panel)
         {
+            if (Platform.Mobile)
+            {
+                // 폰: 화면 요소 1 = CSS 1픽셀 (배치는 SolarVoyageMobile.uss)
+                panel.scaleMode = PanelScaleMode.ConstantPixelSize;
+                panel.scale = Platform.Ratio * Value;
+                return;
+            }
             panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             panel.screenMatchMode = PanelScreenMatchMode.Expand;
             panel.referenceResolution = new Vector2Int(Mathf.RoundToInt(1600 / Value), Mathf.RoundToInt(900 / Value));

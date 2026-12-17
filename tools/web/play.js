@@ -3,16 +3,43 @@
 (function () {
   const CACHE = "solar-voyage-";
 
+  // 폰 · 태블릿이면 가벼운 폰판을 쓴다 (아이패드는 맥이라고 알려서 손가락 수로 가른다). 컴퓨터에서 확인할 때는 주소에 ?mobile
+  const phone = /iPhone|iPod|iPad|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+    || new URLSearchParams(location.search).has("mobile");
+  const STEP = "solar-voyage-step";
+  const remember = (step) => { try { if (phone) step ? localStorage.setItem(STEP, step) : localStorage.removeItem(STEP); } catch {} };
+  /** 폰 브라우저는 메모리가 모자라면 아무 말 없이 페이지를 다시 연다. 지난번에 그렇게 꺼졌으면 어디까지 갔는지. */
+  const crashedAt = (() => { try { return localStorage.getItem(STEP); } catch { return null; } })();
+  remember(null);
+
+  /** 쓸 수 없는 브라우저면 이유. 되는 것: 컴퓨터 · 안드로이드는 크로미움 계열(Chrome · Edge · Whale …), 아이폰 · 아이패드는 Chrome. */
+  function blocked(ua = navigator.userAgent) {
+    const apple = /iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const open = phone ? "Chrome 앱에서 이 주소를 열어 주세요." : "PC의 최신 Chrome이나 Edge로 열어 주세요.";
+    if (/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\/|DaumApps|; wv\)|GSA\//i.test(ua)) return `앱 안에서 열린 화면에서는 할 수 없습니다. ${open}`;
+    if (/Firefox|FxiOS/.test(ua)) return `Firefox에서는 할 수 없습니다. ${open}`;
+    if (/SamsungBrowser/.test(ua)) return `삼성 인터넷에서는 할 수 없습니다. ${open}`;
+    if (apple) return /CriOS/.test(ua) ? null : `${/EdgiOS|OPT\/|OPiOS|Whale|DuckDuckGo|Brave/.test(ua) ? "이 브라우저" : "Safari"}에서는 할 수 없습니다. ${open}`;
+    if (!/Chrome\/|Chromium\//.test(ua)) return `${/Safari\//.test(ua) ? "Safari" : "이 브라우저"}에서는 할 수 없습니다. ${open}`;
+    return null;
+  }
+
   /** 실행할 수 있는지. 안 되면 이유. */
   async function check() {
-    if (!navigator.gpu) return "이 브라우저는 WebGPU를 지원하지 않습니다. PC의 최신 Chrome이나 Edge로 열어 주세요.";
-    if (!(await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }))) return "이 컴퓨터의 그래픽카드로는 WebGPU를 쓸 수 없습니다.";
+    const no = blocked();
+    if (no) return no;
+    if (!navigator.gpu) return phone ? "이 폰에서는 할 수 없습니다. 아이폰은 iOS 26 이상, 안드로이드는 최신 Chrome이 필요합니다."
+      : "이 브라우저는 WebGPU를 지원하지 않습니다. 최신 버전으로 업데이트해 주세요.";
     if (!window.DecompressionStream) return "브라우저가 오래됐습니다. 최신 버전으로 업데이트해 주세요.";
+    const gpu = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }).catch(() => null);
+    if (!gpu) return "이 기기의 그래픽카드로는 WebGPU를 쓸 수 없습니다.";
+    // 텍스처를 이 형식으로 담아 두어서, 읽지 못하면 천체가 나오지 않는다
+    if (!gpu.features.has(phone ? "texture-compression-astc" : "texture-compression-bc")) return "이 기기의 그래픽카드로는 할 수 없습니다 (텍스처 형식을 읽지 못합니다).";
     return null;
   }
 
   async function latest(base) {
-    const r = await fetch(`${base}/latest.json`, { cache: "no-cache" });
+    const r = await fetch(`${base}/latest${phone ? "-mobile" : ""}.json`, { cache: "no-cache" });
     if (!r.ok) throw new Error(`버전 정보를 받지 못했습니다 (${r.status})`);
     return r.json();
   }
@@ -83,6 +110,7 @@
     let got = 0;
     const tick = (n) => { got += n; onProgress({ step: "download", done: got, total: info.size }); };
     tick(0);
+    remember("받는 중");
     const names = Object.keys(info.files);
     const [framework, code, data, ...files] = await Promise.all([
       unpack(dir, info.framework, "text/javascript", cache, tick),
@@ -90,6 +118,7 @@
       unpack(dir, info.data, "application/octet-stream", cache, tick),
       ...names.map((n) => unpack(dir, info.files[n], "application/octet-stream", cache, tick)),
     ]);
+    remember("켜는 중");
     onProgress({ step: "start", done: 0, total: 1 });
     const bytes = await Promise.all(files.map(async (b) => new Uint8Array(await b.arrayBuffer())));
     await script(`${dir}/${info.loader}`);
@@ -103,7 +132,15 @@
       if (e.code === "Enter" && !e.repeat) full(); // 브라우저는 키를 누른 바로 그때만 전체 화면을 허락한다
     };
     const menu = (e) => e.preventDefault();
+    if (phone) {
+      // 화면을 끌거나 길게 눌러도 페이지가 움직이거나 글자가 골라지지 않게
+      for (const [k, v] of [["touch-action", "none"], ["user-select", "none"], ["-webkit-user-select", "none"], ["-webkit-touch-callout", "none"]])
+        canvas.style.setProperty(k, v);
+      canvas.addEventListener("touchmove", menu, { passive: false });
+      document.addEventListener("gesturestart", menu);
+    }
     const leave = async () => {
+      remember(null);
       window.removeEventListener("keydown", keys, true);
       canvas.removeEventListener("contextmenu", menu);
       if (game) await game.Quit().catch(() => {});
@@ -111,7 +148,7 @@
     };
     const full = () => {
       if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen().catch(() => {});
+      else document.documentElement.requestFullscreen?.().catch(() => {});
       canvas.focus();
     };
     window.addEventListener("keydown", keys, true);
@@ -125,6 +162,7 @@
       productName: "SolarVoyage",
       productVersion: info.version,
       autoSyncPersistentDataPath: true,
+      ...(phone ? { devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2) } : {}), // 폰은 화면이 촘촘해 2배면 충분하다
       showBanner: (msg, type) => console[type === "error" ? "error" : "warn"](msg),
       svLeave: leave,
       svFullscreen: full,
@@ -135,8 +173,10 @@
       }],
     }, (p) => onProgress({ step: "start", done: p, total: 1 }));
     urls.forEach((u) => URL.revokeObjectURL(u));
+    remember("하는 중");
+    window.addEventListener("pagehide", () => remember(null)); // 스스로 나간 것은 꺼진 것이 아니다
     return { version: info.version, instance: game, leave };
   }
 
-  window.SolarVoyageWeb = { check, latest, start };
+  window.SolarVoyageWeb = { check, blocked, latest, start, phone, crashedAt };
 })();

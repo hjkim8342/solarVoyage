@@ -1,0 +1,92 @@
+/* 폰 화면: SolarVoyage.uss 위에 덧씌운다. 1 = CSS 1픽셀. 누르는 것은 높이 36 이상. */
+
+.mobile .key, .mobile .hints, .mobile .where, .mobile .nav, .mobile .gauge, .mobile .throttle, .mobile .modes,
+.mobile .warp, .mobile .epoch { display: none; }
+
+.m-row { flex-direction: row; align-items: center; margin-top: 6px; }
+.m-button {
+    height: 36px; padding: 0 12px; margin: 0 6px 0 0;
+    border-radius: 11px; border-width: 1px; border-color: rgba(255, 255, 255, 0.14);
+    background-color: rgba(7, 11, 19, 0.55);
+    font-size: 13px; color: rgb(233, 241, 255); -unity-text-align: middle-center;
+    transition-property: background-color; transition-duration: 0.1s;
+}
+.m-button:active, .m-button.on { background-color: rgba(127, 212, 255, 0.30); border-color: rgb(127, 212, 255); }
+.m-button.off { opacity: 0.35; }
+.m-small { width: 40px; padding: 0; font-size: 19px; }
+.m-warp { min-width: 84px; padding: 0 8px; color: rgb(127, 212, 255); }
+
+.mobile .time { left: 12px; top: 10px; }
+.mobile .time-date { font-size: 19px; }
+.mobile .time-clock { font-size: 11px; margin-top: 0; letter-spacing: 1px; }
+
+.mobile .right-col { right: 12px; top: 10px; width: 216px; align-items: flex-end; }
+.m-head .m-button { margin: 0 0 0 6px; }
+.mobile .right-col .m-top { margin-top: 0; }
+.mobile .card { width: 216px; padding: 8px 14px 9px 14px; margin: 8px 0 2px 0; }
+.mobile .card-name { font-size: 20px; }
+.mobile .card-dist { font-size: 14px; color: rgb(127, 212, 255); }
+.mobile .card-kind, .mobile .card-en, .mobile .card-sep, .mobile .card-light, .mobile .card-rows { display: none; }
+.mobile .card.open .card-en, .mobile .card.open .card-sep, .mobile .card.open .card-light, .mobile .card.open .card-rows { display: flex; }
+.mobile .card.open .card-sep { margin: 5px 0; }
+.mobile .card.open .card-rows { margin-top: 6px; }
+.mobile .card-en { font-size: 11px; }
+.mobile .card-row-key { width: 42px; font-size: 11px; }
+.mobile .card-row-val { font-size: 11px; }
+
+.mobile .speed { bottom: 10px; }
+.mobile .speed-value { font-size: 30px; }
+.mobile .speed-unit { font-size: 12px; margin-left: 5px; margin-bottom: 6px; }
+.mobile .speed-c { font-size: 11px; letter-spacing: 1px; margin-top: -2px; }
+.mobile .goal-speed { margin-left: 12px; bottom: 5px; }
+.mobile .goal-speed-name { font-size: 10px; }
+.mobile .goal-speed-value { font-size: 13px; }
+.mobile .mode { margin-top: 5px; padding: 4px 12px; font-size: 11px; white-space: normal; max-width: 330px; -unity-text-align: middle-center; }
+.portrait .speed { bottom: 168px; }
+
+.m-stick {
+    position: absolute; left: 18px; bottom: 18px; width: 120px; height: 120px;
+    border-radius: 60px; border-width: 1px; border-color: rgba(255, 255, 255, 0.20);
+    background-color: rgba(7, 11, 19, 0.35);
+    align-items: center; justify-content: center;
+}
+.m-knob { width: 48px; height: 48px; border-radius: 24px; background-color: rgba(233, 241, 255, 0.35); }
+.m-pad { position: absolute; right: 12px; bottom: 18px; width: 148px; flex-direction: row; flex-wrap: wrap; }
+.m-hold { width: 68px; height: 52px; margin: 6px 0 0 6px; border-radius: 15px; padding: 0; }
+
+/* 창: 가로 화면은 왼쪽, 세로 화면은 아래쪽 */
+.mobile .list { background-color: rgba(7, 11, 19, 0.90); padding: 12px 8px 8px 10px; }
+.mobile.landscape .list { left: 8px; top: 8px; bottom: 8px; width: 350px; }
+.mobile.portrait .list { left: 8px; right: 8px; width: auto; top: 46%; bottom: 8px; }
+.mobile .list-title { font-size: 18px; }
+.mobile .list-sub { margin-bottom: 6px; }
+.mobile .list .m-close { position: absolute; right: 8px; top: 8px; margin: 0; }
+.mobile .tree-row { height: 40px; }
+.mobile .tree-indent { height: 40px; }
+.mobile .tree-chevron { width: 30px; font-size: 11px; }
+.mobile .plan-step { padding: 8px 6px; }
+.mobile .plan-go { height: 38px; margin-top: 6px; }
+.mobile.landscape .list-sub { display: none; }
+.mobile.landscape .plan-date { margin: 12px 4px 6px 6px; }
+.mobile.landscape .list-scroll { margin-top: 2px; }
+.mobile.landscape .list-title { margin-top: 4px; margin-bottom: 8px; }
+.mobile .route-about, .mobile .route-row-key, .mobile .route-row-val { font-size: 12px; }
+.mobile.portrait.panel-open .m-stick, .mobile.portrait.panel-open .m-pad, .mobile.portrait.panel-open .speed,
+.mobile.landscape.panel-open .m-stick, .mobile.landscape.panel-open .speed, .mobile.landscape.panel-open .time { display: none; }
+
+.mobile .toasts { bottom: auto; top: 112px; }
+.mobile .toast { font-size: 12px; padding: 6px 14px; white-space: normal; max-width: 340px; -unity-text-align: middle-center; }
+.mobile.portrait .toasts { top: 250px; }
+
+/* 조작법 · 메뉴 · 설정 */
+.mobile .sheet { padding: 14px 18px 16px 18px; flex-direction: row; flex-wrap: wrap; justify-content: center; width: 370px; max-height: 96%; }
+.mobile .sheet-title { width: 100%; font-size: 18px; margin: 0; -unity-text-align: middle-center; }
+.mobile .sheet > .caps { width: 100%; font-size: 10px; letter-spacing: 1px; margin: 0 0 2px 0; -unity-text-align: middle-center; }
+.mobile .menu-item { width: 154px; height: 38px; margin: 6px 4px 0 4px; font-size: 13px; }
+.mobile .vol-row { width: 320px; height: 32px; margin-top: 2px; }
+.mobile .help-cols { margin-top: 2px; }
+.mobile .help-col { width: 334px; margin-right: 0; }
+.mobile .help-group { margin: 3px 0 1px 0; font-size: 10px; }
+.mobile .help-row { margin-bottom: 1px; }
+.mobile .help-keys .key { display: flex; height: 17px; margin: 0; font-size: 10px; }
+.mobile .help-desc { font-size: 10.5px; }

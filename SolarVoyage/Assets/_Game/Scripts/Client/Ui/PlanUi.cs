@@ -77,7 +77,7 @@ namespace SolarVoyage.Client.Ui
             _rows.Clear();
             if (plan.Routes == null)
             {
-                Text(_rows, "plan-wait", plan.Busy ? "계산하는 중…" : "갈 천체를 고르세요 (클릭 또는 목록 M)");
+                Text(_rows, "plan-wait", plan.Busy ? "계산하는 중…" : Platform.Words("갈 천체를 고르세요 (클릭 또는 목록 M)"));
                 return;
             }
             foreach (var route in plan.Routes)
@@ -120,7 +120,7 @@ namespace SolarVoyage.Client.Ui
         private static void Details(VisualElement card, Route r, RoutePoint next = null)
         {
             var d = Box(card, "route-details");
-            Text(d, "route-about", About(r));
+            Text(d, "route-about", Platform.Words(About(r)));
             void Row(string k, string v, string state = null)
             {
                 var row = Box(d, "route-row");
@@ -162,7 +162,7 @@ namespace SolarVoyage.Client.Ui
             var r = ship.Route;
             _title.text = $"{r.Target.Name}까지";
             _sub.text = "궤도 비행 중";
-            _note.text = MoonNote(r, r.Target);
+            _note.text = Platform.Words(MoonNote(r, r.Target));
             _note.style.display = _note.text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             var next = ship.NextPoint;
             if (_shownRoutes == (object)r && _shownNext == (object)next)
@@ -196,8 +196,8 @@ namespace SolarVoyage.Client.Ui
             foreach (var s in _steps)
                 s.EnableInClassList("off", !plan.CanDelay);
             _today.EnableInClassList("off", plan.Delay <= 0);
-            _note.text = !plan.CanDelay ? "출발일은 선회(G) 중일 때 미룰 수 있습니다"
-                : MoonNote(plan.Chosen, plan.Target);
+            _note.text = Platform.Words(!plan.CanDelay ? "출발일은 선회(G) 중일 때 미룰 수 있습니다"
+                : MoonNote(plan.Chosen, plan.Target));
             _note.style.display = _note.text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             var ready = plan.Chosen is { Possible: true };
             _go.EnableInClassList("off", !ready);
