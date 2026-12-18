@@ -115,3 +115,8 @@
 .mobile .help-row { margin-bottom: 1px; }
 .mobile .help-keys .key { display: flex; height: 17px; margin: 0; font-size: 10px; }
 .mobile .help-desc { font-size: 10.5px; }
+
+/* UI 숨기기: 오른쪽 위 × 단추만 남는다 */
+.m-unhide { display: none; width: 44px; padding: 0; font-size: 22px; }
+.mobile.ui-off { visibility: hidden; }
+.mobile.ui-off .m-unhide { display: flex; visibility: visible; }

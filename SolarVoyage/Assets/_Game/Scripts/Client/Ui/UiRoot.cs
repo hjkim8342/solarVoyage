@@ -48,6 +48,7 @@ namespace SolarVoyage.Client.Ui
         private ReplayUi _replay;
         private PlanUi _plan;
         private MobileUi _mobile;
+        private VisualElement _top;
         private AttackUi _attack;
         private Label _gravity;
         private VisualElement _cross;
@@ -115,7 +116,7 @@ namespace SolarVoyage.Client.Ui
             _root.style.top = 0;
             _root.style.right = 0;
             _root.style.bottom = 0;
-            var top = Box(_root, "sv-root");
+            var top = _top = Box(_root, "sv-root");
             top.pickingMode = PickingMode.Ignore;
             _labels = Box(top, "labels");
             _labels.pickingMode = PickingMode.Ignore;
@@ -772,7 +773,10 @@ namespace SolarVoyage.Client.Ui
             var g = GameRoot.Instance;
             if (g == null || !g.Ready || _root == null)
                 return;
-            _root.style.display = g.UiHidden ? DisplayStyle.None : DisplayStyle.Flex;
+            if (Platform.Mobile)
+                _top.EnableInClassList("ui-off", g.UiHidden); // 폰: 다 숨기고 되살리는 × 단추만 남긴다
+            else
+                _root.style.display = g.UiHidden ? DisplayStyle.None : DisplayStyle.Flex;
             if (g.UiHidden)
                 return;
             if (_items.Count == 0)

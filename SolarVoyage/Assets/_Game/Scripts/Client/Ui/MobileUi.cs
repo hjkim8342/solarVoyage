@@ -57,6 +57,7 @@ namespace SolarVoyage.Client.Ui
             Add("추진 방식", () => GameRoot.Instance.CmdPropulsion());
             Add("중력 비행", () => GameRoot.Instance.CmdGravity());
             Add("실제 탐사선", () => GameRoot.Instance.CmdProbes());
+            Add("UI 숨기기", () => GameRoot.Instance.UiHidden = true);
             Add("조작법", () => GameRoot.Instance.HelpOpen = true);
         }
 
@@ -82,6 +83,7 @@ namespace SolarVoyage.Client.Ui
             Button(head, "정지", () => GameRoot.Instance.CmdStop(), "m-view");
             Button(head, "목록", () => GameRoot.Instance.CmdList(), "m-view");
             Button(head, "메뉴", () => GameRoot.Instance.MenuOpen = true, "m-view");
+            Button(head, "×", () => GameRoot.Instance.UiHidden = false, "m-unhide"); // UI를 숨겼을 때만 보인다
             card.RegisterCallback<ClickEvent>(_ =>
             {
                 card.ToggleInClassList("open");
@@ -107,13 +109,18 @@ namespace SolarVoyage.Client.Ui
             menu.BringToFront();
         }
 
+        /// <summary>왼쪽에 더 비우는 너비 (CSS 픽셀).</summary>
+        private const float LeftExtra = 14;
+
         /// <summary>단추 · 창은 가리지 않는 자리 안에 두고, 이름표 · 어두운 바탕 · 속도는 화면 전체를 기준으로 둔다.</summary>
         private void FitInsets()
         {
             if (Time.unscaledTime < _insetsAt)
                 return;
             _insetsAt = Time.unscaledTime + 0.5f;
-            var i = Platform.Insets * UiScale.PerCss;
+            var raw = Platform.Insets;
+            raw.x += LeftExtra; // 아이폰: 알려 준 너비만으로는 왼쪽 단추가 둥근 모서리에 살짝 먹힌다
+            var i = raw * UiScale.PerCss;
             if (i == _insets)
                 return;
             _insets = i;
