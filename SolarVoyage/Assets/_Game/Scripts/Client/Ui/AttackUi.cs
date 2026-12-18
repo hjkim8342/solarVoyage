@@ -229,8 +229,10 @@ namespace SolarVoyage.Client.Ui
                 return;
             var k = width / g.Cam.pixelWidth;
             _aim.style.display = DisplayStyle.Flex;
-            _aim.style.left = sp.x * k;
-            _aim.style.top = (g.Cam.pixelHeight - sp.y) * k;
+            // 폰판은 _aim이 든 층이 노치만큼 안쪽으로 들어와 있어 그만큼 뺀다
+            var o = _aim.parent.worldBound.position - _aim.panel.visualTree.worldBound.position;
+            _aim.style.left = sp.x * k - o.x;
+            _aim.style.top = (g.Cam.pixelHeight - sp.y) * k - o.y;
             _aim.EnableInClassList("coming", coming != null);
             _aimText.text = coming != null ? $"{coming.Impactor?.Name ?? "핵미사일"}  ·  {Fmt.Duration(coming.Time - g.Clock.Seconds)}" : "";
         }
