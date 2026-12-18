@@ -172,7 +172,7 @@ namespace SolarVoyage.Client.Ui
                     _speeds[i].EnableInClassList("on", w.SpeedIndex == i);
             }
             _speeds[0].parent.parent.style.display = summon ? DisplayStyle.Flex : DisplayStyle.None;
-            _speedText.style.display = summon && body != null ? DisplayStyle.Flex : DisplayStyle.None;
+            _speedText.style.display = summon && body != null && !Platform.Mobile ? DisplayStyle.Flex : DisplayStyle.None;
             if (summon && body != null)
             {
                 var v = w.SpeedOf(w.Current, w.SpeedIndex);
@@ -182,6 +182,8 @@ namespace SolarVoyage.Client.Ui
             var why = w.Blocked();
             var show = grade > 0 && why == null;
             _meter.style.display = _grade.style.display = _ratio.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (Platform.Mobile) // 폰은 창이 낮아 소환 목록이 보이도록 등급 한 줄만 둔다
+                _meter.style.display = _ratio.style.display = DisplayStyle.None;
             if (show)
             {
                 _grade.text = $"예상  {grade}등급 · {ImpactMath.GradeName(body, grade)}";

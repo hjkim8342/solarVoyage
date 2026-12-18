@@ -27,16 +27,19 @@ namespace SolarVoyage.Client.Ui
             }
         }
 
+        /// <summary>폰판: 설정의 100%가 CSS 1픽셀의 이만큼 (폰 화면이 작아 창이 넘치지 않게, 2026-12-18).</summary>
+        private const float PhoneBase = 0.7f;
+
         /// <summary>폰판에서 CSS 1픽셀이 화면 요소로 얼마인지.</summary>
-        public static float PerCss => 1 / Value;
+        public static float PerCss => 1 / (Value * PhoneBase);
 
         public static void Apply(PanelSettings panel)
         {
             if (Platform.Mobile)
             {
-                // 폰: 화면 요소 1 = CSS 1픽셀 (배치는 SolarVoyageMobile.uss)
+                // 폰: 화면 요소 1 = CSS 0.7픽셀 (배치는 SolarVoyageMobile.uss)
                 panel.scaleMode = PanelScaleMode.ConstantPixelSize;
-                panel.scale = Platform.Ratio * Value;
+                panel.scale = Platform.Ratio * Value * PhoneBase;
                 return;
             }
             panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;

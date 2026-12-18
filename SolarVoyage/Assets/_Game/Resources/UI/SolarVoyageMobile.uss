@@ -1,4 +1,4 @@
-/* 폰 화면: SolarVoyage.uss 위에 덧씌운다. 1 = CSS 1픽셀. 누르는 것은 높이 36 이상. */
+/* 폰 화면: SolarVoyage.uss 위에 덧씌운다. 1 = CSS 0.7픽셀 (UiScale.PhoneBase). */
 
 .mobile .key, .mobile .hints, .mobile .where, .mobile .nav, .mobile .gauge, .mobile .throttle, .mobile .modes,
 .mobile .warp, .mobile .epoch { display: none; }
@@ -27,7 +27,7 @@
 .mobile.portrait .card { width: 186px; }
 .mobile.card-open .card { width: 280px; background-color: rgba(7, 11, 19, 0.92); }
 .mobile.portrait.card-open .card { width: 340px; }
-.mobile.landscape.card-open .m-pad, .mobile.portrait.card-open .time .m-row { display: none; }
+.mobile.portrait.card-open .time .m-row { display: none; }
 .mobile .card-row { margin-bottom: 4px; }
 .mobile .card-row-key, .mobile .card-row-val { padding: 0; margin: 0; }
 .mobile .card-name { font-size: 20px; }
@@ -50,15 +50,6 @@
 .mobile .mode { margin-top: 5px; padding: 4px 12px; font-size: 11px; white-space: normal; max-width: 330px; -unity-text-align: middle-center; }
 .portrait .speed { bottom: 168px; }
 
-.m-stick {
-    position: absolute; left: 18px; bottom: 18px; width: 120px; height: 120px;
-    border-radius: 60px; border-width: 1px; border-color: rgba(255, 255, 255, 0.20);
-    background-color: rgba(7, 11, 19, 0.35);
-    align-items: center; justify-content: center;
-}
-.m-knob { width: 48px; height: 48px; border-radius: 24px; background-color: rgba(233, 241, 255, 0.35); }
-.m-pad { position: absolute; right: 12px; bottom: 18px; width: 148px; flex-direction: row; flex-wrap: wrap; }
-.m-hold { width: 68px; height: 52px; margin: 6px 0 0 6px; border-radius: 15px; padding: 0; }
 
 /* 창: 가로 화면은 왼쪽, 세로 화면은 아래쪽 */
 .mobile .list { background-color: rgba(7, 11, 19, 0.90); padding: 12px 8px 8px 10px; }
@@ -77,8 +68,7 @@
 .mobile.landscape .list-scroll { margin-top: 2px; }
 .mobile.landscape .list-title { margin-top: 4px; margin-bottom: 8px; }
 .mobile .route-about, .mobile .route-row-key, .mobile .route-row-val { font-size: 12px; }
-.mobile.portrait.panel-open .m-stick, .mobile.portrait.panel-open .m-pad, .mobile.portrait.panel-open .speed,
-.mobile.landscape.panel-open .m-stick, .mobile.landscape.panel-open .speed, .mobile.landscape.panel-open .time { display: none; }
+.mobile.portrait.panel-open .speed, .mobile.landscape.panel-open .speed, .mobile.landscape.panel-open .time { display: none; }
 
 .mobile .toasts { bottom: auto; top: 112px; }
 .mobile .toast { font-size: 12px; padding: 6px 14px; white-space: normal; max-width: 340px; -unity-text-align: middle-center; }
@@ -86,12 +76,13 @@
 
 /* 공격 · 실제 탐사선 */
 .mobile .m-head .m-view { padding: 0 10px; }
-.mobile.replaying .m-stick, .mobile.replaying .m-pad, .mobile.replaying .speed { display: none; }
+.mobile.replaying .speed { display: none; }
 .mobile .attack-tabs { margin: 0 4px 4px 4px; }
 .mobile .attack-about { font-size: 11px; margin: 2px 6px 4px 6px; }
 .mobile .attack-foot { margin: 4px 4px 0 4px; }
 .mobile .attack-speed-text { margin: 3px 0 3px 40px; font-size: 11px; }
-.mobile .attack-meter { margin: 4px 0 3px 0; }
+.mobile .attack-summon { min-height: 140px; }
+.mobile .attack-speed-text { margin: 2px 0 2px 40px; }
 .mobile .attack-grade { font-size: 13px; }
 .mobile .attack-undo { margin: 4px 2px 0 2px; }
 .mobile .attack-fire { height: 44px; }

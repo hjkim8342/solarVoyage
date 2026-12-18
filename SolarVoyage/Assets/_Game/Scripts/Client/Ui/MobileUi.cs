@@ -8,12 +8,12 @@ using static SolarVoyage.Client.Ui.UiRoot;
 namespace SolarVoyage.Client.Ui
 {
     /// <summary>
-    /// 폰 화면 (11 문서): 왼쪽 아래 조종 원 · 오른쪽 아래 가속 단추 · 왼쪽 위 시간과 시점 · 오른쪽 위 고른 천체와 이동 단추.
+    /// 폰 화면 (11 문서): 왼쪽 위 시간과 시점 · 오른쪽 위 정지 · 목록 · 메뉴, 고른 천체와 이동 단추. 손으로 조종하는 단추는 없다 (사용자 결정 2026-12-18).
     /// 창(목록 · 궤도 계산)은 가로 화면이면 왼쪽, 세로 화면이면 아래쪽에 하나만 연다. 나머지 기능은 메뉴에 있다.
     /// </summary>
     public sealed class MobileUi
     {
-        private readonly VisualElement _top, _stick, _knob, _pad, _moves, _approach, _orbit, _plan, _attack, _stop, _boost;
+        private readonly VisualElement _top, _moves, _approach, _orbit, _plan, _attack;
         private readonly Label _warp, _view;
         private Vector4 _insets;
         private float _insetsAt;
@@ -40,10 +40,7 @@ namespace SolarVoyage.Client.Ui
                 (new[] { "가기" }, "고른 천체로 날아가 따라간다"),
                 (new[] { "선회" }, "고른 천체를 위성처럼 돈다"),
                 (new[] { "궤도" }, "가는 길들을 계산해 비교하고, 고른 길로 자동 비행"),
-                (new[] { "왼쪽 원" }, "기수 방향"),
-                (new[] { "가속 · 감속" }, "누르는 동안 추력을 올리고 내린다"),
-                (new[] { "부스트" }, "누르는 동안 광속의 99%까지"),
-                (new[] { "정지" }, "하던 이동을 멈추고 그 자리에 선다"),
+                (new[] { "정지" }, "하던 이동을 멈추고 그 자리에 선다 (오른쪽 위)"),
             }),
         };
 
@@ -82,6 +79,7 @@ namespace SolarVoyage.Client.Ui
             var right = top.Q(null, "right-col");
             var head = Box(right, "m-row", "m-head", "m-top");
             head.SendToBack();
+            Button(head, "정지", () => GameRoot.Instance.CmdStop(), "m-view");
             Button(head, "목록", () => GameRoot.Instance.CmdList(), "m-view");
             Button(head, "메뉴", () => GameRoot.Instance.MenuOpen = true, "m-view");
             card.RegisterCallback<ClickEvent>(_ =>
@@ -94,32 +92,6 @@ namespace SolarVoyage.Client.Ui
             _orbit = Button(_moves, "선회", () => GameRoot.Instance.CmdOrbit(), "m-view");
             _plan = Button(_moves, "궤도", () => GameRoot.Instance.CmdPlan(), "m-view");
             _attack = Button(_moves, "공격", () => GameRoot.Instance.CmdAttack(), "m-view");
-
-            // 왼쪽 아래: 조종 원
-            _stick = Box(top, "m-stick");
-            _knob = Box(_stick, "m-knob");
-            _knob.pickingMode = PickingMode.Ignore;
-            _stick.RegisterCallback<PointerDownEvent>(e =>
-            {
-                _stick.CapturePointer(e.pointerId);
-                Steer(e.localPosition);
-            });
-            _stick.RegisterCallback<PointerMoveEvent>(e =>
-            {
-                if (_stick.HasPointerCapture(e.pointerId))
-                    Steer(e.localPosition);
-            });
-            _stick.RegisterCallback<PointerUpEvent>(e => _stick.ReleasePointer(e.pointerId));
-            _stick.RegisterCallback<PointerCancelEvent>(e => _stick.ReleasePointer(e.pointerId));
-            _stick.RegisterCallback<PointerCaptureOutEvent>(_ => Steer(null));
-
-            // 오른쪽 아래: 누르는 동안 듣는 단추
-            _pad = Box(top, "m-pad");
-            _pad.pickingMode = PickingMode.Ignore;
-            _stop = Button(_pad, "정지", () => GameRoot.Instance.CmdStop(), "m-hold");
-            _boost = Hold(_pad, "부스트", on => GameRoot.Instance.TouchControls.Boost = on);
-            Hold(_pad, "감속", on => GameRoot.Instance.TouchControls.ThrottleDown = on);
-            Hold(_pad, "가속", on => GameRoot.Instance.TouchControls.ThrottleUp = on);
 
             // 창 닫기 단추
             top.Query(null, "list").ForEach(p => Button(p, "닫기", () =>
@@ -171,37 +143,6 @@ namespace SolarVoyage.Client.Ui
             return b;
         }
 
-        private static VisualElement Hold(VisualElement parent, string text, Action<bool> set)
-        {
-            var b = Text(parent, "m-button m-hold", text);
-            b.RegisterCallback<PointerDownEvent>(e =>
-            {
-                b.CapturePointer(e.pointerId);
-                b.AddToClassList("on");
-                set(true);
-            });
-            b.RegisterCallback<PointerUpEvent>(e => b.ReleasePointer(e.pointerId));
-            b.RegisterCallback<PointerCancelEvent>(e => b.ReleasePointer(e.pointerId));
-            b.RegisterCallback<PointerCaptureOutEvent>(_ =>
-            {
-                b.RemoveFromClassList("on");
-                set(false);
-            });
-            return b;
-        }
-
-        /// <summary>조종 원을 누른 자리 → 기수. 위로 밀면 기수가 올라간다. null = 손을 뗐다.</summary>
-        private void Steer(Vector2? at)
-        {
-            var r = _stick.layout.width / 2;
-            var v = at.HasValue && r > 0 ? Vector2.ClampMagnitude((at.Value - new Vector2(r, r)) / (r * 0.75f), 1) : Vector2.zero;
-            _knob.style.translate = new Translate(v.x * r * 0.6f, v.y * r * 0.6f);
-            static float Curve(float x) => Mathf.Abs(x) < 0.15f ? 0 : Mathf.Sign(x) * (Mathf.Abs(x) - 0.15f) / 0.85f;
-            ref var c = ref GameRoot.Instance.TouchControls;
-            c.Yaw = Curve(v.x);
-            c.Pitch = Curve(v.y); // 화면 좌표는 아래가 +, 게임도 기수 아래가 +
-        }
-
         public void Update(GameRoot g)
         {
             FitInsets();
@@ -224,7 +165,6 @@ namespace SolarVoyage.Client.Ui
             _approach.EnableInClassList("on", ship.Autopilot == AutopilotMode.Approach && target);
             _orbit.EnableInClassList("on", (ship.Orbiting || ship.Autopilot == AutopilotMode.Orbit) && target);
             _plan.EnableInClassList("on", g.PlanOpen || ship.Autopilot == AutopilotMode.Route);
-            _boost.EnableInClassList("off", ship.Propulsion == Propulsion.PresentDay);
         }
     }
 }
